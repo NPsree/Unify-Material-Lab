@@ -7,11 +7,8 @@ public:
 private:
     Window* window;
     VulkanInstance* instance;
-    VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
-    VkDevice device;
-    VkQueue graphicsQueue;
     VkSurfaceKHR surface;
-    VkQueue presentQueue;
+    Device* device;
     VkSwapchainKHR swapChain;
     std::vector<VkImage> swapChainImages;
     VkFormat swapChainImageFormat;
@@ -36,13 +33,6 @@ private:
     static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
     void initVulkan();
     void createSurface();
-
-    QueueFamilyIndices findQueueFamilies(VkPhysicalDevice device);
-    bool checkDeviceExtensionSupport(VkPhysicalDevice device);
-    SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice device);
-    bool isDeviceSuitable(VkPhysicalDevice device);
-    void pickPhysicalDevice();
-    void createLogicalDevice();
 
     VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities);
     void createSwapChain();

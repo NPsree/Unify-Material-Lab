@@ -23,5 +23,6 @@
 #include "Methods.h"
 #include "Window.h"
 #include "VulkanInstance.h"
+#include "Device.h"
 #include "Application.h"
 
