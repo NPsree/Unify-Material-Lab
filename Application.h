@@ -1,5 +1,4 @@
 #pragma once
-//#include "all.h"
 
 class Application {
 public:
@@ -7,8 +6,7 @@ public:
 
 private:
     GLFWwindow* window;
-    VkInstance instance;
-    VkDebugUtilsMessengerEXT debugMessenger;
+    VulkanInstance* instance;
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
     VkDevice device;
     VkQueue graphicsQueue;
@@ -38,9 +36,6 @@ private:
     void initWindow();
     static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
     void initVulkan();
-//    bool checkValidationLayerSupport();
-    void createInstance();
-    void setupDebugMessenger();
     void createSurface();
 
     QueueFamilyIndices findQueueFamilies(VkPhysicalDevice device);

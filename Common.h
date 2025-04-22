@@ -20,5 +20,6 @@
 #include "Vertex.h"
 #include "Globals.h"
 #include "Methods.h"
+#include "VulkanInstance.h"
 #include "Application.h"
 
