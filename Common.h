@@ -19,5 +19,6 @@
 #include "SwapChainSupportDetails.h"
 #include "Vertex.h"
 #include "Globals.h"
+#include "Methods.h"
 #include "Application.h"
 
