@@ -24,5 +24,6 @@
 #include "Window.h"
 #include "VulkanInstance.h"
 #include "Device.h"
+#include "Swapchain.h"
 #include "Application.h"
 

@@ -9,15 +9,9 @@ private:
     VulkanInstance* instance;
     VkSurfaceKHR surface;
     Device* device;
-    VkSwapchainKHR swapChain;
-    std::vector<VkImage> swapChainImages;
-    VkFormat swapChainImageFormat;
-    VkExtent2D swapChainExtent;
-    std::vector<VkImageView> swapChainImageViews;
+    SwapChain* swapChain;
     VkPipelineLayout pipelineLayout;
-    VkRenderPass renderPass;
     VkPipeline graphicsPipeline;
-    std::vector<VkFramebuffer> swapChainFramebuffers;
     VkCommandPool commandPool;
     VkBuffer vertexBuffer;
     VkDeviceMemory vertexBufferMemory;
@@ -34,14 +28,8 @@ private:
     void initVulkan();
     void createSurface();
 
-    VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities);
-    void createSwapChain();
-    void createImageViews();
-    void createRenderPass();
-
     VkShaderModule createShaderModule(const std::vector<char>& code);
     void createGraphicsPipeline();
-    void createFramebuffers();
     void createCommandPool();
 
     uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
@@ -52,8 +40,6 @@ private:
     void createCommandBuffers();
     void createSyncObjects();
 
-    void cleanupSwapChain();
-    void recreateSwapChain();
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
     void mainLoop();
