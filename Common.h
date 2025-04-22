@@ -15,11 +15,13 @@
 #include <fstream>
 #include <chrono>
 #include <array>
+#include <functional>
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
 #include "Vertex.h"
 #include "Globals.h"
 #include "Methods.h"
+#include "Window.h"
 #include "VulkanInstance.h"
 #include "Application.h"
 

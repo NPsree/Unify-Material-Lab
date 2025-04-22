@@ -19,23 +19,8 @@ void Application::framebufferResizeCallback(GLFWwindow* window, int width, int h
     app->framebufferResized = true;
 }
 
-void Application::initWindow() {
-    glfwInit();
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
-    glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
-    window = glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr);
-    glfwSetWindowUserPointer(window, this);
-    glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
-    glfwSetMouseButtonCallback(window, mouse_button_callback);
-    glfwSetCursorPosCallback(window, cursor_position_callback);
-}
-
 void Application::initVulkan() {
     instance = new VulkanInstance();
-    //createInstance();
-    //setupDebugMessenger();
     createSurface();
     pickPhysicalDevice();
     createLogicalDevice();
@@ -52,7 +37,7 @@ void Application::initVulkan() {
 }
 
 void Application::createSurface() {
-    if (glfwCreateWindowSurface(instance->getInstance(), window, nullptr, &surface) != VK_SUCCESS) {
+    if (glfwCreateWindowSurface(instance->getInstance(), window->getWindow(), nullptr, &surface) != VK_SUCCESS) {
         throw std::runtime_error("failed to create window surface!");
     }
 }
@@ -228,7 +213,7 @@ VkExtent2D Application::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabil
     }
     else {
         int width, height;
-        glfwGetFramebufferSize(window, &width, &height);
+        glfwGetFramebufferSize(window->getWindow(), &width, &height);
         VkExtent2D actualExtent = {
             static_cast<uint32_t>(width),
             static_cast<uint32_t>(height)
@@ -709,9 +694,9 @@ void Application::cleanupSwapChain() {
 
 void Application::recreateSwapChain() {
     int width = 0, height = 0;
-    glfwGetFramebufferSize(window, &width, &height);
+    glfwGetFramebufferSize(window->getWindow(), &width, &height);
     while (width == 0 || height == 0) {
-        glfwGetFramebufferSize(window, &width, &height);
+        glfwGetFramebufferSize(window->getWindow(), &width, &height);
         glfwWaitEvents();
     }
     vkDeviceWaitIdle(device);
@@ -833,16 +818,12 @@ void Application::drawFrame() {
 
 
 void Application::mainLoop() {
-    glfwMakeContextCurrent(window);
-    double x, y;
-    int winx, winy;
+    glfwMakeContextCurrent(window->getWindow());
     int i = 0;
     auto t1 = std::chrono::high_resolution_clock::now();
-    while (!glfwWindowShouldClose(window)) {
+    while (!glfwWindowShouldClose(window->getWindow())) {
         glfwWaitEvents();
         drawFrame();
-        glfwGetWindowPos(window, &winx, &winy);
-        glfwGetCursorPos(window, &x, &y);
         i++;
     }
     auto t2 = std::chrono::high_resolution_clock::now();
@@ -855,7 +836,7 @@ void Application::mainLoop() {
 }
 
 void Application::run() {
-    initWindow();
+    window = new Window("Vulkan");
     initVulkan();
     mainLoop();
     cleanup();
@@ -878,7 +859,7 @@ void Application::cleanup() {
     vkDestroyRenderPass(device, renderPass, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroySurfaceKHR(instance->getInstance(), surface, nullptr);
-    instance->~VulkanInstance();
-    glfwDestroyWindow(window);
+    delete instance;
+    delete window;
     glfwTerminate();
 }

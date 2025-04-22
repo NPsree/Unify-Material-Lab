@@ -5,7 +5,7 @@ public:
 	void run();
 
 private:
-    GLFWwindow* window;
+    Window* window;
     VulkanInstance* instance;
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
     VkDevice device;
@@ -33,7 +33,6 @@ private:
     uint32_t currentFrame = 0;
     bool framebufferResized = false;
 
-    void initWindow();
     static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
     void initVulkan();
     void createSurface();
