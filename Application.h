@@ -10,8 +10,7 @@ private:
     VkSurfaceKHR surface;
     Device* device;
     SwapChain* swapChain;
-    VkPipelineLayout pipelineLayout;
-    VkPipeline graphicsPipeline;
+    GraphicsPipeline* pipeline;
     VkCommandPool commandPool;
     VkBuffer vertexBuffer;
     VkDeviceMemory vertexBufferMemory;
@@ -24,12 +23,9 @@ private:
     uint32_t currentFrame = 0;
     bool framebufferResized = false;
 
-    static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
     void initVulkan();
     void createSurface();
 
-    VkShaderModule createShaderModule(const std::vector<char>& code);
-    void createGraphicsPipeline();
     void createCommandPool();
 
     uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
