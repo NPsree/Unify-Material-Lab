@@ -11,3 +11,4 @@ extern const std::vector<const char*> deviceExtensions;
 extern std::vector<Vertex> vertices;
 extern std::vector<uint16_t> indices;
 extern const bool enableValidationLayers;
+extern ElementManager EM;

@@ -20,6 +20,8 @@ std::vector<Vertex> vertices = {};
 
 std::vector<uint16_t> indices = {};
 
+ElementManager EM;
+
 //std::vector<Vertex> vertices = {
 //    {{-1.0f, -1.0f}, {0.541176f, 0.729411f, 0.698039f}},
 //    {{1.0f, -1.0f}, {0.541176f, 0.729411f, 0.698039f}},

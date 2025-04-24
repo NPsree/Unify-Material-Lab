@@ -1,6 +1,7 @@
 #include "Common.h"
 
-Element::Element(float X1, float Y1, float X2, float Y2, float R, float G, float B) {
+Element::Element(std::string NAME, float X1, float Y1, float X2, float Y2, float R, float G, float B) {
+	Name = NAME;
 	x1 = X1;
 	y1 = Y1;
 	x2 = X2;
@@ -23,4 +24,17 @@ void Element::addWindow() {
 	indices.push_back(start+2);
 	indices.push_back(start+3);
 	indices.push_back(start);
+}
+
+bool Element::checkLocation(float x, float y)
+{
+	return ((x > x1 && x < x2) && (y > y1 && y < y2));
+}
+
+void Element::hover() {
+	std::cout << Name << std::endl;
+}
+
+void Element::click() {
+	std::cout << "Clicked " << Name << std::endl;
 }

@@ -19,18 +19,19 @@ void DestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT
 
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
     if (button == GLFW_MOUSE_BUTTON_LEFT) {
+        double mouseX, mouseY;
+        glfwGetCursorPos(window, &mouseX, &mouseY);
         if (action == GLFW_PRESS) {
             dragging = true;
-
-            double mouseX, mouseY;
-            glfwGetCursorPos(window, &mouseX, &mouseY);
-
             dragOffsetX = mouseX;
             dragOffsetY = mouseY;
         }
         else if (action == GLFW_RELEASE) {
             dragging = false;
-            std::cout << dragOffsetX << "  " << dragOffsetY << std::endl;
+            float x, y;
+            x = (2.0 * mouseX / WIDTH) - 1.0;
+            y = (2.0 * mouseY / HEIGHT) - 1.0;
+            (EM.checkLocation(x, y)).click();
         }
     }
 }
@@ -39,10 +40,14 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
     if (dragging) {
         int newX = static_cast<int>(xpos - dragOffsetX);
         int newY = static_cast<int>(ypos - dragOffsetY);
-
         int winX, winY;
         glfwGetWindowPos(window, &winX, &winY);
-
         glfwSetWindowPos(window, winX + newX, winY + newY);
+    }
+    else {
+        float x, y;
+        x = (2.0 * xpos / WIDTH) - 1.0;
+        y = (2.0 * ypos / HEIGHT) - 1.0;
+        (EM.checkLocation(x, y)).hover();
     }
 }

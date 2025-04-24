@@ -19,6 +19,8 @@
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
 #include "Vertex.h"
+#include "Element.h"
+#include "ElementManager.h"
 #include "Globals.h"
 #include "Methods.h"
 #include "Window.h"
@@ -27,4 +29,3 @@
 #include "Swapchain.h"
 #include "GraphicsPipeline.h"
 #include "Application.h"
-#include "Element.h"
