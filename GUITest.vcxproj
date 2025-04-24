@@ -145,6 +145,7 @@
   <ItemGroup>
     <ClCompile Include="Application.cpp" />
     <ClCompile Include="Device.cpp" />
+    <ClCompile Include="Element.cpp" />
     <ClCompile Include="Globals.cpp" />
     <ClCompile Include="GraphicsPipeline.cpp" />
     <ClCompile Include="Main.cpp" />
@@ -159,6 +160,7 @@
     <ClInclude Include="Application.h" />
     <ClInclude Include="Common.h" />
     <ClInclude Include="Device.h" />
+    <ClInclude Include="Element.h" />
     <ClInclude Include="Globals.h" />
     <ClInclude Include="GraphicsPipeline.h" />
     <ClInclude Include="Methods.h" />

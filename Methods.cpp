@@ -25,14 +25,12 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
             double mouseX, mouseY;
             glfwGetCursorPos(window, &mouseX, &mouseY);
 
-            int winX, winY;
-            glfwGetWindowPos(window, &winX, &winY);
-
             dragOffsetX = mouseX;
             dragOffsetY = mouseY;
         }
         else if (action == GLFW_RELEASE) {
             dragging = false;
+            std::cout << dragOffsetX << "  " << dragOffsetY << std::endl;
         }
     }
 }
@@ -42,7 +40,6 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
         int newX = static_cast<int>(xpos - dragOffsetX);
         int newY = static_cast<int>(ypos - dragOffsetY);
 
-        // Get current screen position of window
         int winX, winY;
         glfwGetWindowPos(window, &winX, &winY);
 

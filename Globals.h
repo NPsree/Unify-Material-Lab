@@ -9,5 +9,5 @@ extern double dragOffsetX, dragOffsetY;
 extern const std::vector<const char*> validationLayers;
 extern const std::vector<const char*> deviceExtensions;
 extern std::vector<Vertex> vertices;
-extern const std::vector<uint16_t> indices;
+extern std::vector<uint16_t> indices;
 extern const bool enableValidationLayers;
