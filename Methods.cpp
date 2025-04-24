@@ -31,7 +31,7 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
             float x, y;
             x = (2.0 * mouseX / WIDTH) - 1.0;
             y = (2.0 * mouseY / HEIGHT) - 1.0;
-            (EM.checkLocation(x, y)).click();
+            EM.click(EM.checkLocation(x, y));
         }
     }
 }
@@ -48,6 +48,7 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
         float x, y;
         x = (2.0 * xpos / WIDTH) - 1.0;
         y = (2.0 * ypos / HEIGHT) - 1.0;
-        (EM.checkLocation(x, y)).hover();
+        //(EM.checkLocation(x, y)).hover();
+        EM.setHover(EM.checkLocation(x, y));
     }
 }

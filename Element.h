@@ -9,7 +9,8 @@ public:
 	std::string getName() { return Name; };
 	bool checkLocation(float x, float y);
 	void hover();
-	void click();
+	void open();
+	void close();
 
 private:
 	float x1, y1, x2, y2, r, g, b;
