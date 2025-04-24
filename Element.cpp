@@ -9,6 +9,7 @@ Element::Element(std::string NAME, float X1, float Y1, float X2, float Y2, float
 	r = R;
 	g = G;
 	b = B;
+	center = { (x1 + x2) / 2,(y1 + y2) / 2 };
 	addWindow();
 }
 
@@ -30,14 +31,38 @@ bool Element::checkLocation(float x, float y) {
 	return ((x > x1 && x < x2) && (y > y1 && y < y2));
 }
 
-void Element::hover() {
+void Element::hover(int i) {
 	std::cout << Name << std::endl;
+	int start = 4 * i;
+	for (int j = 0; j < 4; ++j) {
+		vertices[start + j].color *= 1.1f;
+	}
+	vertexupdate = true;
 }
 
-void Element::open() {
+void Element::unhover(int i) {
+	int start = 4 * i;
+	for (int j = 0; j < 4; ++j) {
+		vertices[start + j].color = { r, g, b };
+	}
+	vertexupdate = true;
+}
+
+void Element::open(int i) {
 	std::cout << "Opened " << Name << std::endl;
+	int start = 4 * i;
+	for (int j = 0; j < 4; ++j) {
+		vertices[start + j].pos = vertices[start + j].pos * 1.5f - center * 0.5f;
+	}
+	vertexupdate = true;
 }
 
-void Element::close() {
+void Element::close(int i) {
 	std::cout << "Closed " << Name << std::endl;
+	int start = 4 * i;
+	vertices[start].pos = { x1,y1 };
+	vertices[++start].pos = { x2,y1 };
+	vertices[++start].pos = { x2,y2 };
+	vertices[++start].pos = { x1,y2 };
+	vertexupdate = true;
 }

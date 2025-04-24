@@ -8,12 +8,13 @@ public:
 	void addWindow();
 	std::string getName() { return Name; };
 	bool checkLocation(float x, float y);
-	void hover();
-	void open();
-	void close();
+	void hover(int i);
+	void unhover(int i);
+	void open(int i);
+	void close(int i);
 
 private:
 	float x1, y1, x2, y2, r, g, b;
 	std::string Name;
-
+	glm::vec2 center;
 };

@@ -19,19 +19,23 @@ int ElementManager::checkLocation(float x, float y) {
 
 void ElementManager::setHover(int i) {
 	if (i != ElementHover && i != -1) {
+		Elements[ElementHover].unhover(ElementHover);
 		ElementHover = i;
-		Elements[i].hover();
+		Elements[i].hover(i);
 	}
 }
 
 void ElementManager::click(int i) {
 	if (i != -1) {
 		if (ElementOpen != i) {
+			if (ElementOpen != -1) {
+				Elements[ElementOpen].close(ElementOpen);
+			}
 			ElementOpen = i;
-			Elements[i].open();
+			Elements[i].open(i);
 		}
 		else {
-			Elements[i].close();
+			Elements[i].close(i);
 			ElementOpen = -1;
 		}
 	}

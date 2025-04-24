@@ -241,6 +241,11 @@ void Application::drawFrame() {
         throw std::runtime_error("failed to acquire swap chain image!");
     }
 
+    if (vertexupdate) {
+        createVertexBuffer();
+        vertexupdate = false;
+    }
+
     vkResetFences(device->getDevice(), 1, &inFlightFences[currentFrame]);
 
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
