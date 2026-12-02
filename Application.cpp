@@ -8,7 +8,7 @@ void Application::initVulkan() {
     pipeline = new GraphicsPipeline(device, swapChain);
     swapChain->createFramebuffers(device);
     createCommandPool();
-    createVertexBuffer();
+    createVertexBuffers();
     createIndexBuffer();
     createCommandBuffers();
     createSyncObjects();
@@ -106,24 +106,56 @@ void Application::copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSiz
     vkFreeCommandBuffers(device->getDevice(), commandPool, 1, &commandBuffer);
 }
 
-void Application::createVertexBuffer() {
-    VkDeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
+void Application::createVertexBuffers() {
+    vertexBufferSize = sizeof(Vertex) * vertices.size();
+    if (vertexBufferSize == 0) {
+        throw std::runtime_error("No vertex data!");
+    }
+    vertexBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+    vertexBuffersMemory.resize(MAX_FRAMES_IN_FLIGHT);
+    vertexBuffersMapped.resize(MAX_FRAMES_IN_FLIGHT);
+    vertexBuffersDirty.resize(MAX_FRAMES_IN_FLIGHT, false);
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        createBuffer(vertexBufferSize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, vertexBuffers[i], vertexBuffersMemory[i]);
+        if (vkMapMemory(device->getDevice(), vertexBuffersMemory[i], 0, vertexBufferSize, 0, &vertexBuffersMapped[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to map vertex buffer!");
+        }
+        memcpy(vertexBuffersMapped[i], vertices.data(), vertexBufferSize);
+    }
+    vertexupdate = false;
+    std::cout << "Persistent vertex buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << vertexBufferSize << " bytes\n";
+}
 
-    VkBuffer stagingBuffer;
-    VkDeviceMemory stagingBufferMemory;
-    createBuffer(bufferSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stagingBuffer, stagingBufferMemory);
+void Application::updateVertexBuffer() {
+    if (sizeof(Vertex) * vertices.size() != vertexBufferSize) {
+        throw std::runtime_error("Vertex buffer size has changed!");
+    }
 
-    void* data;
-    vkMapMemory(device->getDevice(), stagingBufferMemory, 0, bufferSize, 0, &data);
-    memcpy(data, vertices.data(), (size_t)bufferSize);
-    vkUnmapMemory(device->getDevice(), stagingBufferMemory);
+    if (vertexupdate) {
+        for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            vertexBuffersDirty[i] = true;
+        }
+        vertexupdate = false;
+    }
 
-    createBuffer(bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, vertexBuffer, vertexBufferMemory);
+    if (!vertexBuffersDirty[currentFrame])
+        return;
 
-    copyBuffer(stagingBuffer, vertexBuffer, bufferSize);
+    memcpy(vertexBuffersMapped[currentFrame], vertices.data(), vertexBufferSize);
+    vertexBuffersDirty[currentFrame] = false;
+}
 
-    vkDestroyBuffer(device->getDevice(), stagingBuffer, nullptr);
-    vkFreeMemory(device->getDevice(), stagingBufferMemory, nullptr);
+void Application::destroyVertexBuffers() {
+    for (size_t i = 0; i < vertexBuffers.size(); i++) {
+        vkUnmapMemory(device->getDevice(), vertexBuffersMemory[i]);
+        vkDestroyBuffer(device->getDevice(), vertexBuffers[i], nullptr);
+        vkFreeMemory(device->getDevice(), vertexBuffersMemory[i], nullptr);
+    }
+    vertexBuffers.clear();
+    vertexBuffersMemory.clear();
+    vertexBuffersMapped.clear();
+    vertexBuffersDirty.clear();
+    vertexBufferSize = 0;
 }
 
 void Application::createIndexBuffer() {
@@ -251,10 +283,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     scissor.offset = { 0, 0 };
     scissor.extent = swapChain->getExtent();
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-
-    VkBuffer vertexBuffers[] = { vertexBuffer };
     VkDeviceSize offsets[] = { 0 };
-    vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
+    vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vertexBuffers[currentFrame], offsets);
     vkCmdBindIndexBuffer(commandBuffer, indexBuffer, 0, VK_INDEX_TYPE_UINT16);
     vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(indices.size()), 1, 0, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
@@ -279,11 +309,7 @@ void Application::drawFrame() {
         throw std::runtime_error("failed to acquire swap chain image!");
     }
 
-    if (vertexupdate) {
-        createVertexBuffer();
-        vertexupdate = false;
-    }
-
+    updateVertexBuffer();
     vkResetFences(device->getDevice(), 1, &inFlightFences[currentFrame]);
 
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
@@ -430,8 +456,7 @@ void Application::cleanup() {
     swapChain->cleanupSwapChain(device);
     vkDestroyBuffer(device->getDevice(), indexBuffer, nullptr);
     vkFreeMemory(device->getDevice(), indexBufferMemory, nullptr);
-    vkDestroyBuffer(device->getDevice(), vertexBuffer, nullptr);
-    vkFreeMemory(device->getDevice(), vertexBufferMemory, nullptr);
+    destroyVertexBuffers();
     destroyRenderFinishedSemaphores();
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         vkDestroySemaphore(device->getDevice(), imageAvailableSemaphores[i], nullptr);

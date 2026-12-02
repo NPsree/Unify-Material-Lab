@@ -12,8 +12,11 @@ private:
     SwapChain* swapChain;
     GraphicsPipeline* pipeline;
     VkCommandPool commandPool;
-    VkBuffer vertexBuffer;
-    VkDeviceMemory vertexBufferMemory;
+    std::vector<VkBuffer> vertexBuffers;
+    std::vector<VkDeviceMemory> vertexBuffersMemory;
+    std::vector<void*> vertexBuffersMapped;
+    std::vector<bool> vertexBuffersDirty;
+    VkDeviceSize vertexBufferSize = 0;
     VkBuffer indexBuffer;
     VkDeviceMemory indexBufferMemory;
     std::vector<VkCommandBuffer> commandBuffers;
@@ -39,7 +42,9 @@ private:
     uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
     void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer, VkDeviceMemory& bufferMemory);
     void copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
-    void createVertexBuffer();
+    void createVertexBuffers();
+    void updateVertexBuffer();
+    void destroyVertexBuffers();
     void createIndexBuffer();
     void createCommandBuffers();
     void createSyncObjects();
