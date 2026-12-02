@@ -28,4 +28,5 @@
 #include "Device.h"
 #include "Swapchain.h"
 #include "GraphicsPipeline.h"
+#include "Uniforms.h"
 #include "Application.h"

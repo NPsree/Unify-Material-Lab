@@ -2,7 +2,7 @@
 
 class GraphicsPipeline {
 public:
-    GraphicsPipeline(Device* device, SwapChain* swapchain);
+    GraphicsPipeline(Device* device, SwapChain* swapchain, VkDescriptorSetLayout descriptorSetLayout);
 
     VkPipeline getGraphicsPipeline() const { return graphicsPipeline; }
     VkPipelineLayout getPipelineLayout() const { return pipelineLayout; }

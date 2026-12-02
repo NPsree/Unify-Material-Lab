@@ -10,11 +10,15 @@ void Application::initVulkan() {
     else {
         swapChain = new SwapChain(device, surface, window);
     }
-    pipeline = new GraphicsPipeline(device, swapChain);
+    createDescriptorSetLayout();
+    pipeline = new GraphicsPipeline(device, swapChain, descriptorSetLayout);
     swapChain->createFramebuffers(device);
     createCommandPool();
     createVertexBuffers();
     createIndexBuffer();
+    createUniformBuffers();
+    createDescriptorPool();
+    createDescriptorSets();
     createCommandBuffers();
     createSyncObjects();
     createTimestampQueryPool();
@@ -289,6 +293,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     VkDeviceSize offsets[] = { 0 };
     vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vertexBuffers[currentFrame], offsets);
     vkCmdBindIndexBuffer(commandBuffer, indexBuffer, 0, VK_INDEX_TYPE_UINT16);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
     vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(indices.size()), 1, 0, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
     if (timestampQueryPool != VK_NULL_HANDLE) {
@@ -304,6 +309,7 @@ void Application::drawOffscreenFrame() {
     vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     readGPUTimestamps();
     updateVertexBuffer();
+    updateUniformBuffer();
     vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
     recordCommandBuffer(commandBuffers[currentFrame], currentFrame);
@@ -336,6 +342,7 @@ void Application::drawFrame() {
     }
 
     updateVertexBuffer();
+    updateUniformBuffer();
     vkResetFences(device->getDevice(), 1, &inFlightFences[currentFrame]);
 
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
@@ -497,6 +504,100 @@ void Application::readGPUTimestamps() {
     gpuTimeSamples++;
 }
 
+void Application::createDescriptorSetLayout() {
+    VkDescriptorSetLayoutBinding uniformBinding{};
+    uniformBinding.binding = 0;
+    uniformBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    uniformBinding.descriptorCount = 1;
+    uniformBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    uniformBinding.pImmutableSamplers = nullptr;
+    VkDescriptorSetLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layoutInfo.bindingCount = 1;
+    layoutInfo.pBindings = &uniformBinding;
+    if (vkCreateDescriptorSetLayout(device->getDevice(), &layoutInfo, nullptr, &descriptorSetLayout) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create descriptor set layout!");
+    }
+}
+
+void Application::createDescriptorPool() {
+    VkDescriptorPoolSize poolSize{};
+    poolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    poolSize.descriptorCount = MAX_FRAMES_IN_FLIGHT;
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.poolSizeCount = 1;
+    poolInfo.pPoolSizes = &poolSize;
+    poolInfo.maxSets = MAX_FRAMES_IN_FLIGHT;
+    if (vkCreateDescriptorPool(device->getDevice(), &poolInfo, nullptr, &descriptorPool) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create descriptor pool!");
+    }
+}
+
+void Application::createDescriptorSets() {
+    std::vector<VkDescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, descriptorSetLayout);
+    VkDescriptorSetAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = descriptorPool;
+    allocInfo.descriptorSetCount = MAX_FRAMES_IN_FLIGHT;
+    allocInfo.pSetLayouts = layouts.data();
+    descriptorSets.resize(MAX_FRAMES_IN_FLIGHT);
+    if (vkAllocateDescriptorSets(device->getDevice(), &allocInfo, descriptorSets.data()) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to allocate descriptor sets!");
+    }
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        VkDescriptorBufferInfo bufferInfo{};
+        bufferInfo.buffer = uniformBuffers[i];
+        bufferInfo.offset = 0;
+        bufferInfo.range = sizeof(FrameUniforms);
+        VkWriteDescriptorSet descriptorWrite{};
+        descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        descriptorWrite.dstSet = descriptorSets[i];
+        descriptorWrite.dstBinding = 0;
+        descriptorWrite.dstArrayElement = 0;
+        descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        descriptorWrite.descriptorCount = 1;
+        descriptorWrite.pBufferInfo = &bufferInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &descriptorWrite, 0, nullptr);
+    }
+    std::cout << "Descriptor sets: " << descriptorSets.size() << '\n';
+}
+
+void Application::createUniformBuffers() {
+    VkDeviceSize bufferSize = sizeof(FrameUniforms);
+    uniformBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+    uniformBuffersMemory.resize(MAX_FRAMES_IN_FLIGHT);
+    uniformBuffersMapped.resize(MAX_FRAMES_IN_FLIGHT);
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        createBuffer(bufferSize, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, uniformBuffers[i], uniformBuffersMemory[i]);
+        if (vkMapMemory(device->getDevice(), uniformBuffersMemory[i], 0, bufferSize, 0, &uniformBuffersMapped[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to map uniform buffer!");
+        }
+    }
+    uniformStartTime = std::chrono::steady_clock::now();
+    std::cout << "Uniform buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << bufferSize << " bytes\n";
+}
+
+void Application::updateUniformBuffer() {
+    VkExtent2D extent = swapChain->getExtent();
+    frameUniforms.width = static_cast<float>(extent.width);
+    frameUniforms.height = static_cast<float>(extent.height);
+    frameUniforms.time = std::chrono::duration<float>(std::chrono::steady_clock::now() - uniformStartTime).count();
+    frameUniforms.brightness = 1.0f;
+    memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));
+}
+
+void Application::destroyUniformResources() {
+    VkDevice logicalDevice = device->getDevice();
+    vkDestroyDescriptorPool(logicalDevice, descriptorPool, nullptr);
+    for (size_t i = 0; i < uniformBuffers.size(); i++) {
+        vkUnmapMemory(logicalDevice, uniformBuffersMemory[i]);
+        vkDestroyBuffer(logicalDevice, uniformBuffers[i], nullptr);
+        vkFreeMemory(logicalDevice, uniformBuffersMemory[i], nullptr);
+    }
+    vkDestroyDescriptorSetLayout(logicalDevice, descriptorSetLayout, nullptr);
+}
+
 void Application::cleanup() {
     swapChain->cleanupSwapChain(device);
     vkDestroyBuffer(device->getDevice(), indexBuffer, nullptr);
@@ -512,6 +613,7 @@ void Application::cleanup() {
     }
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     pipeline->DeletePipeline(device);
+    destroyUniformResources();
     delete pipeline;
     vkDestroyRenderPass(device->getDevice(), swapChain->getRenderPass(), nullptr);
     delete device;

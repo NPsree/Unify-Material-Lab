@@ -36,6 +36,19 @@ private:
     double gpuTimeSum = 0.0;
     uint64_t gpuTimeSamples = 0;
 
+    // Descriptor resources
+    VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
+    VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+    std::vector<VkDescriptorSet> descriptorSets;
+
+    // Uniform buffer resources
+    std::vector<VkBuffer> uniformBuffers;
+    std::vector<VkDeviceMemory> uniformBuffersMemory;
+    std::vector<void*> uniformBuffersMapped;
+    FrameUniforms frameUniforms{};
+
+    std::chrono::steady_clock::time_point uniformStartTime;
+
     void initVulkan();
     void createSurface();
 
@@ -62,6 +75,16 @@ private:
     // GPU Timestamp methods for GPU Profiling
     void createTimestampQueryPool();
     void readGPUTimestamps();
+
+    // Descriptor Methods
+    void createDescriptorSetLayout();
+    void createDescriptorPool();
+    void createDescriptorSets();
+
+    // Frame Uniform Methods
+    void createUniformBuffers();
+    void updateUniformBuffer();
+    void destroyUniformResources();
 
     void cleanup();
 
