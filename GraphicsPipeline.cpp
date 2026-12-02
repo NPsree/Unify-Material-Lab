@@ -4,7 +4,7 @@ std::vector<char> GraphicsPipeline::readFile(const std::string& filename) {
     std::ifstream file(filename, std::ios::ate | std::ios::binary);
 
     if (!file.is_open()) {
-        throw std::runtime_error("failed to open file!");
+        throw std::runtime_error("failed to open shader: " + filename);
     }
     size_t fileSize = (size_t)file.tellg();
     std::vector<char> buffer(fileSize);
@@ -30,10 +30,8 @@ VkShaderModule GraphicsPipeline::createShaderModule(const std::vector<char>& cod
 
 GraphicsPipeline::GraphicsPipeline(Device* device, SwapChain* swapchain) {
 
-    auto vertShaderCode = readFile("Shaders/vert.spv");
-    auto fragShaderCode = readFile("Shaders/frag.spv");
-    //auto vertShaderCode = readFile("E:/Shader_Gen/vert.spv");
-    //auto fragShaderCode = readFile("E:/Shader_Gen/frag.spv");
+    auto vertShaderCode = readFile(UNIFY_SHADER_DIR "/vert.spv");
+    auto fragShaderCode = readFile(UNIFY_SHADER_DIR "/frag.spv");
     VkShaderModule vertShaderModule = createShaderModule(vertShaderCode, device);
     VkShaderModule fragShaderModule = createShaderModule(fragShaderCode, device);
 

@@ -31,3 +31,61 @@ target_link_libraries(unify-material-lab PRIVATE
     glfw
     glm::glm
 )
+
+# ================================
+# Shader compilation
+# ================================
+
+if(NOT Vulkan_GLSLC_EXECUTABLE)
+    message(FATAL_ERROR "glslc shader compiler not found!")
+endif()
+
+set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Shaders")
+set(SHADER_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/Shaders")
+
+set(SHADER_OPTIMIZATION "-O" CACHE STRING
+    "Shader optimization level"
+)
+
+set(SHADER_TARGET_ENV "vulkan1.0" CACHE STRING
+    "Vulkan shader target environment"
+)
+
+file(MAKE_DIRECTORY "${SHADER_BINARY_DIR}")
+
+function(compile_shader SOURCE OUTPUT)
+    set(SRC "${SHADER_SOURCE_DIR}/${SOURCE}")
+    set(DST "${SHADER_BINARY_DIR}/${OUTPUT}")
+
+    add_custom_command(
+        OUTPUT "${DST}"
+
+        COMMAND "${Vulkan_GLSLC_EXECUTABLE}"
+            --target-env=${SHADER_TARGET_ENV}
+            ${SHADER_OPTIMIZATION}
+            -I "${SHADER_SOURCE_DIR}"
+            -MD -MF "${DST}.d"
+            -c "${SRC}"
+            -o "${DST}"
+
+        DEPENDS "${SRC}"
+        DEPFILE "${DST}.d"
+
+        COMMENT "Compiling shader: ${SOURCE}"
+        VERBATIM
+    )
+endfunction()
+
+compile_shader(shader.vert vert.spv)
+compile_shader(shader.frag frag.spv)
+
+add_custom_target(unify-shaders DEPENDS
+    "${SHADER_BINARY_DIR}/vert.spv"
+    "${SHADER_BINARY_DIR}/frag.spv"
+)
+
+add_dependencies(unify-material-lab unify-shaders)
+
+target_compile_definitions(unify-material-lab PRIVATE
+    UNIFY_SHADER_DIR="${SHADER_BINARY_DIR}"
+)
