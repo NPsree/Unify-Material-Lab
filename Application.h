@@ -35,6 +35,9 @@ private:
     void createIndexBuffer();
     void createCommandBuffers();
     void createSyncObjects();
+    void createRenderFinishedSemaphores();
+    void destroyRenderFinishedSemaphores();
+    void recreateSwapChain();
 
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();

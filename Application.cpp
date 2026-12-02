@@ -159,7 +159,6 @@ void Application::createCommandBuffers() {
 
 void Application::createSyncObjects() {
     imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
-    renderFinishedSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
     inFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
 
     VkSemaphoreCreateInfo semaphoreInfo{};
@@ -170,13 +169,42 @@ void Application::createSyncObjects() {
     fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-        if (vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
-            vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS ||
-            vkCreateFence(device->getDevice(), &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS) {
-
-            throw std::runtime_error("failed to create synchronization objects for a frame!");
+        if (
+            vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
+            vkCreateFence(device->getDevice(), &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS
+        ) 
+        {
+            throw std::runtime_error("Failed to create frame synchronization objects!");
         }
     }
+    createRenderFinishedSemaphores();
+}
+
+void Application::createRenderFinishedSemaphores() {
+    size_t imageCount = swapChain->getSwapChainFrameBuffers().size();
+    renderFinishedSemaphores.resize(imageCount, VK_NULL_HANDLE);
+    VkSemaphoreCreateInfo semaphoreInfo{};
+    semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    for (size_t i = 0; i < imageCount; i++) {
+        if (vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS) {
+            destroyRenderFinishedSemaphores();
+            throw std::runtime_error("Failed to create render-finished semaphore!");
+        }
+    }
+    std::cout << "Render-finished semaphores: " << imageCount << '\n';
+}
+
+void Application::destroyRenderFinishedSemaphores() {
+    for (VkSemaphore semaphore : renderFinishedSemaphores) {
+        vkDestroySemaphore(device->getDevice(), semaphore, nullptr);
+    }
+    renderFinishedSemaphores.clear();
+}
+
+void Application::recreateSwapChain() {
+    swapChain->recreateSwapChain(window, surface, device);
+    destroyRenderFinishedSemaphores();
+    createRenderFinishedSemaphores();
 }
 
 void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex) {
@@ -234,7 +262,7 @@ void Application::drawFrame() {
     uint32_t imageIndex;
     VkResult result = vkAcquireNextImageKHR(device->getDevice(), swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
-        swapChain->recreateSwapChain(window, surface, device);
+        recreateSwapChain();
         return;
     }
     else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
@@ -262,7 +290,7 @@ void Application::drawFrame() {
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &commandBuffers[currentFrame];
 
-    VkSemaphore signalSemaphores[] = { renderFinishedSemaphores[currentFrame] };
+    VkSemaphore signalSemaphores[] = { renderFinishedSemaphores[imageIndex] };
     submitInfo.signalSemaphoreCount = 1;
     submitInfo.pSignalSemaphores = signalSemaphores;
 
@@ -285,7 +313,7 @@ void Application::drawFrame() {
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || framebufferResized) {
         framebufferResized = false;
-        swapChain->recreateSwapChain(window, surface, device);
+        recreateSwapChain();
     }
     else if (result != VK_SUCCESS) {
         throw std::runtime_error("failed to present swap chain image!");
@@ -333,8 +361,8 @@ void Application::cleanup() {
     vkFreeMemory(device->getDevice(), indexBufferMemory, nullptr);
     vkDestroyBuffer(device->getDevice(), vertexBuffer, nullptr);
     vkFreeMemory(device->getDevice(), vertexBufferMemory, nullptr);
+    destroyRenderFinishedSemaphores();
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-        vkDestroySemaphore(device->getDevice(), renderFinishedSemaphores[i], nullptr);
         vkDestroySemaphore(device->getDevice(), imageAvailableSemaphores[i], nullptr);
         vkDestroyFence(device->getDevice(), inFlightFences[i], nullptr);
     }
