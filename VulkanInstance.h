@@ -9,10 +9,8 @@ public:
     VkDebugUtilsMessengerEXT getDebugMessenger() const { return debugMessenger; }
 
 private:
-    VkInstance instance;
-    VkDebugUtilsMessengerEXT debugMessenger;
-    bool enableValidationLayers;
-
+    VkInstance instance = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT debugMessenger = VK_NULL_HANDLE;
     void setupDebugMessenger();
 
     bool checkValidationLayerSupport();

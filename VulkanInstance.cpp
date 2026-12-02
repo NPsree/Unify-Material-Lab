@@ -57,6 +57,16 @@ VulkanInstance::VulkanInstance() {
     if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS) {
         throw std::runtime_error("failed to create instance!");
     }
+    try {
+        setupDebugMessenger();
+    } catch (...) {
+        vkDestroyInstance(instance, nullptr);
+        throw;
+    }
+
+    std::cout << "Vulkan validation: "
+            << (enableValidationLayers ? "ON" : "OFF")
+            << '\n';
 }
 
 void VulkanInstance::setupDebugMessenger() {
@@ -110,7 +120,7 @@ std::vector<const char*> VulkanInstance::getRequiredExtensions() const
 }
 
 VulkanInstance::~VulkanInstance() {
-    if (enableValidationLayers) {
+    if (debugMessenger != VK_NULL_HANDLE) {
         DestroyDebugUtilsMessengerEXT(instance, debugMessenger, nullptr);
     }
     vkDestroyInstance(instance, nullptr);

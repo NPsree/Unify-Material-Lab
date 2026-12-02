@@ -45,8 +45,20 @@ ElementManager EM;
 //    0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4, 8, 9, 10, 10, 11, 8
 //};
 
+const bool enableValidationLayers = []() {
+    const char* env = std::getenv("UNIFY_VALIDATION");
+
+    if (env != nullptr) {
+        if (std::strcmp(env, "1") == 0)
+            return true;
+
+        if (std::strcmp(env, "0") == 0)
+            return false;
+    }
+
 #ifdef NDEBUG
-const bool enableValidationLayers = false;
+    return false;
 #else
-const bool enableValidationLayers = true;
+    return true;
 #endif
+}();
