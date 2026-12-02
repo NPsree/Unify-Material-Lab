@@ -12,6 +12,7 @@ void Application::initVulkan() {
     createIndexBuffer();
     createCommandBuffers();
     createSyncObjects();
+    createTimestampQueryPool();
 }
 
 void Application::createSurface() {
@@ -217,6 +218,12 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         throw std::runtime_error("failed to begin recording command buffer!");
     }
 
+    uint32_t queryIndex = currentFrame * 2;
+    if (timestampQueryPool != VK_NULL_HANDLE) {
+        vkCmdResetQueryPool(commandBuffer, timestampQueryPool, queryIndex, 2);
+        vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestampQueryPool, queryIndex);
+    }
+
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     renderPassInfo.renderPass = swapChain->getRenderPass();
@@ -251,6 +258,9 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     vkCmdBindIndexBuffer(commandBuffer, indexBuffer, 0, VK_INDEX_TYPE_UINT16);
     vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(indices.size()), 1, 0, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
+    if (timestampQueryPool != VK_NULL_HANDLE) {
+        vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
+    }
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
         throw std::runtime_error("failed to record command buffer!");
     }
@@ -258,7 +268,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
 
 void Application::drawFrame() {
     vkWaitForFences(device->getDevice(), 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
-
+    readGPUTimestamps();
     uint32_t imageIndex;
     VkResult result = vkAcquireNextImageKHR(device->getDevice(), swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -296,6 +306,10 @@ void Application::drawFrame() {
 
     if (vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]) != VK_SUCCESS) {
         throw std::runtime_error("failed to submit draw command buffer!");
+    }
+
+    if (timestampQueryPool != VK_NULL_HANDLE) {
+        timestampPending[currentFrame] = true;
     }
 
     VkPresentInfoKHR presentInfo{};
@@ -338,7 +352,14 @@ void Application::mainLoop() {
         if (elapsed >= 1.0) {
             double fps = frames / elapsed;
             double frameTime = 1000.0 * elapsed / frames;
-            std::cout << "FPS: " << fps << " | Frame time: " << frameTime << " ms\n";
+            std::cout << "FPS: " << fps << " | Frame time: " << frameTime << " ms";
+            if (gpuTimeSamples > 0) {
+                double avgGPUTime = gpuTimeSum / gpuTimeSamples;
+                std::cout << " | GPU: " << avgGPUTime << " ms";
+            }
+            std::cout << '\n';
+            gpuTimeSum = 0.0;
+            gpuTimeSamples = 0;
             frames = 0;
             lastReport = now;
         }
@@ -355,6 +376,56 @@ void Application::run() {
     cleanup();
 }
 
+void Application::createTimestampQueryPool() {
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+    timestampPeriod = properties.limits.timestampPeriod;
+    auto queueFamilies = device->findQueueFamilies(device->getPhysicalDevice(), surface);
+    uint32_t queueCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device->getPhysicalDevice(), &queueCount, nullptr);
+    std::vector<VkQueueFamilyProperties> queues(queueCount);
+    vkGetPhysicalDeviceQueueFamilyProperties(device->getPhysicalDevice(), &queueCount, queues.data());
+    timestampValidBits = queues[queueFamilies.graphicsFamily.value()].timestampValidBits;
+    if (timestampPeriod <= 0 || timestampValidBits == 0) {
+        std::cout << "GPU timestamps unsupported\n";
+        return;
+    }
+    VkQueryPoolCreateInfo queryInfo{};
+    queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    queryInfo.queryCount = MAX_FRAMES_IN_FLIGHT * 2;
+    if (vkCreateQueryPool(device->getDevice(), &queryInfo, nullptr, &timestampQueryPool) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create timestamp query pool!");
+    }
+    timestampPending.resize(MAX_FRAMES_IN_FLIGHT, false);
+    std::cout << "GPU timestamp period: " << timestampPeriod << " ns\n";
+    std::cout << "GPU timestamp valid bits: " << timestampValidBits << '\n';
+}
+
+void Application::readGPUTimestamps() {
+    if (timestampQueryPool == VK_NULL_HANDLE)
+        return;
+
+    if (!timestampPending[currentFrame])
+        return;
+
+    uint64_t timestamps[2]{};
+    VkResult result = vkGetQueryPoolResults(device->getDevice(), timestampQueryPool, currentFrame * 2, 2, sizeof(timestamps), timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+    timestampPending[currentFrame] = false;
+    if (result != VK_SUCCESS)
+        return;
+
+    uint64_t ticks = timestamps[1] - timestamps[0];
+    if (timestampValidBits < 64) {
+        uint64_t mask = (uint64_t(1) << timestampValidBits) - 1;
+        ticks &= mask;
+    }
+
+    double gpuTimeMs = static_cast<double>(ticks) * timestampPeriod / 1e6;
+    gpuTimeSum += gpuTimeMs;
+    gpuTimeSamples++;
+}
+
 void Application::cleanup() {
     swapChain->cleanupSwapChain(device);
     vkDestroyBuffer(device->getDevice(), indexBuffer, nullptr);
@@ -365,6 +436,9 @@ void Application::cleanup() {
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         vkDestroySemaphore(device->getDevice(), imageAvailableSemaphores[i], nullptr);
         vkDestroyFence(device->getDevice(), inFlightFences[i], nullptr);
+    }
+    if (timestampQueryPool != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(device->getDevice(), timestampQueryPool, nullptr);
     }
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     pipeline->DeletePipeline(device);

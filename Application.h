@@ -23,6 +23,14 @@ private:
     uint32_t currentFrame = 0;
     bool framebufferResized = false;
 
+    // GPU Timestamp members for GPU Profiling
+    VkQueryPool timestampQueryPool = VK_NULL_HANDLE;
+    double timestampPeriod = 0.0;
+    uint32_t timestampValidBits = 0;
+    std::vector<bool> timestampPending;
+    double gpuTimeSum = 0.0;
+    uint64_t gpuTimeSamples = 0;
+
     void initVulkan();
     void createSurface();
 
@@ -42,6 +50,11 @@ private:
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
     void mainLoop();
+
+    // GPU Timestamp methods for GPU Profiling
+    void createTimestampQueryPool();
+    void readGPUTimestamps();
+
     void cleanup();
 
 };
