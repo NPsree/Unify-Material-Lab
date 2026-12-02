@@ -295,21 +295,29 @@ void Application::drawFrame() {
 }
 
 void Application::mainLoop() {
-    glfwMakeContextCurrent(window->getWindow());
-    int i = 0;
-    auto t1 = std::chrono::high_resolution_clock::now();
+    using Clock = std::chrono::steady_clock;
+    uint64_t frames = 0;
+    uint64_t totalFrames = 0;
+    auto start = Clock::now();
+    auto lastReport = start;
     while (!glfwWindowShouldClose(window->getWindow())) {
-        glfwWaitEvents();
+        glfwPollEvents();
         drawFrame();
-        i++;
+        frames++;
+        totalFrames++;
+        auto now = Clock::now();
+        double elapsed = std::chrono::duration<double>(now - lastReport).count();
+        if (elapsed >= 1.0) {
+            double fps = frames / elapsed;
+            double frameTime = 1000.0 * elapsed / frames;
+            std::cout << "FPS: " << fps << " | Frame time: " << frameTime << " ms\n";
+            frames = 0;
+            lastReport = now;
+        }
     }
-    auto t2 = std::chrono::high_resolution_clock::now();
-    auto t = std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1);
-    double fps = i / (((double)t.count()) / 1000000);
-    std::cout << "FPS: " << fps << std::endl;
-    glfwTerminate();
     vkDeviceWaitIdle(device->getDevice());
-
+    double duration = std::chrono::duration<double>(Clock::now() - start).count();
+    std::cout << "Average FPS: " << totalFrames / duration << '\n';
 }
 
 void Application::run() {

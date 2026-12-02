@@ -16,6 +16,9 @@ void Device::pickPhysicalDevice(VkInstance instance, VkSurfaceKHR surface) {
     for (const auto& device : devices) {
         if (isDeviceSuitable(device, surface)) {
             physicalDevice = device;
+            VkPhysicalDeviceProperties properties{};
+            vkGetPhysicalDeviceProperties(physicalDevice, &properties);
+            std::cout << "Selected GPU: " << properties.deviceName << '\n';
             break;
         }
     }
