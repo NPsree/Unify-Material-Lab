@@ -28,9 +28,12 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
         }
         else if (action == GLFW_RELEASE) {
             dragging = false;
-            float x, y;
-            x = (2.0 * mouseX / WIDTH) - 1.0;
-            y = (2.0 * mouseY / HEIGHT) - 1.0;
+            int width, height;
+            glfwGetWindowSize(window, &width, &height);
+            if (width <= 0 || height <= 0)
+                return;
+            float x = (2.0 * mouseX / width) - 1.0;
+            float y = (2.0 * mouseY / height) - 1.0;
             EM.click(EM.checkLocation(x, y));
         }
     }
@@ -45,10 +48,12 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
         glfwSetWindowPos(window, winX + newX, winY + newY);
     }
     else {
-        float x, y;
-        x = (2.0 * xpos / WIDTH) - 1.0;
-        y = (2.0 * ypos / HEIGHT) - 1.0;
-        //(EM.checkLocation(x, y)).hover();
+        int width, height;
+        glfwGetWindowSize(window, &width, &height);
+        if (width <= 0 || height <= 0)
+            return;
+        float x = (2.0 * xpos / width) - 1.0;
+        float y = (2.0 * ypos / height) - 1.0;
         EM.setHover(EM.checkLocation(x, y));
     }
 }

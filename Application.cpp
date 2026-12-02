@@ -397,6 +397,10 @@ void Application::mainLoop() {
 
 void Application::run() {
     window = new Window("Vulkan");
+    window->setFramebufferResizeCallback([this](int width, int height) {
+        framebufferResized = true;
+        }
+    );
     initVulkan();
     mainLoop();
     cleanup();
@@ -474,5 +478,4 @@ void Application::cleanup() {
     delete swapChain;
     delete instance;
     delete window;
-    glfwTerminate();
 }
