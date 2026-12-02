@@ -33,7 +33,11 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
     QueueFamilyIndices indices = findQueueFamilies(physicalDevice, surface);
 
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
-    std::set<uint32_t> uniqueQueueFamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
+    std::set<uint32_t> uniqueQueueFamilies = {indices.graphicsFamily.value()};
+    if (surface != VK_NULL_HANDLE) {
+        uniqueQueueFamilies.insert(indices.presentFamily.value());
+    }
+    // std::set<uint32_t> uniqueQueueFamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
 
     float queuePriority = 1.0f;
     for (uint32_t queueFamily : uniqueQueueFamilies) {
@@ -52,21 +56,37 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
     createInfo.pQueueCreateInfos = queueCreateInfos.data();
 
     createInfo.pEnabledFeatures = &deviceFeatures;
-    createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
-    createInfo.ppEnabledExtensionNames = deviceExtensions.data();
+    if (surface != VK_NULL_HANDLE) {
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
+        createInfo.ppEnabledExtensionNames = deviceExtensions.data();
+    }
+    else {
+        createInfo.enabledExtensionCount = 0;
+        createInfo.ppEnabledExtensionNames = nullptr;
+    }
+    // createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
+    // createInfo.ppEnabledExtensionNames = deviceExtensions.data();
 
     createInfo.enabledLayerCount = 0;
     createInfo.ppEnabledLayerNames = nullptr;    if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS) {
         throw std::runtime_error("failed to create logical device!");
     }
     vkGetDeviceQueue(device, indices.graphicsFamily.value(), 0, &graphicsQueue);
-    vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
+    if (surface != VK_NULL_HANDLE) {
+        vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
+    }
+    else {
+        presentQueue = VK_NULL_HANDLE;
+    }
+    // vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
 
 }
 
 bool Device::isDeviceSuitable(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface) {
     QueueFamilyIndices indices = findQueueFamilies(physicalDevice, surface);
-
+    if (surface == VK_NULL_HANDLE) {
+        return indices.graphicsFamily.has_value();
+    }
     bool extensionsSupported = checkDeviceExtensionSupport(physicalDevice);
 
     bool swapChainAdequate = false;
@@ -89,10 +109,19 @@ QueueFamilyIndices Device::findQueueFamilies(VkPhysicalDevice device, VkSurfaceK
 
     int i = 0;
     for (const auto& queueFamily : queueFamilies) {
-        if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT) {
+        if (queueFamily.queueCount > 0 &&
+            (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT)) {
+
             indices.graphicsFamily = i;
+
+            if (surface == VK_NULL_HANDLE)
+                return indices;
         }
 
+        if (surface == VK_NULL_HANDLE) {
+            i++;
+            continue;
+        }
         VkBool32 presentSupport = false;
         vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
 

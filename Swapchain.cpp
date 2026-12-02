@@ -29,21 +29,65 @@ VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& avai
     return VK_PRESENT_MODE_FIFO_KHR;
 }
 
-VkExtent2D SwapChain::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, Window* window) {
-    if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
+// VkExtent2D SwapChain::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, Window* window) {
+//     if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
+//         return capabilities.currentExtent;
+//     }
+//     else {
+//         int width, height;
+//         glfwGetFramebufferSize(window->getWindow(), &width, &height);
+//         VkExtent2D actualExtent = {
+//             static_cast<uint32_t>(width),
+//             static_cast<uint32_t>(height)
+//         };
+//         actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+//         actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+//         return actualExtent;
+//     }
+// }
+
+VkExtent2D SwapChain::chooseSwapExtent(
+    const VkSurfaceCapabilitiesKHR& capabilities,
+    Window* window
+) {
+    if (capabilities.currentExtent.width !=
+        std::numeric_limits<uint32_t>::max()) {
         return capabilities.currentExtent;
     }
-    else {
-        int width, height;
-        glfwGetFramebufferSize(window->getWindow(), &width, &height);
-        VkExtent2D actualExtent = {
-            static_cast<uint32_t>(width),
-            static_cast<uint32_t>(height)
-        };
-        actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
-        actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
-        return actualExtent;
+
+    int width, height;
+
+    const char* headless =
+        std::getenv("MESA_VK_WSI_HEADLESS_SWAPCHAIN");
+
+    if (headless && std::strcmp(headless, "1") == 0) {
+        width = 1920;
+        height = 1080;
     }
+    else {
+        glfwGetFramebufferSize(
+            window->getWindow(), &width, &height
+        );
+    }
+
+    VkExtent2D actualExtent = {
+        static_cast<uint32_t>(width),
+        static_cast<uint32_t>(height)
+    };
+
+    actualExtent.width = std::clamp(
+        actualExtent.width,
+        capabilities.minImageExtent.width,
+        capabilities.maxImageExtent.width
+    );
+
+    actualExtent.height = std::clamp(
+        actualExtent.height,
+        capabilities.minImageExtent.height,
+        capabilities.maxImageExtent.height
+    );
+
+    return actualExtent;
 }
 
 void SwapChain::createImageViews(Device* device) {
@@ -78,7 +122,8 @@ void SwapChain::createRenderPass(Device* device) {
     colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    colorAttachment.finalLayout = offscreen ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    // colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
     VkAttachmentReference colorAttachmentRef{};
     colorAttachmentRef.attachment = 0;
@@ -128,6 +173,12 @@ void SwapChain::createSwapchain(Device* device, VkSurfaceKHR surface, Window* wi
     createInfo.imageFormat = surfaceFormat.format;
     createInfo.imageColorSpace = surfaceFormat.colorSpace;
     createInfo.imageExtent = extent;
+    std::cout   << "Swapchain resolution: "
+                << createInfo.imageExtent.width << " x "
+                << createInfo.imageExtent.height << " | Pixels: "
+                << uint64_t(createInfo.imageExtent.width) *
+                    createInfo.imageExtent.height
+                << '\n';
     createInfo.imageArrayLayers = 1;
     createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
@@ -161,10 +212,68 @@ void SwapChain::createSwapchain(Device* device, VkSurfaceKHR surface, Window* wi
     swapChainExtent = extent;
 }
 
+void SwapChain::createOffscreenImages(Device* device) {
+    VkDevice logicalDevice = device->getDevice();
+    swapChainImages.resize(MAX_FRAMES_IN_FLIGHT);
+    offscreenMemory.resize(MAX_FRAMES_IN_FLIGHT);
+    VkPhysicalDeviceMemoryProperties memoryProperties{};
+    vkGetPhysicalDeviceMemoryProperties(device->getPhysicalDevice(), &memoryProperties);
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        VkImageCreateInfo imageInfo{};
+        imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        imageInfo.imageType = VK_IMAGE_TYPE_2D;
+        imageInfo.extent = {swapChainExtent.width, swapChainExtent.height, 1};
+        imageInfo.mipLevels = 1;
+        imageInfo.arrayLayers = 1;
+        imageInfo.format = swapChainImageFormat;
+        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+        imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+        imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (vkCreateImage(logicalDevice, &imageInfo, nullptr, &swapChainImages[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to create offscreen image!");
+        }
+        VkMemoryRequirements requirements{};
+        vkGetImageMemoryRequirements(logicalDevice, swapChainImages[i], &requirements);
+        uint32_t memoryType = UINT32_MAX;
+        for (uint32_t j = 0; j < memoryProperties.memoryTypeCount; j++) {
+            if ((requirements.memoryTypeBits & (1u << j)) && (memoryProperties.memoryTypes[j].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
+                memoryType = j;
+                break;
+            }
+        }
+        if (memoryType == UINT32_MAX) {
+            throw std::runtime_error("No device-local image memory type!");
+        }
+        VkMemoryAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+        allocInfo.allocationSize = requirements.size;
+        allocInfo.memoryTypeIndex = memoryType;
+        if (vkAllocateMemory(logicalDevice, &allocInfo, nullptr, &offscreenMemory[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to allocate offscreen memory!");
+        }
+        if (vkBindImageMemory(logicalDevice, swapChainImages[i], offscreenMemory[i], 0) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to bind offscreen image memory!");
+        }
+    }
+}
+
 SwapChain::SwapChain(Device* device, VkSurfaceKHR surface, Window* window) {
     createSwapchain(device, surface, window);
     createImageViews(device);
     createRenderPass(device);
+}
+
+SwapChain::SwapChain(Device* device, VkExtent2D extent) {
+    offscreen = true;
+    swapChainExtent = extent;
+    swapChainImageFormat = VK_FORMAT_B8G8R8A8_SRGB;
+    createOffscreenImages(device);
+    createImageViews(device);
+    createRenderPass(device);
+    std::cout << "Offscreen resolution: " << extent.width << " x " << extent.height << '\n';
+    std::cout << "Offscreen images: " << swapChainImages.size() << '\n';
 }
 
 void SwapChain::createFramebuffers(Device* device) {
@@ -196,7 +305,16 @@ void SwapChain::cleanupSwapChain(Device* device) {
     for (size_t i = 0; i < swapChainImageViews.size(); i++) {
         vkDestroyImageView(device->getDevice(), swapChainImageViews[i], nullptr);
     }
-    vkDestroySwapchainKHR(device->getDevice(), swapChain, nullptr);
+    if (offscreen) {
+        for (size_t i = 0; i < swapChainImages.size(); i++) {
+            vkDestroyImage(device->getDevice(), swapChainImages[i], nullptr);
+            vkFreeMemory(device->getDevice(), offscreenMemory[i], nullptr);
+        }
+    }
+    else {
+        vkDestroySwapchainKHR(device->getDevice(), swapChain, nullptr);
+    }
+    // vkDestroySwapchainKHR(device->getDevice(), swapChain, nullptr);
 }
 
 void SwapChain::recreateSwapChain(Window* window, VkSurfaceKHR surface, Device* device) {

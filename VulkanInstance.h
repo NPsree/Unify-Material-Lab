@@ -2,7 +2,7 @@
 
 class VulkanInstance {
 public:
-    VulkanInstance();
+    VulkanInstance(bool headless = false);
     ~VulkanInstance();
 
     VkInstance getInstance() const { return instance; }
@@ -14,5 +14,5 @@ private:
     void setupDebugMessenger();
 
     bool checkValidationLayerSupport();
-    std::vector<const char*> getRequiredExtensions() const;
+    std::vector<const char*> getRequiredExtensions(bool headless) const;
 };

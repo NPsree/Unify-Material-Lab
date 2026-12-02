@@ -6,7 +6,7 @@ Window::Window(const char* title) {
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
-    window = glfwCreateWindow(WIDTH, HEIGHT, title, nullptr, nullptr);
+    window = glfwCreateWindow(1920, 1080, title, nullptr, nullptr);
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
     glfwSetMouseButtonCallback(window, mouse_button_callback);

@@ -20,7 +20,7 @@ void populateDebugMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT& create
     createInfo.pfnUserCallback = debugCallback;
 }
 
-VulkanInstance::VulkanInstance() {
+VulkanInstance::VulkanInstance(bool headless) {
     if (enableValidationLayers && !checkValidationLayerSupport()) {
         throw std::runtime_error("validation layers requested, but not available!");
     }
@@ -37,7 +37,7 @@ VulkanInstance::VulkanInstance() {
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     createInfo.pApplicationInfo = &appInfo;
 
-    auto extensions = getRequiredExtensions();
+    auto extensions = getRequiredExtensions(headless);
     createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     createInfo.ppEnabledExtensionNames = extensions.data();
 
@@ -104,16 +104,46 @@ bool VulkanInstance::checkValidationLayerSupport()
     return true;
 }
 
-std::vector<const char*> VulkanInstance::getRequiredExtensions() const
-{
-    uint32_t glfwExtensionCount = 0;
-    const char** glfwExtensions;
-    glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+// std::vector<const char*> VulkanInstance::getRequiredExtensions() const
+// {
+//     uint32_t glfwExtensionCount = 0;
+//     const char** glfwExtensions;
+//     glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
 
-    std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+//     std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+
+//     if (enableValidationLayers) {
+//         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+//     }
+
+//     return extensions;
+// }
+
+std::vector<const char*> VulkanInstance::getRequiredExtensions(bool headless) const {
+    std::vector<const char*> extensions;
+
+    if (!headless) {
+        uint32_t glfwExtensionCount = 0;
+
+        const char** glfwExtensions =
+            glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+
+        if (!glfwExtensions) {
+            throw std::runtime_error(
+                "Failed to obtain GLFW Vulkan extensions!"
+            );
+        }
+
+        extensions.assign(
+            glfwExtensions,
+            glfwExtensions + glfwExtensionCount
+        );
+    }
 
     if (enableValidationLayers) {
-        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        extensions.push_back(
+            VK_EXT_DEBUG_UTILS_EXTENSION_NAME
+        );
     }
 
     return extensions;

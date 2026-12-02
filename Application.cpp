@@ -1,10 +1,15 @@
 #include "Common.h"
 
 void Application::initVulkan() {
-    instance = new VulkanInstance();
-    createSurface();
+    instance = new VulkanInstance(headless);
+    if (!headless) createSurface();
     device = new Device(instance->getInstance(), surface);
-    swapChain = new SwapChain(device, surface, window);
+    if (headless) {
+        swapChain = new SwapChain(device, VkExtent2D{1920, 1080});
+    }
+    else {
+        swapChain = new SwapChain(device, surface, window);
+    }
     pipeline = new GraphicsPipeline(device, swapChain);
     swapChain->createFramebuffers(device);
     createCommandPool();
@@ -191,26 +196,24 @@ void Application::createCommandBuffers() {
 }
 
 void Application::createSyncObjects() {
-    imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
     inFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
-
+    if (!headless) imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
     VkSemaphoreCreateInfo semaphoreInfo{};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-
     VkFenceCreateInfo fenceInfo{};
     fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-        if (
-            vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
-            vkCreateFence(device->getDevice(), &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS
-        ) 
-        {
-            throw std::runtime_error("Failed to create frame synchronization objects!");
+        if (vkCreateFence(device->getDevice(), &fenceInfo, nullptr, &inFlightFences[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to create frame fence!");
+        }
+        if (!headless) {
+            if (vkCreateSemaphore(device->getDevice(), &semaphoreInfo, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS) {
+                throw std::runtime_error("Failed to create image semaphore!");
+            }
         }
     }
-    createRenderFinishedSemaphores();
+    if (!headless) createRenderFinishedSemaphores();
 }
 
 void Application::createRenderFinishedSemaphores() {
@@ -296,7 +299,30 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     }
 }
 
+void Application::drawOffscreenFrame() {
+    VkDevice logicalDevice = device->getDevice();
+    vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+    readGPUTimestamps();
+    updateVertexBuffer();
+    vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
+    vkResetCommandBuffer(commandBuffers[currentFrame], 0);
+    recordCommandBuffer(commandBuffers[currentFrame], currentFrame);
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &commandBuffers[currentFrame];
+    if (vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to submit offscreen frame!");
+    }
+    if (timestampQueryPool != VK_NULL_HANDLE) timestampPending[currentFrame] = true;
+    currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
+}
+
 void Application::drawFrame() {
+    if (headless) {
+        drawOffscreenFrame();
+        return;
+    }
     vkWaitForFences(device->getDevice(), 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     readGPUTimestamps();
     uint32_t imageIndex;
@@ -368,8 +394,14 @@ void Application::mainLoop() {
     uint64_t totalFrames = 0;
     auto start = Clock::now();
     auto lastReport = start;
-    while (!glfwWindowShouldClose(window->getWindow())) {
-        glfwPollEvents();
+    while (headless || !glfwWindowShouldClose(window->getWindow())) {
+        if (headless) {
+            double duration = std::chrono::duration<double>(Clock::now() - start).count();
+            if (duration >= benchmarkDuration) break;
+        }
+        else {
+            glfwPollEvents();
+        }
         drawFrame();
         frames++;
         totalFrames++;
@@ -396,11 +428,20 @@ void Application::mainLoop() {
 }
 
 void Application::run() {
-    window = new Window("Vulkan");
-    window->setFramebufferResizeCallback([this](int width, int height) {
-        framebufferResized = true;
-        }
-    );
+    const char* env = std::getenv("UNIFY_HEADLESS");
+    headless = env && std::strcmp(env, "1") == 0;
+    if (!headless) {
+        window = new Window("Vulkan");
+        window->setFramebufferResizeCallback(
+            [this](int width, int height) {
+                framebufferResized = true;
+            }
+        );
+    }
+    else {
+        std::cout << "Native offscreen mode\n";
+    }
+
     initVulkan();
     mainLoop();
     cleanup();
@@ -463,7 +504,7 @@ void Application::cleanup() {
     destroyVertexBuffers();
     destroyRenderFinishedSemaphores();
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-        vkDestroySemaphore(device->getDevice(), imageAvailableSemaphores[i], nullptr);
+        if(!headless) vkDestroySemaphore(device->getDevice(), imageAvailableSemaphores[i], nullptr);
         vkDestroyFence(device->getDevice(), inFlightFences[i], nullptr);
     }
     if (timestampQueryPool != VK_NULL_HANDLE) {
@@ -474,7 +515,7 @@ void Application::cleanup() {
     delete pipeline;
     vkDestroyRenderPass(device->getDevice(), swapChain->getRenderPass(), nullptr);
     delete device;
-    vkDestroySurfaceKHR(instance->getInstance(), surface, nullptr);
+    if (surface != VK_NULL_HANDLE) vkDestroySurfaceKHR(instance->getInstance(), surface, nullptr);
     delete swapChain;
     delete instance;
     delete window;

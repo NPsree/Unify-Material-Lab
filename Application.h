@@ -5,9 +5,11 @@ public:
 	void run();
 
 private:
-    Window* window;
+    bool headless = false;
+    double benchmarkDuration = 20.0;
+    Window* window = nullptr;
     VulkanInstance* instance;
-    VkSurfaceKHR surface;
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
     Device* device;
     SwapChain* swapChain;
     GraphicsPipeline* pipeline;
@@ -54,6 +56,7 @@ private:
 
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
+    void drawOffscreenFrame();
     void mainLoop();
 
     // GPU Timestamp methods for GPU Profiling
