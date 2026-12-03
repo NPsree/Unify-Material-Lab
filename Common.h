@@ -29,4 +29,5 @@
 #include "Swapchain.h"
 #include "GraphicsPipeline.h"
 #include "Uniforms.h"
+#include "Texture.h"
 #include "Application.h"

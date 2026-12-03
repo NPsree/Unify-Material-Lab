@@ -44,6 +44,10 @@ private:
     std::vector<void*> uniformBuffersMapped;
     FrameUniforms frameUniforms{};
 
+    // Media textures
+    Texture backgroundTexture;
+    Texture environmentTexture; 
+
     std::chrono::steady_clock::time_point uniformStartTime;
 
     void initVulkan();
@@ -81,6 +85,10 @@ private:
     void createUniformBuffers();
     void updateUniformBuffer();
     void destroyUniformResources();
+
+    // Media Texture Methods
+    Texture loadTexture(const char* path, bool environment = false);
+    void destroyTexture(Texture& texture);
 
     void cleanup();
 
