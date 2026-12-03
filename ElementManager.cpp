@@ -1,42 +1,29 @@
 #include "Common.h"
 
 void ElementManager::addElement(Element E) {
-	Elements.push_back(E);
-	std::cout << E.getName() << std::endl;
+    Elements.push_back(E);
+    std::cout << E.getName() << '\n';
 }
 
 int ElementManager::checkLocation(float x, float y) {
-	if (!Elements.empty()) {
-		int num = Elements.size() - 1;
-		for (int i = num; i > -1; i--) {
-			if (Elements[i].checkLocation(x, y)) {
-				return i;
-			}
-		}
-		return -1;
-	}
+    for (int i = static_cast<int>(Elements.size()) - 1; i >= 0; --i) {
+        if (Elements[i].checkLocation(x, y, i == ElementOpen)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 void ElementManager::setHover(int i) {
-	if (i != ElementHover && i != -1) {
-		Elements[ElementHover].unhover(ElementHover);
-		ElementHover = i;
-		Elements[i].hover(i);
-	}
+    if (i < -1 || i >= static_cast<int>(Elements.size())) return;
+    ElementHover = i;
 }
 
 void ElementManager::click(int i) {
-	if (i != -1) {
-		if (ElementOpen != i) {
-			if (ElementOpen != -1) {
-				Elements[ElementOpen].shut(ElementOpen);
-			}
-			ElementOpen = i;
-			Elements[i].expand(i);
-		}
-		else {
-			Elements[i].shut(i);
-			ElementOpen = -1;
-		}
-	}
+    if (i < 0 || i >= static_cast<int>(Elements.size())) return;
+    ElementOpen = ElementOpen == i ? -1 : i;
+}
+
+ElementGPU ElementManager::gpuData(size_t i) const {
+    return Elements[i].gpuData(static_cast<int>(i) == ElementHover, static_cast<int>(i) == ElementOpen);
 }

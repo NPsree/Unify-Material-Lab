@@ -1,16 +1,19 @@
 #pragma once
 
-class ElementManager {
+// #include "Element.h"
+// #include <vector>
 
+class ElementManager {
 public:
-	void addElement(Element E);
-	int checkLocation(float x, float y);
-	void setHover(int i);
-	void click(int i);
+    void addElement(Element E);
+    int checkLocation(float x, float y);
+    void setHover(int i);
+    void click(int i);
+    size_t count() const {return Elements.size();}
+    ElementGPU gpuData(size_t i) const;
 
 private:
-	std::vector<Element> Elements;
-	int ElementHover;
-	int ElementOpen = -1;
-
+    std::vector<Element> Elements;
+    int ElementHover = -1;
+    int ElementOpen = -1;
 };

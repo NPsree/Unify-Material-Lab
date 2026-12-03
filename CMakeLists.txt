@@ -21,7 +21,6 @@ add_executable(unify-material-lab
     Methods.cpp
     QueueFamilyIndices.cpp
     Swapchain.cpp
-    Vertex.cpp
     VulkanInstance.cpp
     Window.cpp
 )

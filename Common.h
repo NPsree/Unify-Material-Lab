@@ -18,7 +18,7 @@
 #include <functional>
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
-#include "Vertex.h"
+#include "ElementGPU.h"
 #include "Element.h"
 #include "ElementManager.h"
 #include "Globals.h"

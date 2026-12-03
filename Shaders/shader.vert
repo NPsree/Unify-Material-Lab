@@ -1,12 +1,32 @@
 #version 450
 
-layout(location = 0) in vec2 inPosition;
-layout(location = 0) out vec3 fragColor;
-layout(location = 1) in vec3 inColor;
+struct ElementGPU {
+    vec2 position;
+    vec2 size;
 
-void main()
-{
-    gl_Position = vec4(inPosition, 0.0, 1.0);
-    fragColor = inColor;
+    vec4 colour;
+
+    vec2 scale;
+    uint hovered;
+    uint opened;
+};
+
+layout(std430, set = 0, binding = 1)
+readonly buffer ElementBuffer {
+    ElementGPU elements[];
+};
+
+layout(location = 0) flat out vec4 fragColour;
+layout(location = 1) flat out uint fragHovered;
+layout(location = 2) out vec2 uv;
+
+void main() {
+    ElementGPU E = elements[gl_InstanceIndex];
+    vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
+    vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
+    vec2 p = E.position + corner * size;
+    gl_Position = vec4(p, 0.0, 1.0);
+    fragColour = E.colour;
+    fragHovered = E.hovered;
+    uv = corner;
 }
-
