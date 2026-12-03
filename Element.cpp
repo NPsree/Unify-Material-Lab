@@ -2,24 +2,30 @@
 
 Element::Element(std::string NAME, float X1, float Y1, float X2, float Y2, float R, float G, float B, float SF) {
 	Name = NAME;
-	x1 = X1;
-	y1 = Y1;
-	x2 = X2;
-	y2 = Y2;
-	r = R;
-	g = G;
-	b = B;
+	top_left = {X1, Y1};
+	bottom_right = {X2, Y2};
+	colour = {R, G, B};
 	sf = SF;
-	center = { (x1 + x2) / 2,(y1 + y2) / 2 };
+	center = (top_left + bottom_right) / 2.0f;
+	addWindow();
+}
+
+Element::Element(std::string NAME, float X1, float Y1, float X2, float Y2, float R, float G, float B, glm::vec2 Scale) {
+	Name = NAME;
+	top_left = {X1, Y1};
+	bottom_right = {X2, Y2};
+	colour = {R, G, B};
+	scale = Scale;
+	center = (top_left + bottom_right) / 2.0f;
 	addWindow();
 }
 
 void Element::addWindow() {
 	uint16_t start = vertices.size();
-	vertices.push_back({ {x1,y1}, {r,g,b} });
-	vertices.push_back({ {x2,y1}, {r,g,b} });
-	vertices.push_back({ {x2,y2}, {r,g,b} });
-	vertices.push_back({ {x1,y2}, {r,g,b} });
+	vertices.push_back({ top_left, colour });
+	vertices.push_back({ { bottom_right.x, top_left.y }, colour });
+	vertices.push_back({ bottom_right, colour });
+	vertices.push_back({ { top_left.x, bottom_right.y }, colour });
 	indices.push_back(start);
 	indices.push_back(start+1);
 	indices.push_back(start+2);
@@ -30,15 +36,17 @@ void Element::addWindow() {
 
 void Element::update(int i) {
 	int start = 4 * i;
-	vertices[start].pos = { x1,y1 };
-	vertices[++start].pos = { x2,y1 };
-	vertices[++start].pos = { x2,y2 };
-	vertices[++start].pos = { x1,y2 };
+	vertices[start].pos = top_left;
+	vertices[++start].pos = { bottom_right.x, top_left.y };
+	vertices[++start].pos = bottom_right;
+	vertices[++start].pos = { top_left.x, bottom_right.y };
 	vertexupdate = true;
 }
 
 bool Element::checkLocation(float x, float y) {
-	return ((x > x1 && x < x2) && (y > y1 && y < y2));
+	glm::vec2 point = {x, y};
+	return (glm::all(glm::greaterThan(point, top_left)) && glm::all(glm::lessThan(point, bottom_right)));
+	// return ((x > x1 && x < x2) && (y > y1 && y < y2));
 }
 
 void Element::hover(int i) {
@@ -53,37 +61,44 @@ void Element::hover(int i) {
 void Element::unhover(int i) {
 	int start = 4 * i;
 	for (int j = 0; j < 4; ++j) {
-		vertices[start + j].color = { r, g, b };
+		vertices[start + j].color = colour;
 	}
 	vertexupdate = true;
 }
 
 void Element::open(int i) {
 	std::cout << "Opened " << Name << std::endl;
-	x1 = (x1 - center[0]) * sf + center[0];// - 0.5f * center[0];
-	x2 = (x2 - center[0]) * sf + center[0];// - 0.5f * center[0];
-	y1 = (y1 - center[1]) * sf + center[1];// - 0.5f * center[1];
-	y2 = (y2 - center[1]) * sf + center[1];// - 0.5f * center[1];
+	top_left = (top_left - center) * sf + center;
+	bottom_right = (bottom_right - center) * sf + center;
 	update(i);
-	// int start = 4 * i;
-	// for (int j = 0; j < 4; ++j) {
-	// 	vertices[start + j].pos = vertices[start + j].pos * 1.5f - center * 0.5f;
-	// }
-	// vertexupdate = true;
 }
 
 void Element::close(int i) {
 	std::cout << "Closed " << Name << std::endl;
-	x1 = (x1 - center[0]) / sf + center[0];// - 0.5f * center[0];
-	x2 = (x2 - center[0]) / sf + center[0];// - 0.5f * center[0];
-	y1 = (y1 - center[1]) / sf + center[1];// - 0.5f * center[1];
-	y2 = (y2 - center[1]) / sf + center[1];// - 0.5f * center[1];
+	top_left = (top_left - center) / sf + center;
+	bottom_right = (bottom_right - center) / sf + center;
 	update(i);
+}
 
-	// int start = 4 * i;
-	// vertices[start].pos = { x1,y1 };
-	// vertices[++start].pos = { x2,y1 };
-	// vertices[++start].pos = { x2,y2 };
-	// vertices[++start].pos = { x1,y2 };
-	// vertexupdate = true;
+void Element::move(float x, float y, int i) {
+	glm::vec2 del = {x, y};
+	top_left = top_left + del;
+	bottom_right = bottom_right + del;
+	center = center + del;
+	update(i);
+}
+
+void Element::expand(int i) {
+	glm::vec2 del = (bottom_right - top_left) * (scale - 1.0f) / 2.0f;
+	top_left = (top_left - center) * scale + center;
+	bottom_right = (bottom_right - center) * scale + center;
+	move(del.x, del.y, i);
+}
+
+void Element::shut(int i) {
+	glm::vec2 del = (bottom_right - top_left) * ((1.0f / scale) - 1.0f) / 2.0f;
+	top_left = (top_left - center) / scale + center;
+	bottom_right = (bottom_right - center) / scale + center;
+	move(del.x, del.y, i);
+
 }

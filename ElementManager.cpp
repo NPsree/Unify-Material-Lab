@@ -29,13 +29,13 @@ void ElementManager::click(int i) {
 	if (i != -1) {
 		if (ElementOpen != i) {
 			if (ElementOpen != -1) {
-				Elements[ElementOpen].close(ElementOpen);
+				Elements[ElementOpen].shut(ElementOpen);
 			}
 			ElementOpen = i;
-			Elements[i].open(i);
+			Elements[i].expand(i);
 		}
 		else {
-			Elements[i].close(i);
+			Elements[i].shut(i);
 			ElementOpen = -1;
 		}
 	}
