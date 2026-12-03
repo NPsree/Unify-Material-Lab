@@ -11,6 +11,6 @@ public:
 private:
 	std::vector<Element> Elements;
 	int ElementHover;
-	int ElementOpen;
+	int ElementOpen = -1;
 
 };
