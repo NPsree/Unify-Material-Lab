@@ -27,7 +27,7 @@ const float edgeBlendWidth = 3.0;
 // Refraction
 const float mu = 1.5;
 const float backgroundGap = 50.0;
-const float dispersion = 0.03;
+const float dispersion = 0.007;
 const float disp_power = 3.0;
 const int colours = 6;
 
@@ -37,9 +37,10 @@ const float blurPower = 7.5;
 const float blurScale = 1.0;
 
 // Lens profile
-const float n_x = 4.0;
-const float n_y = 4.0;
+float n_x;// = 8.0;
+float n_y;// = 4.0;
 const float n_z = 2.0;
+const int edgeSharpness = 2;
 
 float a;
 float g;
@@ -95,7 +96,7 @@ const int solverMode = 0;
 vec4 tintParams;
 
 // Ambience
-const float environmentStrength = 2.0;
+const float environmentStrength = 0.0;
 
 // Metallic optical parameters
 const float metalMu = 1.0;
@@ -187,11 +188,22 @@ float kappa_lambda(float lambda, float mu_a) {
     return sqrt(max(k2, 0.0));
 }
 
+vec2 coverUV(vec2 uv) {
+    vec2 imageSize = vec2(textureSize(source, 0));
+
+    float screenAspect = frame.resolution.x / frame.resolution.y;
+    float imageAspect = imageSize.x / imageSize.y;
+
+    vec2 scale = vec2(min(1.0, screenAspect / imageAspect), min(1.0, imageAspect / screenAspect));
+
+    return (uv - 0.5) * scale + 0.5;
+}
+
 vec4 p2c(vec2 point) {
     vec2 uv = point / panelSize;
     vec2 backgroundUV = sourceRect.xy + uv * sourceRect.zw;
 
-    return textureLod(source, backgroundUV, 0.0);
+    return textureLod(source, coverUV(backgroundUV), 0.0);
 }
 
 vec4 p2cBlur(vec2 point, float pathLength) {
@@ -1070,13 +1082,23 @@ void render_metal() {
 
 void main() {
     if (fragBackground != 0u) {
-        fragColor = textureLod(source, gl_FragCoord.xy / frame.resolution, 0.0);
+        fragColor = textureLod(source, coverUV(gl_FragCoord.xy / frame.resolution), 0.0);
         return;
     }
 
     panelSize = sourceRect.zw * frame.resolution;
 
     lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
+
+    float ar = panelSize.x / panelSize.y;
+    if(ar >= 1) {
+        n_x = 2.0 * round(ar) * edgeSharpness;
+        n_y = 2.0 * edgeSharpness;
+    }
+    else {
+        n_y = 2.0 * round(1 / ar) * edgeSharpness;
+        n_x = 2.0 * edgeSharpness;
+    }
 
     a = panelSize.x * 0.31;
     g = panelSize.y * 0.31;
