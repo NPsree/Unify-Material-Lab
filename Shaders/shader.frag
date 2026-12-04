@@ -188,22 +188,30 @@ float kappa_lambda(float lambda, float mu_a) {
     return sqrt(max(k2, 0.0));
 }
 
-vec2 coverUV(vec2 uv) {
+vec2 coverScale() {
     vec2 imageSize = vec2(textureSize(source, 0));
 
     float screenAspect = frame.resolution.x / frame.resolution.y;
     float imageAspect = imageSize.x / imageSize.y;
 
-    vec2 scale = vec2(min(1.0, screenAspect / imageAspect), min(1.0, imageAspect / screenAspect));
+    return vec2(min(1.0, screenAspect / imageAspect), min(1.0, imageAspect / screenAspect));
+}
 
-    return (uv - 0.5) * scale + 0.5;
+vec2 coverUV(vec2 uv) {
+    return (uv - 0.5) * coverScale() + 0.5;
+}
+
+vec4 sampleBackground(vec2 screenUV) {
+    vec2 scale = coverScale();
+    vec2 dx = vec2(scale.x / frame.resolution.x, 0.0);
+    vec2 dy = vec2(0.0, scale.y / frame.resolution.y);
+    return textureGrad(source, coverUV(screenUV), dx, dy);
 }
 
 vec4 p2c(vec2 point) {
-    vec2 uv = point / panelSize;
-    vec2 backgroundUV = sourceRect.xy + uv * sourceRect.zw;
+    vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
 
-    return textureLod(source, coverUV(backgroundUV), 0.0);
+    return sampleBackground(backgroundUV);
 }
 
 vec4 p2cBlur(vec2 point, float pathLength) {
@@ -329,8 +337,18 @@ vec4 sampleTex(sampler2D tex, vec2 point) {
 //     }
 // }
 
+// vec4 sampleBlurred(vec2 point, float blurLevel) {
+//     return p2c(point);
+// }
+
 vec4 sampleBlurred(vec2 point, float blurLevel) {
-    return p2c(point);
+    vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
+    vec2 texUV = coverUV(backgroundUV);
+
+    vec2 dx = dFdx(texUV);
+    vec2 dy = dFdy(texUV);
+    float spread = exp2(blurLevel);
+    return textureGrad(source, texUV, dx * spread, dy * spread);
 }
 
 float blurFromPath(float pathLength) {
@@ -458,21 +476,14 @@ vec3 sampleEnvironment(vec3 direction) {
               * 0.31830988618
     );
 
-    // vec2 dx = dFdx(uv);
-    // vec2 dy = dFdy(uv);
+    vec2 dx = dFdx(uv);
+    vec2 dy = dFdy(uv);
 
-    // // Correct horizontal wrapping discontinuity
-    // dx.x -= round(dx.x);
-    // dy.x -= round(dy.x);
+    dx.x -= round(dx.x);
+    dy.x -= round(dy.x);
 
-    // return textureGrad(
-    //     environmentMap,
-    //     uv,
-    //     dx,
-    //     dy
-    // ).rgb;
-
-    return textureLod(environmentMap, uv, 0.0).rgb;
+    return textureGrad(environmentMap, uv, dx, dy).rgb;
+    // return textureLod(environmentMap, uv, 3.0).rgb;
 }
 
 // ========================================================================
@@ -557,7 +568,7 @@ Function field(vec2 point) {
 Function height(vec2 point) {
     Function Q      = shape(point);
     Function R      = ripple(point);
-    float F_value   = Q.value + c_f * n_z * R.value;
+    float F_value = max(Q.value + c_f * n_z * R.value, 0.000001);
     vec2 F_gradient = Q.gradient + c_f * n_z * R.gradient;
     float F_root    = pow(F_value, (1 / n_z));
     float value     = b * (F_root + (c_o * R.value));
@@ -864,10 +875,6 @@ void render_blur() {
     //     return;
     // }
 
-    if (q <= 0.0) {
-        discard;
-    }
-
     Function H = height(p);
 
     float z0 = H.value;
@@ -921,10 +928,6 @@ void render_blur() {
         // ========================================================
 
         // A non-downward ray cannot reach the lower plane
-        if (T.z >= -0.00001) {
-            continue;
-        }
-
         float sExit = (exitZ - P0.z) / T.z;
 
         vec3 PExit = P0 + sExit * T;
@@ -988,6 +991,10 @@ void render_blur() {
 
     // Gradually introduce the glass effect
     vec3 finalColor = mix(background, colour, edgeBlend);
+
+    if (q <= 0.0) {
+        discard;
+    }
 
     fragColor = vec4(finalColor, 1.0) * qt_Opacity;
 }
@@ -1082,7 +1089,7 @@ void render_metal() {
 
 void main() {
     if (fragBackground != 0u) {
-        fragColor = textureLod(source, coverUV(gl_FragCoord.xy / frame.resolution), 0.0);
+        fragColor = sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
 
