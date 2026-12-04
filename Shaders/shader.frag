@@ -515,22 +515,20 @@ Function shape(vec2 point) {
     return Function(value, vec2(delx, dely));
 }
 
-Function field(vec2 point) {
+Function field(vec2 point, Function R) {
     Function Q    = shape(point);
-    Function R    = ripple(point);
     float value   = Q.value + c_f * n_z * R.value;
     vec2 gradient = Q.gradient + c_f * n_z * R.gradient;
     return Function(value, gradient);
 }
 
-Function height(vec2 point) {
-    Function Q      = shape(point);
-    Function R      = ripple(point);
-    float F_value = max(Q.value + c_f * n_z * R.value, 0.000001);
-    vec2 F_gradient = Q.gradient + c_f * n_z * R.gradient;
-    float F_root    = pow(F_value, (1 / n_z));
-    float value     = b * (F_root + (c_o * R.value));
-    vec2 gradient   = b * (((F_root * F_gradient) / (n_z * F_value)) + (c_o * R.gradient));
+Function height(Function F, Function R) {
+    float F_value = max(F.value, 0.000001);
+    float F_root = pow(F_value, 1.0 / n_z);
+
+    float value = b * (F_root + c_o * R.value);
+    vec2 gradient = b * ((F_root * F.gradient) / (n_z * F_value) + c_o * R.gradient);
+
     return Function(value, gradient);
 }
 
@@ -543,9 +541,9 @@ void render_col() {
 
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
-    Function H = height(p);
-    Function R = ripple(p / a);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
+    Function H = height(F, R_data);
     float z0 = H.value;
     float q = F.value;
 
@@ -591,7 +589,8 @@ void render_norm() {
     vec2 pixel = qt_TexCoord0 * panelSize;
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
 
     float q = F.value;
 
@@ -607,7 +606,7 @@ void render_norm() {
         discard;
     }
 
-    Function H = height(p);
+    Function H = height(F, R_data);
 
     // Outward-facing upper surface normal
     vec3 N = normalize(vec3(
@@ -626,9 +625,9 @@ void render_disp() {
 
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
-    Function H = height(p);
-    Function R = ripple(p / a);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
+    Function H = height(F, R_data);
     float z0 = H.value;
     float q = F.value;
 
@@ -709,8 +708,9 @@ void render_abs() {
 
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
-    Function H = height(p);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
+    Function H = height(F, R_data);
     Function R = ripple(p / a);
 
     float z0 = H.value;
@@ -825,7 +825,8 @@ void render_blur() {
 
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
     float q = F.value;
 
     // if (q <= 0.0) {
@@ -833,7 +834,7 @@ void render_blur() {
     //     return;
     // }
 
-    Function H = height(p);
+    Function H = height(F, R_data);
 
     float z0 = H.value;
 
@@ -969,7 +970,8 @@ void render_metal() {
     vec2 pixel = qt_TexCoord0 * panelSize;
     vec2 p = pixel - panelSize * 0.5;
 
-    Function F = field(p);
+    Function R_data = ripple(p);
+    Function F = field(p, R_data);
 
     float q = F.value;
 
@@ -986,7 +988,7 @@ void render_metal() {
 
 
     // Surface geometry
-    Function H = height(p);
+    Function H = height(F, R_data);
 
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = normalize(vec3(-H.gradient, 1.0));
