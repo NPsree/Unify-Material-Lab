@@ -3,40 +3,15 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "Include/uniforms.glsl"
+#include "Include/element.glsl"
 #include "Include/parameters.glsl"
+#include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Geometry/bounds.glsl"
-
-struct ElementGPU {
-    vec2 position;
-    vec2 size;
-
-    vec4 colour;
-
-    vec2 scale;
-    uint hovered;
-    uint opened;
-    vec4 ripples[10];
-    vec4 geometryLens;
-    vec4 geometryProfile;
-    uint materialID;
-};
-
-
-
-const float timeScale = 1.5;
-const float t_i = 0.0;
-const float t_m = 0.2;
-const float t_e = 6.0;
-
-layout(std430, set = 0, binding = 1)
-readonly buffer ElementBuffer {
-    ElementGPU elements[];
-};
 
 layout(location = 0) flat out vec4 fragLens;
 layout(location = 1) flat out vec4 fragProfile;
 layout(location = 2) out vec2 uv;
-layout(location = 3) flat out uint fragMaterialID;
+layout(location = 3) flat out uint fragElementID;
 layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out vec4 fragRipples[10];
 layout(location = 15) flat out int fragRippleCount;
@@ -49,7 +24,7 @@ void main() {
 
         fragLens = vec4(0.0);
         fragProfile = vec4(0.0);
-        fragMaterialID = 0xffffffffu;
+        fragElementID = 0xffffffffu;
 
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
         for (int i = 0; i < 10; i++)
@@ -66,6 +41,12 @@ void main() {
     panelSize = fragRect.zw * frame.resolution;
     lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
 
+    loadRippleProperties(E.rippleStrength, E.rippleSpatial, E.rippleDamping, E.rippleEnvelope);
+    float timeScale = E.rippleTiming.x;
+    float t_m = E.rippleTiming.y;
+    float t_e = E.rippleTiming.z;
+    bool rippleEnabled = E.rippleTiming.w > 0.0;
+
     vec2 exponents = profileExponents(panelSize, E.geometryProfile);
     vec2 halfExtent = profileHalfExtent(panelSize, E.geometryLens.z);
     vec2 axes = halfExtent / pow(vec2(f), 1.0 / exponents);
@@ -73,21 +54,18 @@ void main() {
     fragLens = vec4(axes, E.geometryLens.x * lensScale, E.geometryLens.y);
     fragProfile = vec4(exponents, E.geometryLens.w, lensScale);
 
-    fragMaterialID = E.materialID;
+    fragElementID = uint(gl_InstanceIndex - 1);
     int count = 0;
     float rippleBound = 0.0;
 
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 10 && rippleEnabled; i++) {
         vec4 eventData = E.ripples[i];
 
         if (eventData.z < 0.0) continue;
 
         float age = max(frame.time - eventData.z, 0.0);
-        float td = clamp(t_i + age * timeScale, t_i, t_m);
-
-        float peakAt = eventData.z + (t_m - t_i) / timeScale;
-        float waveStart = max(peakAt, eventData.w);
-
+        float td = clamp(age * timeScale, 0.0, t_m);
+        float peakAt = eventData.z + t_m / timeScale;        float waveStart = max(peakAt, eventData.w);
         float tw = eventData.w >= 0.0 ? max((frame.time - waveStart) * timeScale, 0.0) : 0.0;
 
         if (tw >= t_e) continue;

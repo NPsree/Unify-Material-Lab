@@ -14,14 +14,14 @@ vec2 profileHalfExtent(vec2 dimensions, float inset) {
 
 float rippleUpperBound(float td, float tw) {
     float dropMax = amp_d * exp(-d_d * tw * tw);
-    float waveMax = amp_w * (1.0 - exp(-8.0 * tw)) * exp(-d_w * tw);
-    float timeFactor = 1.0 - exp(-2.0 * td);
+    float waveMax = amp_w * (1.0 - exp(-onsetRate * tw)) * exp(-d_w * tw);
+    float timeFactor = 1.0 - exp(-chargeRate * td);
 
     return amplitude * timeFactor * pow(dropMax + waveMax, n_r);
 }
 
 float requiredDrawPadding(vec2 dimensions, vec2 exponents, vec2 halfExtent, float heightExponent, float rippleBound) {
-    float expansionFactor = 1.0 + c_f * heightExponent * rippleBound / f;
+    float expansionFactor = 1.0 + max(c_f, 0.0) * heightExponent * rippleBound / f;
 
     vec2 maxExtent = halfExtent * pow(vec2(expansionFactor), 1.0 / exponents);
     vec2 expansion = maxExtent - dimensions * 0.5;

@@ -57,6 +57,21 @@ int main() {
     navigation.setMaterial(gold);
     titlebar.setMaterial(silver);
 
+    viewport.setRipple({
+        .amplitude = 0.65f,
+        .c_f = 0.9f
+    });
+
+    navigation.setRipple({
+        .enabled = false
+    });
+
+    titlebar.setRipple({
+        .amplitude = 0.3f,
+        .v_wave = 220.0f,
+        .timeScale = 2.0f
+    });
+
     EM.addElement(viewport);
     EM.addElement(navigation);
     EM.addElement(titlebar);

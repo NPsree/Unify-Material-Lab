@@ -6,12 +6,13 @@ layout(location = 0) out vec4 fragColor;
 layout(location = 0) flat in vec4 fragLens;
 layout(location = 1) flat in vec4 fragProfile;
 layout(location = 2) in vec2 qt_TexCoord0;
-layout(location = 3) flat in uint fragMaterialID;
+layout(location = 3) flat in uint fragElementID;
 layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
 
 #include "Include/uniforms.glsl"
+#include "Include/element.glsl"
 
 layout(set = 0, binding = 2) uniform sampler2D source;
 layout(set = 0, binding = 3) uniform sampler2D environmentMap;
@@ -22,8 +23,8 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 #include "Include/Material/materials.glsl"
 #include "Include/parameters.glsl"
+#include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Material/properties.glsl"
-#include "Include/Geometry/bounds.glsl"
 #include "Include/types.glsl"
 
 #include "Include/Helpers/maths.glsl"
@@ -42,7 +43,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Mode/metal.glsl"
 
 void main() {
-    if (fragMaterialID == 0xffffffffu) {
+    if (fragElementID == 0xffffffffu) {
         fragColor = sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
@@ -58,12 +59,8 @@ void main() {
     n_y = fragProfile.y;
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
-
-    v_wave = 170.0 * lensScale;
-    c_w = 0.0012 / (lensScale * lensScale);
-    c_d = 0.0015 / (lensScale * lensScale);
-
-    MaterialGPU material = materials[fragMaterialID];
+    loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
+    MaterialGPU material = materials[elements[fragElementID].materialID];
 
     loadSurfaceProperties(material);
 

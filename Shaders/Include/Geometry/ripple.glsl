@@ -13,7 +13,7 @@ Function wave(vec2 point, vec2 origin, float tw) {
     vec2 delta     = point - origin;
     float dl       = length(delta);
     float exp_part = dl - v_wave * pow(tw, rate_exp);
-    float onset    = 1.0 - exp(-8.0 * tw);
+    float onset    = 1.0 - exp(-onsetRate * tw);
     float value    = amp_w * onset * exp(-(c_w * (exp_part * exp_part) + d_w * tw));
     vec2 gradient  = -2.0 * c_w * value * exp_part * delta / max(dl, 0.0001);
     return Function(value, gradient);
@@ -28,7 +28,7 @@ Function rippleEvent(vec2 point, vec4 eventData) {
     float super       = W.value + D.value;
     float super_exp1  = powInt(super, uint(n_r - 1));
     float super_exp   = super_exp1 * super;
-    float time_factor = 1 - exp(-2.0 * td);
+    float time_factor = 1 - exp(-chargeRate * td);
     float value       = amplitude * time_factor * super_exp;
     vec2 gradient     = amplitude * time_factor * n_r * super_exp1 * (W.gradient + D.gradient);
     return Function(value, gradient);

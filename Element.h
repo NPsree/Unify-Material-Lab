@@ -19,6 +19,8 @@ public:
     const GeometryProperties& getGeometry() const {return geometry;}
     void setMaterial(MaterialID id) {materialID = id;}
     MaterialID getMaterial() const {return materialID;}
+    void setRipple(const RippleProperties& properties);
+    const RippleProperties& getRipple() const {return rippleProperties;}
 
 private:
     glm::vec2 top_left;
@@ -30,4 +32,5 @@ private:
     uint32_t nextRipple = 0;
     GeometryProperties geometry;
     MaterialID materialID = 0;
+    RippleProperties rippleProperties;
 };

@@ -34,27 +34,25 @@ const float l = -1.7 * c;
 const float f = 1.67;
 
 // Ripples
-const float amplitude = 0.47;
-const float amp_w = 3.0;
-const float amp_d = 4.25;
+float amplitude;
+float amp_w;
+float amp_d;
 
 float v_wave;
-const float rate_exp = 0.7;
+float rate_exp;
 
 float c_w;
 float c_d;
 
-const float d_w = 0.52739;
-const float d_d = 13.3;
-const float n_r = 1.0;
-const float c_o = 0.0;
-const float c_f = 0.74;
+float d_w;
+float d_d;
 
-const float x_r = 250.64;
-const float y_r = -290.0;
+float n_r;
+float c_o;
+float c_f;
 
-const float t_d = 0.0;
-const float t_w = 0.0;
+float onsetRate;
+float chargeRate;
 
 #define clockTime frame.time
 

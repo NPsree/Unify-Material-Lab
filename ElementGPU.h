@@ -13,9 +13,14 @@ struct alignas(16) ElementGPU {
     glm::vec4 geometryLens;
     glm::vec4 geometryProfile;
     uint32_t materialID;
+    alignas(16) glm::vec4 rippleStrength;
+    glm::vec4 rippleSpatial;
+    glm::vec4 rippleDamping;
+    glm::vec4 rippleTiming;
+    glm::vec4 rippleEnvelope;
 };
 
-static_assert(sizeof(ElementGPU) == 256);
+static_assert(sizeof(ElementGPU) == 336);
 static_assert(offsetof(ElementGPU, position) == 0);
 static_assert(offsetof(ElementGPU, size) == 8);
 static_assert(offsetof(ElementGPU, colour) == 16);
@@ -25,3 +30,8 @@ static_assert(offsetof(ElementGPU, opened) == 44);
 static_assert(offsetof(ElementGPU, geometryLens) == 208);
 static_assert(offsetof(ElementGPU, geometryProfile) == 224);
 static_assert(offsetof(ElementGPU, materialID) == 240);
+static_assert(offsetof(ElementGPU, rippleStrength) == 256);
+static_assert(offsetof(ElementGPU, rippleSpatial) == 272);
+static_assert(offsetof(ElementGPU, rippleDamping) == 288);
+static_assert(offsetof(ElementGPU, rippleTiming) == 304);
+static_assert(offsetof(ElementGPU, rippleEnvelope) == 320);

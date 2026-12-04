@@ -493,16 +493,19 @@ void Application::createDescriptorSetLayout() {
     uniformBinding.descriptorCount = 1;
     uniformBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     uniformBinding.pImmutableSamplers = nullptr;
+
     VkDescriptorSetLayoutBinding elementBinding{};
     elementBinding.binding = 1;
     elementBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     elementBinding.descriptorCount = 1;
-    elementBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    elementBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
     VkDescriptorSetLayoutBinding backgroundBinding{};
     backgroundBinding.binding = 2;
     backgroundBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     backgroundBinding.descriptorCount = 1;
     backgroundBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
     std::array<VkDescriptorSetLayoutBinding, 9> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
@@ -513,6 +516,7 @@ void Application::createDescriptorSetLayout() {
     bindings[8] = elementBinding;
     bindings[8].binding = 8;
     bindings[8].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());

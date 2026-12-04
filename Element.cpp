@@ -33,6 +33,12 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.geometryLens = glm::vec4(geometry.thickness, geometry.heightExponent, geometry.edgeInset, geometry.edgeBlendWidth);
     data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), 0.0f);
     data.materialID = materialID;
+    const auto& r = rippleProperties;
+    data.rippleStrength = glm::vec4(r.amplitude, r.amp_w, r.amp_d, float(r.n_r));
+    data.rippleSpatial = glm::vec4(r.v_wave, r.rate_exp, r.c_w, r.c_d);
+    data.rippleDamping = glm::vec4(r.d_w, r.d_d, r.c_o, r.c_f);
+    data.rippleTiming = glm::vec4(r.timeScale, r.t_m, r.t_e, r.enabled ? 1.0f : 0.0f);
+    data.rippleEnvelope = glm::vec4(r.onsetRate, r.chargeRate, 0.0f, 0.0f);
     return data;
 }
 
@@ -63,4 +69,8 @@ glm::vec2 Element::getUV(float x, float y, bool opened) const {
 
 void Element::setGeometry(const GeometryProperties& properties) {
     geometry = properties;
+}
+
+void Element::setRipple(const RippleProperties& properties) {
+    rippleProperties = properties;
 }
