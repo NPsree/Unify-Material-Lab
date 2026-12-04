@@ -1,0 +1,53 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D source;
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2D destination;
+
+layout(push_constant) uniform BlurParameters {
+    uint upsample;
+} params;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(destination);
+
+    if (any(greaterThanEqual(pixel, size)))
+        return;
+
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    vec2 h = 0.5 / vec2(textureSize(source, 0));
+
+    vec4 colour = vec4(0.0);
+
+    if (params.upsample == 0u) {
+        // Downsample kernel
+
+        colour = textureLod(source, uv, 0.0) * 4.0;
+
+        colour += textureLod(source, uv + vec2(-h.x, -h.y), 0.0);
+        colour += textureLod(source, uv + vec2( h.x, -h.y), 0.0);
+        colour += textureLod(source, uv + vec2(-h.x,  h.y), 0.0);
+        colour += textureLod(source, uv + vec2( h.x,  h.y), 0.0);
+
+        colour /= 8.0;
+    }
+    else {
+        // Upsample kernel
+
+        colour += textureLod(source, uv + vec2(-2.0 * h.x, 0.0), 0.0);
+        colour += textureLod(source, uv + vec2( 2.0 * h.x, 0.0), 0.0);
+        colour += textureLod(source, uv + vec2(0.0, -2.0 * h.y), 0.0);
+        colour += textureLod(source, uv + vec2(0.0,  2.0 * h.y), 0.0);
+
+        colour += textureLod(source, uv + vec2(-h.x, -h.y), 0.0) * 2.0;
+        colour += textureLod(source, uv + vec2( h.x, -h.y), 0.0) * 2.0;
+        colour += textureLod(source, uv + vec2(-h.x,  h.y), 0.0) * 2.0;
+        colour += textureLod(source, uv + vec2( h.x,  h.y), 0.0) * 2.0;
+
+        colour /= 12.0;
+    }
+
+    imageStore(destination, pixel, colour);
+}

@@ -6,4 +6,5 @@ struct Texture {
     VkImageView view = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE;
     uint32_t mipLevels = 1;
+    VkExtent2D extent{};
 };

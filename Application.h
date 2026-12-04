@@ -47,6 +47,7 @@ private:
     // Media textures
     Texture backgroundTexture;
     Texture environmentTexture; 
+    std::array<Texture, 4> blurTextures{};
 
     std::chrono::steady_clock::time_point uniformStartTime;
 
@@ -89,6 +90,8 @@ private:
     // Media Texture Methods
     Texture loadTexture(const char* path, bool environment = false);
     void destroyTexture(Texture& texture);
+    Texture createBlurTarget(VkExtent2D extent);
+    void generateBackgroundBlur();
 
     void cleanup();
 

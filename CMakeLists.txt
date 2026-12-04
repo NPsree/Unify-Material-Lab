@@ -12,6 +12,7 @@ find_package(glm REQUIRED)
 
 add_executable(unify-material-lab
     Application.cpp
+    Blur.cpp
     Device.cpp
     Element.cpp
     ElementManager.cpp
@@ -77,10 +78,12 @@ endfunction()
 
 compile_shader(shader.vert vert.spv)
 compile_shader(shader.frag frag.spv)
+compile_shader(blur.comp blur.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
     "${SHADER_BINARY_DIR}/frag.spv"
+    "${SHADER_BINARY_DIR}/blur.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

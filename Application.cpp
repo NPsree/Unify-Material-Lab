@@ -20,6 +20,7 @@ void Application::initVulkan() {
     createUniformBuffers();
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
+    generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
     createCommandBuffers();
@@ -491,7 +492,11 @@ void Application::createDescriptorSetLayout() {
     backgroundBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    std::array<VkDescriptorSetLayoutBinding, 4> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    std::array<VkDescriptorSetLayoutBinding, 8> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    for (uint32_t i = 4; i < 8; i++) {
+        bindings[i] = backgroundBinding;
+        bindings[i].binding = i;
+    }
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -508,7 +513,7 @@ void Application::createDescriptorPool() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT;
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 2;
+    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 6;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -556,12 +561,12 @@ void Application::createDescriptorSets() {
         elementWrite.descriptorCount = 1;
         elementWrite.pBufferInfo = &elementInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &elementWrite, 0, nullptr);
-        std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
+        std::array<Texture*, 6> textures = {&backgroundTexture, &environmentTexture, &blurTextures[0], &blurTextures[1], &blurTextures[2], &blurTextures[3]};
         for (uint32_t j = 0; j < textures.size(); j++) {
             VkDescriptorImageInfo imageInfo{};
             imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             imageInfo.imageView = textures[j]->view;
-            imageInfo.sampler = textures[j]->sampler;
+            imageInfo.sampler = textures[j]->sampler != VK_NULL_HANDLE ? textures[j]->sampler : backgroundTexture.sampler;
             VkWriteDescriptorSet imageWrite{};
             imageWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             imageWrite.dstSet = descriptorSets[i];
@@ -624,7 +629,7 @@ Texture Application::loadTexture(const char* path, bool environment) {
     }
 
     texture.mipLevels = std::bit_width(static_cast<uint32_t>(std::max(width, height)));
-
+    texture.extent = {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
     VkFormat format = hdr ? VK_FORMAT_R32G32B32A32_SFLOAT : VK_FORMAT_R8G8B8A8_SRGB;
     VkDeviceSize imageSize = VkDeviceSize(width) * height * 4 * (hdr ? sizeof(float) : sizeof(uint8_t));
 
@@ -760,7 +765,7 @@ Texture Application::loadTexture(const char* path, bool environment) {
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
         mipWidth = nextWidth;
         mipHeight = nextHeight;
@@ -772,7 +777,7 @@ Texture Application::loadTexture(const char* path, bool environment) {
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
     if (vkEndCommandBuffer(cmd) != VK_SUCCESS) {
         throw std::runtime_error("Failed to record texture commands!");
     }
@@ -851,6 +856,7 @@ void Application::cleanup() {
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     pipeline->DeletePipeline(device);
     destroyUniformResources();
+    for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
     destroyElementBuffers();

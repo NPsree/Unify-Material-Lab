@@ -16,6 +16,10 @@ layout(std140, set = 0, binding = 0) uniform FrameUniforms {
 
 layout(set = 0, binding = 2) uniform sampler2D source;
 layout(set = 0, binding = 3) uniform sampler2D environmentMap;
+layout(set = 0, binding = 4) uniform sampler2D blur1;
+layout(set = 0, binding = 5) uniform sampler2D blur2;
+layout(set = 0, binding = 6) uniform sampler2D blur3;
+layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 // Element geometry
 vec2 panelSize;
@@ -32,8 +36,8 @@ const float disp_power = 3.0;
 const int colours = 6;
 
 // Blur
-const float blurStrength = 0.;
-const float blurPower = 7.5;
+const float blurStrength = 2.0;
+const float blurPower = 3.0;
 const float blurScale = 1.0;
 
 // Lens profile
@@ -94,10 +98,11 @@ const int solverMode = 0;
 
 // Absorption
 vec4 tintParams;
+const float t_power = 2.5;
 
 // Ambience
 const float environmentStrength = 5.0;
-const float roughness = 0.3;
+const float roughness = 0.5;
 
 // Metallic optical parameters
 const float metalMu = 1.0;
@@ -305,42 +310,15 @@ vec4 sampleTex(sampler2D tex, vec2 point) {
     return texture(tex, backgroundUV);
 }
 
-// vec4 sampleBlurred(vec2 point, float blurLevel) {
-//     float t = clamp(blurLevel, 0.0, 4.0);
-
-//     if (t < 1.0) {
-//         return mix(
-//             sampleTex(source, point),
-//             sampleTex(blur1, point),
-//             t
-//         );
-//     }
-//     else if (t < 2.0) {
-//         return mix(
-//             sampleTex(blur1, point),
-//             sampleTex(blur2, point),
-//             t - 1.0
-//         );
-//     }
-//     else if (t < 3.0) {
-//         return mix(
-//             sampleTex(blur2, point),
-//             sampleTex(blur3, point),
-//             t - 2.0
-//         );
-//     }
-//     else {
-//         return mix(
-//             sampleTex(blur3, point),
-//             sampleTex(blur4, point),
-//             t - 3.0
-//         );
-//     }
-// }
-
-// vec4 sampleBlurred(vec2 point, float blurLevel) {
-//     return p2c(point);
-// }
+vec4 sampleBlurLevel(int level, vec2 texUV, vec2 dx, vec2 dy) {
+    switch (level) {
+        case 0: return textureGrad(source, texUV, dx, dy);
+        case 1: return textureLod(blur1, texUV, 0.0);
+        case 2: return textureLod(blur2, texUV, 0.0);
+        case 3: return textureLod(blur3, texUV, 0.0);
+        default: return textureLod(blur4, texUV, 0.0);
+    }
+}
 
 vec4 sampleBlurred(vec2 point, float blurLevel) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
@@ -348,8 +326,16 @@ vec4 sampleBlurred(vec2 point, float blurLevel) {
 
     vec2 dx = dFdx(texUV);
     vec2 dy = dFdy(texUV);
-    float spread = exp2(blurLevel);
-    return textureGrad(source, texUV, dx * spread, dy * spread);
+
+    float level = clamp(blurLevel, 0.0, 4.0);
+
+    int lower = int(floor(level));
+    int upper = min(lower + 1, 4);
+
+    vec4 c1 = sampleBlurLevel(lower, texUV, dx, dy);
+    vec4 c2 = sampleBlurLevel(upper, texUV, dx, dy);
+
+    return mix(c1, c2, fract(level));
 }
 
 float blurFromPath(float pathLength) {
@@ -439,7 +425,7 @@ float transmission(float pathLength, vec3 spectralMask) {
 
     float absorption = strength * absorptionFactor;
 
-    return exp(-absorption * pow(pathLength, disp_power));
+    return exp(-absorption * pow(pathLength, t_power));
 }
 
 vec4 getRippleEvent(int i) {
@@ -1132,7 +1118,7 @@ void main() {
     c_w = 0.0012 / (lensScale * lensScale);
     c_d = 0.0015 / (lensScale * lensScale);
 
-    tintParams = vec4(1.0, 0.0, 0.7, 0.0000003 / (lensScale * lensScale * lensScale));
+    tintParams = vec4(1.0, 0.0, 0.7, 0.000007 / pow(lensScale, t_power));
 
     switch (debugMode) {
         case 0: render_col(); break;
