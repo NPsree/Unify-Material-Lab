@@ -22,6 +22,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 #include "Include/Material/materials.glsl"
 #include "Include/parameters.glsl"
+#include "Include/Material/properties.glsl"
 #include "Include/Geometry/bounds.glsl"
 #include "Include/types.glsl"
 
@@ -62,16 +63,18 @@ void main() {
     c_w = 0.0012 / (lensScale * lensScale);
     c_d = 0.0015 / (lensScale * lensScale);
 
-    tintParams = vec4(1.0, 0.0, 0.7, 0.000007 / pow(lensScale, t_power));
+    MaterialGPU material = materials[fragMaterialID];
 
-    uint materialType = materials[fragMaterialID].info.x;
+    loadSurfaceProperties(material);
 
-    switch (materialType) {
+    switch (material.info.x) {
         case MATERIAL_GLASS:
+            loadGlassProperties(material);
             render_blur();
             break;
 
         case MATERIAL_METAL:
+            loadMetalProperties(material);
             render_metal();
             break;
 

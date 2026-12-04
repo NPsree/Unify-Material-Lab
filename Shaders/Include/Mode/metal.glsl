@@ -34,7 +34,7 @@ void render_metal() {
 
     // Environment reflection
     // vec3 reflection = srgbToLinear(sampleEnvironment(R));
-    vec3 reflection = sampleEnvironment(R);
+    vec3 reflection = environmentStrength * sampleEnvironment(R);
 
     vec3 F_C = metal_fresnel(cosI);
 

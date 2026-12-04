@@ -881,7 +881,24 @@ void Application::createMaterialBuffer() {
     std::vector<MaterialGPU> gpuMaterials;
     gpuMaterials.reserve(materials.size());
     for (const auto& material : materials) {
-        gpuMaterials.push_back(MaterialGPU{glm::uvec4(static_cast<uint32_t>(material.type), 0u, 0u, 0u)});
+        MaterialGPU data{};
+
+        const auto& glass = material.glass;
+        const auto& metal = material.metal;
+
+        float reflectionStrength = material.type == MaterialType::Glass ? glass.reflectionStrength : metal.reflectionStrength;
+
+        data.info = glm::uvec4(static_cast<uint32_t>(material.type), static_cast<uint32_t>(glass.spectralSamples), 0u, 0u);
+
+        data.glassRefraction = glm::vec4(glass.refractiveIndex, glass.dispersion, glass.backgroundGap, glass.absorptionPower);
+        data.glassTint = glm::vec4(glass.tint[0], glass.tint[1], glass.tint[2], glass.absorptionStrength);
+
+        data.surface = glm::vec4(material.roughness, reflectionStrength, glass.blurStrength, glass.blurPower);
+
+        data.metalOptics = glm::vec4(metal.refractiveIndex, metal.dispersion, 0.0f, 0.0f);
+        data.metalReflectance = glm::vec4(metal.reflectance[0], metal.reflectance[1], metal.reflectance[2], 0.0f);
+
+        gpuMaterials.push_back(data);
     }
     materialBufferSize = sizeof(MaterialGPU) * gpuMaterials.size();
     createBuffer(materialBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, materialBuffer, materialBufferMemory);

@@ -3,8 +3,31 @@
 int main() {
     Application app;
 
-    MaterialID glass = app.createMaterial({.type = MaterialType::Glass});
-    MaterialID metal = app.createMaterial({.type = MaterialType::Metal});
+    MaterialID glass = app.createMaterial({
+        .type = MaterialType::Glass,
+        .glass = {
+            .refractiveIndex = 1.5f,
+            .dispersion = 0.012f,
+            .blurStrength = 1.5f,
+            .tint = {0.2f, 0.7f, 1.0f},
+            .absorptionStrength = 0.000005f,
+            .reflectionStrength = 3.0f
+        }
+    });
+
+    MaterialID gold = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {1.0f, 0.71f, 0.29f}
+        }
+    });
+
+    MaterialID silver = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {0.95f, 0.95f, 0.95f}
+        }
+    });
 
     Element viewport("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
 
@@ -13,26 +36,26 @@ int main() {
     Element titlebar("Titlebar", -1.0, -1.0, 1.0, -0.9, 0.541176, 0.729411, 0.698039, {1.0, 1.5});
 
     viewport.setGeometry({
-        .thickness = 40.0f,
+        .thickness = 60.0f,
         .heightExponent = 2.0f,
         .edgeSharpness = 3
     });
 
     navigation.setGeometry({
         .thickness = 60.0f,
-        .heightExponent = 3.0f,
+        .heightExponent = 2.0f,
         .edgeSharpness = 1
     });
 
     titlebar.setGeometry({
-        .thickness = 25.0f,
+        .thickness = 60.0f,
         .heightExponent = 2.0f,
         .edgeSharpness = 1
     });
 
     viewport.setMaterial(glass);
-    navigation.setMaterial(metal);
-    titlebar.setMaterial(metal);
+    navigation.setMaterial(gold);
+    titlebar.setMaterial(silver);
 
     EM.addElement(viewport);
     EM.addElement(navigation);
