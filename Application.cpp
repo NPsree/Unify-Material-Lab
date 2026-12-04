@@ -17,6 +17,7 @@ void Application::initVulkan() {
     swapChain->createFramebuffers(device);
     createCommandPool();
     createElementBuffers();
+    createMaterialBuffer();
     createUniformBuffers();
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
@@ -143,6 +144,7 @@ void Application::updateElementBuffer() {
     auto* dst = static_cast<char*>(elementBuffersMapped[currentFrame]);
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
+        if (data.materialID >= materials.size()) throw std::runtime_error("Element references an invalid material!");
         memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
     }
 }
@@ -423,6 +425,17 @@ void Application::run() {
     cleanup();
 }
 
+MaterialID Application::createMaterial(const MaterialProperties& properties) {
+    if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
+    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal) throw std::runtime_error("Invalid material type!");
+
+    MaterialID id = static_cast<MaterialID>(materials.size());
+    materials.push_back(properties);
+
+    return id;
+}
+
+
 void Application::createTimestampQueryPool() {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -492,11 +505,14 @@ void Application::createDescriptorSetLayout() {
     backgroundBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    std::array<VkDescriptorSetLayoutBinding, 8> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    std::array<VkDescriptorSetLayoutBinding, 9> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
     for (uint32_t i = 4; i < 8; i++) {
         bindings[i] = backgroundBinding;
         bindings[i].binding = i;
     }
+    bindings[8] = elementBinding;
+    bindings[8].binding = 8;
+    bindings[8].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -511,7 +527,7 @@ void Application::createDescriptorPool() {
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+    poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 2;
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 6;
     VkDescriptorPoolCreateInfo poolInfo{};
@@ -535,6 +551,7 @@ void Application::createDescriptorSets() {
         throw std::runtime_error("Failed to allocate descriptor sets!");
     }
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        // Frame Descriptors
         VkDescriptorBufferInfo bufferInfo{};
         bufferInfo.buffer = uniformBuffers[i];
         bufferInfo.offset = 0;
@@ -548,6 +565,8 @@ void Application::createDescriptorSets() {
         descriptorWrite.descriptorCount = 1;
         descriptorWrite.pBufferInfo = &bufferInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &descriptorWrite, 0, nullptr);
+        
+        // Element Descriptors
         VkDescriptorBufferInfo elementInfo{};
         elementInfo.buffer = elementBuffers[i];
         elementInfo.offset = 0;
@@ -561,6 +580,22 @@ void Application::createDescriptorSets() {
         elementWrite.descriptorCount = 1;
         elementWrite.pBufferInfo = &elementInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &elementWrite, 0, nullptr);
+        
+        // Material Descriptors
+        VkDescriptorBufferInfo materialInfo{};
+        materialInfo.buffer = materialBuffer;
+        materialInfo.offset = 0;
+        materialInfo.range = materialBufferSize;
+        VkWriteDescriptorSet materialWrite{};
+        materialWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        materialWrite.dstSet = descriptorSets[i];
+        materialWrite.dstBinding = 8;
+        materialWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        materialWrite.descriptorCount = 1;
+        materialWrite.pBufferInfo = &materialInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &materialWrite, 0, nullptr);
+
+        // Blurred Background Descriptors
         std::array<Texture*, 6> textures = {&backgroundTexture, &environmentTexture, &blurTextures[0], &blurTextures[1], &blurTextures[2], &blurTextures[3]};
         for (uint32_t j = 0; j < textures.size(); j++) {
             VkDescriptorImageInfo imageInfo{};
@@ -842,6 +877,31 @@ void Application::destroyTexture(Texture& texture) {
     texture = {};
 }
 
+void Application::createMaterialBuffer() {
+    std::vector<MaterialGPU> gpuMaterials;
+    gpuMaterials.reserve(materials.size());
+    for (const auto& material : materials) {
+        gpuMaterials.push_back(MaterialGPU{glm::uvec4(static_cast<uint32_t>(material.type), 0u, 0u, 0u)});
+    }
+    materialBufferSize = sizeof(MaterialGPU) * gpuMaterials.size();
+    createBuffer(materialBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, materialBuffer, materialBufferMemory);
+    void* mapped = nullptr;
+    if (vkMapMemory(device->getDevice(), materialBufferMemory, 0, materialBufferSize, 0, &mapped) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to map material buffer!");
+    }
+    memcpy(mapped, gpuMaterials.data(), materialBufferSize);
+    vkUnmapMemory(device->getDevice(), materialBufferMemory);
+    std::cout << "Material buffer: " << materials.size() << " materials | " << materialBufferSize << " bytes\n";
+}
+
+void Application::destroyMaterialBuffer() {
+    vkDestroyBuffer(device->getDevice(), materialBuffer, nullptr);
+    vkFreeMemory(device->getDevice(), materialBufferMemory, nullptr);
+    materialBuffer = VK_NULL_HANDLE;
+    materialBufferMemory = VK_NULL_HANDLE;
+    materialBufferSize = 0;
+}
+
 void Application::cleanup() {
     swapChain->cleanupSwapChain(device);
     destroyRenderFinishedSemaphores();
@@ -859,6 +919,7 @@ void Application::cleanup() {
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
     destroyElementBuffers();
+    destroyMaterialBuffer();
     delete pipeline;
     vkDestroyRenderPass(device->getDevice(), swapChain->getRenderPass(), nullptr);
     delete device;

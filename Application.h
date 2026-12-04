@@ -3,6 +3,7 @@
 class Application {
 public:
 	void run();
+    MaterialID createMaterial(const MaterialProperties& properties = {});
 
 private:
     bool headless = false;
@@ -49,6 +50,12 @@ private:
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
 
+    // Matrial properties
+    std::vector<MaterialProperties> materials{MaterialProperties{}};
+    VkBuffer materialBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory materialBufferMemory = VK_NULL_HANDLE;
+    VkDeviceSize materialBufferSize = 0;
+
     void initVulkan();
     void createSurface();
 
@@ -90,6 +97,10 @@ private:
     void destroyTexture(Texture& texture);
     Texture createBlurTarget(VkExtent2D extent);
     void generateBackgroundBlur();
+
+    // Material Methods
+    void createMaterialBuffer();
+    void destroyMaterialBuffer();
 
     void cleanup();
 

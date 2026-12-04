@@ -22,6 +22,8 @@
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
 #include "GeometryProperties.h"
+#include "MaterialProperties.h"
+#include "MaterialGPU.h"
 #include "ElementGPU.h"
 #include "Element.h"
 #include "ElementManager.h"

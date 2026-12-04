@@ -6,7 +6,7 @@ layout(location = 0) out vec4 fragColor;
 layout(location = 0) flat in vec4 fragLens;
 layout(location = 1) flat in vec4 fragProfile;
 layout(location = 2) in vec2 qt_TexCoord0;
-layout(location = 3) flat in uint fragBackground;
+layout(location = 3) flat in uint fragMaterialID;
 layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
@@ -20,6 +20,7 @@ layout(set = 0, binding = 5) uniform sampler2D blur2;
 layout(set = 0, binding = 6) uniform sampler2D blur3;
 layout(set = 0, binding = 7) uniform sampler2D blur4;
 
+#include "Include/Material/materials.glsl"
 #include "Include/parameters.glsl"
 #include "Include/Geometry/bounds.glsl"
 #include "Include/types.glsl"
@@ -40,7 +41,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Mode/metal.glsl"
 
 void main() {
-    if (fragBackground != 0u) {
+    if (fragMaterialID != 0xffffffffu) {
         fragColor = sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
@@ -63,13 +64,19 @@ void main() {
 
     tintParams = vec4(1.0, 0.0, 0.7, 0.000007 / pow(lensScale, t_power));
 
-    switch (debugMode) {
-        case 0: render_col(); break;
-        case 1: render_norm(); break;
-        case 2: render_disp(); break;
-        case 3: render_abs(); break;
-        case 4: render_blur(); break;
-        case 5: render_metal(); break;
-        default: render_blur(); break;
+    uint materialType = materials[fragMaterialID].info.x;
+
+    switch (materialType) {
+        case MATERIAL_GLASS:
+            render_blur();
+            break;
+
+        case MATERIAL_METAL:
+            render_metal();
+            break;
+
+        default:
+            fragColor = vec4(0.0);
+            break;
     }
 }

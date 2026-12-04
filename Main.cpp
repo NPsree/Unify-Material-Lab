@@ -1,6 +1,11 @@
 #include "Common.h"
 
 int main() {
+    Application app;
+
+    MaterialID glass = app.createMaterial({.type = MaterialType::Glass});
+    MaterialID metal = app.createMaterial({.type = MaterialType::Metal});
+
     Element viewport("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
 
     Element navigation("Navigation", -1.0, -0.9, -0.9, 1.0, 0.560784, 0.721568, 0.941176, {1.5, 1.0});
@@ -25,11 +30,13 @@ int main() {
         .edgeSharpness = 1
     });
 
+    viewport.setMaterial(glass);
+    navigation.setMaterial(metal);
+    titlebar.setMaterial(metal);
+
     EM.addElement(viewport);
     EM.addElement(navigation);
     EM.addElement(titlebar);
-
-    Application app;
 
     try {
         app.run();

@@ -1,9 +1,5 @@
 #pragma once
 
-// #include <glm/glm.hpp>
-// #include <cstdint>
-// #include <cstddef>
-
 struct alignas(16) ElementGPU {
     glm::vec2 position;
     glm::vec2 size;
@@ -16,9 +12,10 @@ struct alignas(16) ElementGPU {
     std::array<glm::vec4, 10> ripples;
     glm::vec4 geometryLens;
     glm::vec4 geometryProfile;
+    uint32_t materialID;
 };
 
-static_assert(sizeof(ElementGPU) == 240);
+static_assert(sizeof(ElementGPU) == 256);
 static_assert(offsetof(ElementGPU, position) == 0);
 static_assert(offsetof(ElementGPU, size) == 8);
 static_assert(offsetof(ElementGPU, colour) == 16);
@@ -27,3 +24,4 @@ static_assert(offsetof(ElementGPU, hovered) == 40);
 static_assert(offsetof(ElementGPU, opened) == 44);
 static_assert(offsetof(ElementGPU, geometryLens) == 208);
 static_assert(offsetof(ElementGPU, geometryProfile) == 224);
+static_assert(offsetof(ElementGPU, materialID) == 240);

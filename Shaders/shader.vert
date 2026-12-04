@@ -18,6 +18,7 @@ struct ElementGPU {
     vec4 ripples[10];
     vec4 geometryLens;
     vec4 geometryProfile;
+    uint materialID;
 };
 
 
@@ -35,7 +36,7 @@ readonly buffer ElementBuffer {
 layout(location = 0) flat out vec4 fragLens;
 layout(location = 1) flat out vec4 fragProfile;
 layout(location = 2) out vec2 uv;
-layout(location = 3) flat out uint fragBackground;
+layout(location = 3) flat out uint fragMaterialID;
 layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out vec4 fragRipples[10];
 layout(location = 15) flat out int fragRippleCount;
@@ -48,7 +49,7 @@ void main() {
 
         fragLens = vec4(0.0);
         fragProfile = vec4(0.0);
-        fragBackground = 1u;
+        fragMaterialID = 0xffffffffu;
 
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
         for (int i = 0; i < 10; i++)
@@ -72,7 +73,7 @@ void main() {
     fragLens = vec4(axes, E.geometryLens.x * lensScale, E.geometryLens.y);
     fragProfile = vec4(exponents, E.geometryLens.w, lensScale);
 
-    fragBackground = 0u;
+    fragMaterialID = E.materialID;
     int count = 0;
     float rippleBound = 0.0;
 
