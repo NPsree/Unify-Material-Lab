@@ -16,6 +16,7 @@
 #include <chrono>
 #include <array>
 #include <functional>
+#include <bit>
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
 #include "ElementGPU.h"

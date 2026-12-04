@@ -96,7 +96,7 @@ const int solverMode = 0;
 vec4 tintParams;
 
 // Ambience
-const float environmentStrength = 0.0;
+const float environmentStrength = 5.0;
 
 // Metallic optical parameters
 const float metalMu = 1.0;
@@ -1100,8 +1100,8 @@ void main() {
         n_x = 2.0 * edgeSharpness;
     }
 
-    a = panelSize.x * 0.31;
-    g = panelSize.y * 0.31;
+    a = panelSize.x * 0.46;//0.31;
+    g = panelSize.y * 0.46;//0.31;
     b = 40.0 * lensScale;
 
     v_wave = 170.0 * lensScale;
