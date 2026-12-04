@@ -41,7 +41,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Mode/metal.glsl"
 
 void main() {
-    if (fragMaterialID != 0xffffffffu) {
+    if (fragMaterialID == 0xffffffffu) {
         fragColor = sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
