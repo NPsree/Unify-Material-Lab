@@ -57,9 +57,6 @@ void main() {
 
     vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
     fragRect = vec4(E.position * 0.5 + 0.5, size * 0.5);
-    vec2 p = E.position + corner * size;
-
-    gl_Position = vec4(p, 0.0, 1.0);
 
     fragColour = E.colour;
     fragHovered = E.hovered;
@@ -90,4 +87,18 @@ void main() {
 
     for (int i = count; i < 10; i++)
         fragRipples[i] = vec4(0.0);
+
+    float drawPadding = count > 0 ? 40.0 : 0.0;
+
+    vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
+
+    vec2 drawPosition = E.position - padding;
+    vec2 drawSize = size + 2.0 * padding;
+
+    vec2 p = drawPosition + corner * drawSize;
+
+    gl_Position = vec4(p, 0.0, 1.0);
+
+    uv = (p - E.position) / size;
+
 }
