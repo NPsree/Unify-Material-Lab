@@ -3,6 +3,8 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "Include/uniforms.glsl"
+#include "Include/parameters.glsl"
+#include "Include/Geometry/bounds.glsl"
 
 struct ElementGPU {
     vec2 position;
@@ -64,6 +66,7 @@ void main() {
     fragHovered = E.hovered;
     fragBackground = 0u;
     int count = 0;
+    float rippleBound = 0.0;
 
     for (int i = 0; i < 10; i++) {
         vec4 eventData = E.ripples[i];
@@ -79,6 +82,7 @@ void main() {
         float tw = eventData.w >= 0.0 ? max((frame.time - waveStart) * timeScale, 0.0) : 0.0;
 
         if (tw >= t_e) continue;
+        rippleBound += rippleUpperBound(td, tw);
 
         vec2 origin = (eventData.xy - 0.5) * size * frame.resolution * 0.5;
 
@@ -90,11 +94,9 @@ void main() {
     for (int i = count; i < 10; i++)
         fragRipples[i] = vec4(0.0);
 
-    vec2 panelSize = size * frame.resolution * 0.5;
-    float lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
+    panelSize = size * frame.resolution * 0.5;
 
-    float drawPadding = count > 0 ? E.geometryProfile.w * lensScale : 0.0;
-
+    float drawPadding = count > 0 ? requiredDrawPadding(panelSize, rippleBound) : 0.0;
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
 
     vec2 drawPosition = E.position - padding;

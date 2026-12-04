@@ -31,7 +31,7 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.opened = static_cast<uint32_t>(opened);
     data.ripples = ripples;
     data.geometryLens = glm::vec4(geometry.thickness, geometry.heightExponent, geometry.edgeInset, geometry.edgeBlendWidth);
-    data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), geometry.drawPadding);
+    data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), 0.0f);
     return data;
 }
 

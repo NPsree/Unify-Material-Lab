@@ -21,6 +21,7 @@ layout(set = 0, binding = 6) uniform sampler2D blur3;
 layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 #include "Include/parameters.glsl"
+#include "Include/Geometry/bounds.glsl"
 #include "Include/types.glsl"
 
 #include "Include/Helpers/maths.glsl"
@@ -48,17 +49,12 @@ void main() {
 
     lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
 
-    float ar = panelSize.x / panelSize.y;
-    if(ar >= 1) {
-        n_x = 2.0 * round(ar) * edgeSharpness;
-        n_y = 2.0 * edgeSharpness;
-    }
-    else {
-        n_y = 2.0 * round(1 / ar) * edgeSharpness;
-        n_x = 2.0 * edgeSharpness;
-    }
+    vec2 exponents = profileExponents(panelSize);
 
-    vec2 halfExtent = max(panelSize * 0.5 - vec2(2.0), vec2(0.001));
+    n_x = exponents.x;
+    n_y = exponents.y;
+
+    vec2 halfExtent = profileHalfExtent(panelSize);
     a = halfExtent.x / pow(f, 1.0 / n_x);
     g = halfExtent.y / pow(f, 1.0 / n_y);
     b = 40.0 * lensScale;
