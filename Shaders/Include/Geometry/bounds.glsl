@@ -1,10 +1,15 @@
-vec2 profileExponents(vec2 dimensions) {
+vec2 profileExponents(vec2 dimensions, vec4 profile) {
     float ar = dimensions.x / dimensions.y;
-    return 2.0 * float(edgeSharpness) * vec2(ar >= 1.0 ? round(ar) : 1.0, ar < 1.0 ? round(1.0 / ar) : 1.0);
+    vec2 exponents = 2.0 * profile.x * vec2(ar >= 1.0 ? round(ar) : 1.0, ar < 1.0 ? round(1.0 / ar) : 1.0);
+
+    if (profile.y > 0.0) exponents.x = profile.y;
+    if (profile.z > 0.0) exponents.y = profile.z;
+
+    return exponents;
 }
 
-vec2 profileHalfExtent(vec2 dimensions) {
-    return max(dimensions * 0.5 - vec2(2.0), vec2(0.001));
+vec2 profileHalfExtent(vec2 dimensions, float inset) {
+    return max(dimensions * 0.5 - vec2(inset), vec2(0.001));
 }
 
 float rippleUpperBound(float td, float tw) {
@@ -15,11 +20,8 @@ float rippleUpperBound(float td, float tw) {
     return amplitude * timeFactor * pow(dropMax + waveMax, n_r);
 }
 
-float requiredDrawPadding(vec2 dimensions, float rippleBound) {
-    vec2 exponents = profileExponents(dimensions);
-    vec2 halfExtent = profileHalfExtent(dimensions);
-
-    float expansionFactor = 1.0 + c_f * n_z * rippleBound / f;
+float requiredDrawPadding(vec2 dimensions, vec2 exponents, vec2 halfExtent, float heightExponent, float rippleBound) {
+    float expansionFactor = 1.0 + c_f * heightExponent * rippleBound / f;
 
     vec2 maxExtent = halfExtent * pow(vec2(expansionFactor), 1.0 / exponents);
     vec2 expansion = maxExtent - dimensions * 0.5;

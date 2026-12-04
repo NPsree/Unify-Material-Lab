@@ -3,7 +3,7 @@ vec2 panelSize;
 float lensScale;
 
 const float qt_Opacity = 1.0;
-const float edgeBlendWidth = 3.0;
+float edgeBlendWidth;
 
 // Refraction
 const float mu = 1.5;
@@ -18,10 +18,9 @@ const float blurPower = 3.0;
 const float blurScale = 1.0;
 
 // Lens profile
-float n_x;// = 8.0;
-float n_y;// = 4.0;
-const float n_z = 2.0;
-const int edgeSharpness = 1;
+float n_x;
+float n_y;
+float n_z;
 
 float a;
 float g;
@@ -58,11 +57,6 @@ const float t_d = 0.0;
 const float t_w = 0.0;
 
 #define clockTime frame.time
-
-// const float timeScale = 1.5;
-// const float t_i = 0.0;
-// const float t_m = 0.2;
-// const float t_e = 6.0;
 
 // Intersection solver
 const int maxIterations = 14;

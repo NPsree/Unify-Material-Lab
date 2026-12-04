@@ -3,19 +3,28 @@
 int main() {
     Element viewport("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
 
-    viewport.setGeometry({
-        .thickness = 40.0f,
-        .heightExponent = 2.0f,
-        .edgeSharpness = 1,
-        .exponentX = 0,
-        .exponentY = 0,
-        .edgeInset = 2.0f,
-        .edgeBlendWidth = 3.0f,
-    });
-
     Element navigation("Navigation", -1.0, -0.9, -0.9, 1.0, 0.560784, 0.721568, 0.941176, {1.5, 1.0});
 
     Element titlebar("Titlebar", -1.0, -1.0, 1.0, -0.9, 0.541176, 0.729411, 0.698039, {1.0, 1.5});
+
+    viewport.setGeometry({
+        .thickness = 40.0f,
+        .heightExponent = 2.0f,
+        .edgeSharpness = 2
+    });
+
+    navigation.setGeometry({
+        .thickness = 60.0f,
+        .heightExponent = 3.0f,
+        .edgeSharpness = 1
+    });
+
+    titlebar.setGeometry({
+        .thickness = 25.0f,
+        .heightExponent = 2.0f,
+        .exponentX = 16,
+        .exponentY = 4
+    });
 
     EM.addElement(viewport);
     EM.addElement(navigation);

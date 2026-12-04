@@ -32,8 +32,8 @@ readonly buffer ElementBuffer {
     ElementGPU elements[];
 };
 
-layout(location = 0) flat out vec4 fragColour;
-layout(location = 1) flat out uint fragHovered;
+layout(location = 0) flat out vec4 fragLens;
+layout(location = 1) flat out vec4 fragProfile;
 layout(location = 2) out vec2 uv;
 layout(location = 3) flat out uint fragBackground;
 layout(location = 4) flat out vec4 fragRect;
@@ -46,8 +46,8 @@ void main() {
     if (gl_InstanceIndex == 0) {
         gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 
-        fragColour = vec4(1.0);
-        fragHovered = 0u;
+        fragLens = vec4(0.0);
+        fragProfile = vec4(0.0);
         fragBackground = 1u;
 
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
@@ -62,8 +62,18 @@ void main() {
     vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
     fragRect = vec4(E.position * 0.5 + 0.5, size * 0.5);
 
-    fragColour = E.colour;
-    fragHovered = E.hovered;
+    panelSize = fragRect.zw * frame.resolution;
+    lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
+
+    vec2 exponents = profileExponents(panelSize, E.geometryProfile);
+    vec2 halfExtent = profileHalfExtent(panelSize, E.geometryLens.z);
+    vec2 axes = halfExtent / pow(vec2(f), 1.0 / exponents);
+
+    fragLens = vec4(axes, E.geometryLens.x * lensScale, E.geometryLens.y);
+    fragProfile = vec4(exponents, E.geometryLens.w, lensScale);
+
+    fragLens = vec4(0.0);
+    fragProfile = vec4(0.0);
     fragBackground = 0u;
     int count = 0;
     float rippleBound = 0.0;
@@ -94,9 +104,8 @@ void main() {
     for (int i = count; i < 10; i++)
         fragRipples[i] = vec4(0.0);
 
-    panelSize = size * frame.resolution * 0.5;
 
-    float drawPadding = count > 0 ? requiredDrawPadding(panelSize, rippleBound) : 0.0;
+    float drawPadding = count > 0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound) : 0.0;
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
 
     vec2 drawPosition = E.position - padding;

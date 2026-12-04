@@ -3,8 +3,8 @@
 
 layout(location = 0) out vec4 fragColor;
 
-layout(location = 0) flat in vec4 fragColour;
-layout(location = 1) flat in uint fragHovered;
+layout(location = 0) flat in vec4 fragLens;
+layout(location = 1) flat in vec4 fragProfile;
 layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragBackground;
 layout(location = 4) flat in vec4 sourceRect;
@@ -47,17 +47,15 @@ void main() {
 
     panelSize = sourceRect.zw * frame.resolution;
 
-    lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
+    a = fragLens.x;
+    g = fragLens.y;
+    b = fragLens.z;
+    n_z = fragLens.w;
 
-    vec2 exponents = profileExponents(panelSize);
-
-    n_x = exponents.x;
-    n_y = exponents.y;
-
-    vec2 halfExtent = profileHalfExtent(panelSize);
-    a = halfExtent.x / pow(f, 1.0 / n_x);
-    g = halfExtent.y / pow(f, 1.0 / n_y);
-    b = 40.0 * lensScale;
+    n_x = fragProfile.x;
+    n_y = fragProfile.y;
+    edgeBlendWidth = fragProfile.z;
+    lensScale = fragProfile.w;
 
     v_wave = 170.0 * lensScale;
     c_w = 0.0012 / (lensScale * lensScale);
