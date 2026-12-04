@@ -47,6 +47,13 @@ uint32_t Element::beginRipple(float x, float y, float now) {
     return index;
 }
 
+void Element::moveRipple(uint32_t index, float x, float y) {
+    glm::vec2 origin = glm::vec2(x, y) - top_left;
+
+    ripples[index].x = origin.x;
+    ripples[index].y = origin.y;
+}
+
 void Element::endRipple(uint32_t index, float now) {
     ripples[index].w = now;
 }

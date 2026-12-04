@@ -98,7 +98,7 @@ const float t_power = 2.5;
 
 // Ambience
 const float environmentStrength = 5.0;
-const float roughness = 0.5;
+const float roughness = 0.0;
 
 // Metallic optical parameters
 const float metalMu = 1.0;
@@ -106,7 +106,7 @@ const float metalDispersion = 0.0;
 const vec3 metalReflectance = vec3(0.8, 0.1, 0.5);
 
 // Material selection
-const int debugMode = 4;
+const int debugMode = 5;
 
 #define p_r vec2(x_r, y_r)
 

@@ -11,6 +11,7 @@ public:
     void move(float x, float y);
     ElementGPU gpuData(bool hovered, bool opened) const;
     uint32_t beginRipple(float x, float y, float now);
+    void moveRipple(uint32_t index, float x, float y);
     void endRipple(uint32_t index, float now);
 
 private:

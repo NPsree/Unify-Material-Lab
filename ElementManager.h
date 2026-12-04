@@ -12,6 +12,7 @@ public:
     size_t count() const {return Elements.size();}
     ElementGPU gpuData(size_t i) const;
     bool press(float x, float y, float now);
+    void moveRipple(float x, float y);
     void release(int hit, float now);
 
 private:

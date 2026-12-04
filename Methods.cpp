@@ -49,7 +49,7 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
     }
     else if (action == GLFW_RELEASE) {
         dragging = false;
-
+        EM.moveRipple(x, y);
         EM.release(EM.checkLocation(x, y), now);
         EM.setHover(EM.checkLocation(x, y));
     }
@@ -70,6 +70,7 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
             return;
         float x = (2.0 * xpos / width) - 1.0;
         float y = (2.0 * ypos / height) - 1.0;
+        EM.moveRipple(x, y);
         EM.setHover(EM.checkLocation(x, y));
     }
 }

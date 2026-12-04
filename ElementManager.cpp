@@ -40,6 +40,12 @@ bool ElementManager::press(float x, float y, float now) {
     return true;
 }
 
+void ElementManager::moveRipple(float x, float y) {
+    if (pressedElement == -1) return;
+
+    Elements[pressedElement].moveRipple(pressedRipple, x, y);
+}
+
 void ElementManager::release(int hit, float now) {
     if (pressedElement == -1) return;
 
