@@ -15,6 +15,8 @@ public:
     void endRipple(uint32_t index, float now);
     glm::vec2 getSize(bool opened) const;
     glm::vec2 getUV(float x, float y, bool opened) const;
+    void setGeometry(const GeometryProperties& properties);
+    const GeometryProperties& getGeometry() const {return geometry;}
 
 private:
     glm::vec2 top_left;
@@ -24,4 +26,5 @@ private:
     glm::vec3 colour;
     std::array<glm::vec4, 10> ripples;
     uint32_t nextRipple = 0;
+    GeometryProperties geometry;
 };

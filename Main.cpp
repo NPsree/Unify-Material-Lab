@@ -1,9 +1,30 @@
 #include "Common.h"
 
 int main() {
-    EM.addElement(Element("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0}));
-    EM.addElement(Element("Navigation", -1.0, -0.9, -0.9, 1.0, 0.560784, 0.721568, 0.941176, {1.5, 1.0}));
-    EM.addElement(Element("Titlebar", -1.0, -1.0, 1.0, -0.9, 0.541176, 0.729411, 0.698039, {1.0, 1.5}));
+    Element viewport("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
+
+    viewport.setGeometry({
+        .thickness = 40.0f,
+        .heightExponent = 2.0f,
+        .edgeSharpness = 1,
+        .exponentX = 0,
+        .exponentY = 0,
+        .edgeInset = 2.0f,
+        .edgeBlendWidth = 3.0f,
+        .drawPadding = 80.0f
+    });
+
+    Element navigation("Navigation", -1.0, -0.9, -0.9, 1.0, 0.560784, 0.721568, 0.941176, {1.5, 1.0});
+
+    navigation.setGeometry({
+        .drawPadding = 5.0f
+    });
+
+    Element titlebar("Titlebar", -1.0, -1.0, 1.0, -0.9, 0.541176, 0.729411, 0.698039, {1.0, 1.5});
+
+    EM.addElement(viewport);
+    EM.addElement(navigation);
+    EM.addElement(titlebar);
 
     Application app;
 

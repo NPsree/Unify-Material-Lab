@@ -14,6 +14,8 @@ struct ElementGPU {
     uint hovered;
     uint opened;
     vec4 ripples[10];
+    vec4 geometryLens;
+    vec4 geometryProfile;
 };
 
 
@@ -88,7 +90,10 @@ void main() {
     for (int i = count; i < 10; i++)
         fragRipples[i] = vec4(0.0);
 
-    float drawPadding = count > 0 ? 40.0 : 0.0;
+    vec2 panelSize = size * frame.resolution * 0.5;
+    float lensScale = sqrt((panelSize.x * panelSize.y) / 150000.0);
+
+    float drawPadding = count > 0 ? E.geometryProfile.w * lensScale : 0.0;
 
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
 

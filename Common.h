@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <vector>
 #include <cstring>
+#include <cstdint>
+#include <cstddef>
 #include <optional>
 #include <set>
 #include <limits>
@@ -19,6 +21,7 @@
 #include <bit>
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
+#include "GeometryProperties.h"
 #include "ElementGPU.h"
 #include "Element.h"
 #include "ElementManager.h"
