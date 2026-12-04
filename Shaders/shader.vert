@@ -1,5 +1,9 @@
 #version 450
 
+#extension GL_GOOGLE_include_directive : require
+
+#include "Include/uniforms.glsl"
+
 struct ElementGPU {
     vec2 position;
     vec2 size;
@@ -12,11 +16,7 @@ struct ElementGPU {
     vec4 ripples[10];
 };
 
-layout(std140, set = 0, binding = 0) uniform FrameUniforms {
-    vec2 resolution;
-    float time;
-    float brightness;
-} frame;
+
 
 const float timeScale = 1.5;
 const float t_i = 0.0;
