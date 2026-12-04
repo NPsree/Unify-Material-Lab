@@ -27,3 +27,26 @@ void ElementManager::click(int i) {
 ElementGPU ElementManager::gpuData(size_t i) const {
     return Elements[i].gpuData(static_cast<int>(i) == ElementHover, static_cast<int>(i) == ElementOpen);
 }
+
+bool ElementManager::press(float x, float y, float now) {
+    if (pressedElement != -1) return false;
+
+    pressedElement = checkLocation(x, y);
+
+    if (pressedElement == -1) return false;
+
+    pressedRipple = Elements[pressedElement].beginRipple(x, y, now);
+
+    return true;
+}
+
+void ElementManager::release(int hit, float now) {
+    if (pressedElement == -1) return;
+
+    Elements[pressedElement].endRipple(pressedRipple, now);
+
+    if (hit == pressedElement)
+        click(pressedElement);
+
+    pressedElement = -1;
+}

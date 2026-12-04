@@ -9,6 +9,7 @@ struct ElementGPU {
     vec2 scale;
     uint hovered;
     uint opened;
+    vec4 ripples[10];
 };
 
 layout(std430, set = 0, binding = 1)
@@ -21,6 +22,7 @@ layout(location = 1) flat out uint fragHovered;
 layout(location = 2) out vec2 uv;
 layout(location = 3) flat out uint fragBackground;
 layout(location = 4) flat out vec4 fragRect;
+layout(location = 5) flat out vec4 fragRipples[10];
 
 void main() {
     vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
@@ -33,6 +35,8 @@ void main() {
         fragBackground = 1u;
 
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
+        for (int i = 0; i < 10; i++)
+            fragRipples[i] = vec4(0.0, 0.0, -1.0, -1.0);
         return;
     }
 
@@ -47,4 +51,6 @@ void main() {
     fragColour = E.colour;
     fragHovered = E.hovered;
     fragBackground = 0u;
+    for (int i = 0; i < 10; i++)
+        fragRipples[i] = E.ripples[i];
 }

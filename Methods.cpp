@@ -18,24 +18,40 @@ void DestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT
 }
 
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
-    if (button == GLFW_MOUSE_BUTTON_LEFT) {
-        double mouseX, mouseY;
-        glfwGetCursorPos(window, &mouseX, &mouseY);
-        if (action == GLFW_PRESS) {
-            dragging = true;
+    if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+
+    double mouseX, mouseY;
+    glfwGetCursorPos(window, &mouseX, &mouseY);
+
+    int width, height;
+    glfwGetWindowSize(window, &width, &height);
+
+    float now = animationTime();
+
+    if (width <= 0 || height <= 0) {
+        if (action == GLFW_RELEASE) {
+            EM.release(-1, now);
+            dragging = false;
+        }
+        return;
+    }
+
+    float x = (2.0f * mouseX / width) - 1.0f;
+    float y = (2.0f * mouseY / height) - 1.0f;
+
+    if (action == GLFW_PRESS) {
+        dragging = !EM.press(x, y, now);
+
+        if (dragging) {
             dragOffsetX = mouseX;
             dragOffsetY = mouseY;
         }
-        else if (action == GLFW_RELEASE) {
-            dragging = false;
-            int width, height;
-            glfwGetWindowSize(window, &width, &height);
-            if (width <= 0 || height <= 0)
-                return;
-            float x = (2.0 * mouseX / width) - 1.0;
-            float y = (2.0 * mouseY / height) - 1.0;
-            EM.click(EM.checkLocation(x, y));
-        }
+    }
+    else if (action == GLFW_RELEASE) {
+        dragging = false;
+
+        EM.release(EM.checkLocation(x, y), now);
+        EM.setHover(EM.checkLocation(x, y));
     }
 }
 
@@ -56,4 +72,9 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
         float y = (2.0 * ypos / height) - 1.0;
         EM.setHover(EM.checkLocation(x, y));
     }
+}
+
+float animationTime() {
+    static const auto start = std::chrono::steady_clock::now();
+    return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }

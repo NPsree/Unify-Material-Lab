@@ -11,9 +11,13 @@ public:
     void click(int i);
     size_t count() const {return Elements.size();}
     ElementGPU gpuData(size_t i) const;
+    bool press(float x, float y, float now);
+    void release(int hit, float now);
 
 private:
     std::vector<Element> Elements;
     int ElementHover = -1;
     int ElementOpen = -1;
+    int pressedElement = -1;
+    uint32_t pressedRipple = 0;
 };

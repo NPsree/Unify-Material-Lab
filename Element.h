@@ -10,6 +10,8 @@ public:
     bool checkLocation(float x, float y, bool opened = false) const;
     void move(float x, float y);
     ElementGPU gpuData(bool hovered, bool opened) const;
+    uint32_t beginRipple(float x, float y, float now);
+    void endRipple(uint32_t index, float now);
 
 private:
     glm::vec2 top_left;
@@ -17,4 +19,6 @@ private:
     glm::vec2 scale = {1.0f, 1.0f};
     std::string Name;
     glm::vec3 colour;
+    std::array<glm::vec4, 10> ripples;
+    uint32_t nextRipple = 0;
 };

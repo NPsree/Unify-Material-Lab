@@ -13,9 +13,10 @@ struct alignas(16) ElementGPU {
     glm::vec2 scale;
     uint32_t hovered;
     uint32_t opened;
+    std::array<glm::vec4, 10> ripples;
 };
 
-static_assert(sizeof(ElementGPU) == 48);
+static_assert(sizeof(ElementGPU) == 208);
 static_assert(offsetof(ElementGPU, position) == 0);
 static_assert(offsetof(ElementGPU, size) == 8);
 static_assert(offsetof(ElementGPU, colour) == 16);

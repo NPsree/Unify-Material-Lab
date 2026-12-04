@@ -49,8 +49,6 @@ private:
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
 
-    std::chrono::steady_clock::time_point uniformStartTime;
-
     void initVulkan();
     void createSurface();
 

@@ -7,6 +7,7 @@ layout(location = 1) flat in uint fragHovered;
 layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragBackground;
 layout(location = 4) flat in vec4 sourceRect;
+layout(location = 5) flat in vec4 fragRipples[10];
 
 layout(std140, set = 0, binding = 0) uniform FrameUniforms {
     vec2 resolution;
@@ -86,11 +87,6 @@ const float timeScale = 1.5;
 const float t_i = 0.0;
 const float t_m = 0.2;
 const float t_e = 6.0;
-
-const vec4 ripple0 = vec4(0.0, 0.0, -1.0, -1.0);
-const vec4 ripple1 = vec4(0.0, 0.0, -1.0, -1.0);
-const vec4 ripple2 = vec4(0.0, 0.0, -1.0, -1.0);
-const vec4 ripple3 = vec4(0.0, 0.0, -1.0, -1.0);
 
 // Intersection solver
 const int maxIterations = 14;
@@ -429,10 +425,9 @@ float transmission(float pathLength, vec3 spectralMask) {
 }
 
 vec4 getRippleEvent(int i) {
-    if (i == 0) return ripple0;
-    if (i == 1) return ripple1;
-    if (i == 2) return ripple2;
-    return ripple3;
+    vec4 eventData = fragRipples[i];
+    eventData.xy = eventData.xy * frame.resolution * 0.5 - panelSize * 0.5;
+    return eventData;
 }
 
 vec2 rippleTimes(vec4 eventData) {
@@ -523,7 +518,7 @@ Function rippleEvent(vec2 point, vec4 eventData) {
 Function ripple(vec2 point) {
     float value    = 0.0;
     vec2 gradient  = vec2(0.0);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 10; i++) {
         Function R = rippleEvent(point, getRippleEvent(i));
         value     += R.value;
         gradient  += R.gradient;

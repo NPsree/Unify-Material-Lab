@@ -591,7 +591,6 @@ void Application::createUniformBuffers() {
             throw std::runtime_error("Failed to map uniform buffer!");
         }
     }
-    uniformStartTime = std::chrono::steady_clock::now();
     std::cout << "Uniform buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << bufferSize << " bytes\n";
 }
 
@@ -599,7 +598,7 @@ void Application::updateUniformBuffer() {
     VkExtent2D extent = swapChain->getExtent();
     frameUniforms.width = static_cast<float>(extent.width);
     frameUniforms.height = static_cast<float>(extent.height);
-    frameUniforms.time = std::chrono::duration<float>(std::chrono::steady_clock::now() - uniformStartTime).count();
+    frameUniforms.time = animationTime();
     frameUniforms.brightness = 1.0f;
     memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));
 }
