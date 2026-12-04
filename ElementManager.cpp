@@ -30,20 +30,15 @@ ElementGPU ElementManager::gpuData(size_t i) const {
 
 bool ElementManager::press(float x, float y, float now) {
     if (pressedElement != -1) return false;
-
     pressedElement = checkLocation(x, y);
-
     if (pressedElement == -1) return false;
-
-    pressedRipple = Elements[pressedElement].beginRipple(x, y, now);
-
+    pressedRipple  = Elements[pressedElement].beginRipple(x, y, now, pressedElement == ElementOpen);
     return true;
 }
 
 void ElementManager::moveRipple(float x, float y) {
     if (pressedElement == -1) return;
-
-    Elements[pressedElement].moveRipple(pressedRipple, x, y);
+    Elements[pressedElement].moveRipple(pressedRipple, x, y, pressedElement == ElementOpen);
 }
 
 void ElementManager::release(int hit, float now) {

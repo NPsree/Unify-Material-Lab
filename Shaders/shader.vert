@@ -81,7 +81,7 @@ void main() {
 
         if (tw >= t_e) continue;
 
-        vec2 origin = (eventData.xy - size * 0.5) * frame.resolution * 0.5;
+        vec2 origin = (eventData.xy - 0.5) * size * frame.resolution * 0.5;
 
         fragRipples[count++] = vec4(origin, td, tw);
     }

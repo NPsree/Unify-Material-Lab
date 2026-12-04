@@ -10,10 +10,8 @@ Element::Element(std::string NAME, float X1, float Y1, float X2, float Y2, float
 }
 
 bool Element::checkLocation(float x, float y, bool opened) const {
-    glm::vec2 size = bottom_right - top_left;
-    if (opened) size *= scale;
     glm::vec2 point = {x, y};
-    glm::vec2 end = top_left + size;
+    glm::vec2 end = top_left + getSize(opened);
     return glm::all(glm::greaterThan(point, top_left)) && glm::all(glm::lessThan(point, end));
 }
 
@@ -35,25 +33,27 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     return data;
 }
 
-uint32_t Element::beginRipple(float x, float y, float now) {
+uint32_t Element::beginRipple(float x, float y, float now, bool opened) {
     uint32_t index = nextRipple;
-
-    glm::vec2 origin = glm::vec2(x, y) - top_left;
-
-    ripples[index] = glm::vec4(origin, now, -1.0f);
-
-    nextRipple = (nextRipple + 1) % ripples.size();
-
+    ripples[index] = glm::vec4(getUV(x, y, opened), now, -1.0f);
+    nextRipple     = (nextRipple + 1) % ripples.size();
     return index;
 }
 
-void Element::moveRipple(uint32_t index, float x, float y) {
-    glm::vec2 origin = glm::vec2(x, y) - top_left;
-
-    ripples[index].x = origin.x;
-    ripples[index].y = origin.y;
+void Element::moveRipple(uint32_t index, float x, float y, bool opened) {
+    glm::vec2 uv     = getUV(x, y, opened);
+    ripples[index].x = uv.x;
+    ripples[index].y = uv.y;
 }
 
 void Element::endRipple(uint32_t index, float now) {
     ripples[index].w = now;
+}
+
+glm::vec2 Element::getSize(bool opened) const {
+    return (bottom_right - top_left) * (opened ? scale : glm::vec2(1.0f));
+}
+
+glm::vec2 Element::getUV(float x, float y, bool opened) const {
+    return (glm::vec2(x, y) - top_left) / getSize(opened);
 }

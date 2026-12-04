@@ -10,9 +10,11 @@ public:
     bool checkLocation(float x, float y, bool opened = false) const;
     void move(float x, float y);
     ElementGPU gpuData(bool hovered, bool opened) const;
-    uint32_t beginRipple(float x, float y, float now);
-    void moveRipple(uint32_t index, float x, float y);
+    uint32_t beginRipple(float x, float y, float now, bool opened);
+    void moveRipple(uint32_t index, float x, float y, bool opened);
     void endRipple(uint32_t index, float now);
+    glm::vec2 getSize(bool opened) const;
+    glm::vec2 getUV(float x, float y, bool opened) const;
 
 private:
     glm::vec2 top_left;
