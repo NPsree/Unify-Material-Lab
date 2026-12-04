@@ -32,7 +32,7 @@ const float disp_power = 3.0;
 const int colours = 6;
 
 // Blur
-const float blurStrength = 0.3;
+const float blurStrength = 0.;
 const float blurPower = 7.5;
 const float blurScale = 1.0;
 
@@ -40,7 +40,7 @@ const float blurScale = 1.0;
 float n_x;// = 8.0;
 float n_y;// = 4.0;
 const float n_z = 2.0;
-const int edgeSharpness = 2;
+const int edgeSharpness = 1;
 
 float a;
 float g;
@@ -97,6 +97,7 @@ vec4 tintParams;
 
 // Ambience
 const float environmentStrength = 5.0;
+const float roughness = 0.3;
 
 // Metallic optical parameters
 const float metalMu = 1.0;
@@ -482,7 +483,9 @@ vec3 sampleEnvironment(vec3 direction) {
     dx.x -= round(dx.x);
     dy.x -= round(dy.x);
 
-    return textureGrad(environmentMap, uv, dx, dy).rgb;
+    float spread = exp2(roughness * 6.0);
+    return textureGrad(environmentMap, uv, dx * spread, dy * spread).rgb;
+    // return textureGrad(environmentMap, uv, dx, dy).rgb;
     // return textureLod(environmentMap, uv, 3.0).rgb;
 }
 
@@ -989,14 +992,21 @@ void render_blur() {
     // Original background at this pixel, without refraction
     vec3 background = p2c(pixel).rgb;
 
-    // Gradually introduce the glass effect
-    vec3 finalColor = mix(background, colour, edgeBlend);
-
-    if (q <= 0.0) {
+    if (q <= 0.0)
         discard;
-    }
 
-    fragColor = vec4(finalColor, 1.0) * qt_Opacity;
+    float opacity = edgeBlend * qt_Opacity;
+
+    fragColor = vec4(colour * opacity, opacity);
+
+    // // Gradually introduce the glass effect
+    // vec3 finalColor = mix(background, colour, edgeBlend);
+
+    // if (q <= 0.0) {
+    //     discard;
+    // }
+
+    // fragColor = vec4(finalColor, 1.0) * qt_Opacity;
 }
 
 void render_metal() {
@@ -1012,10 +1022,6 @@ void render_metal() {
     //     fragColor = vec4(0.0);
     //     return;
     // }
-
-    if (q <= 0.0) {
-        discard;
-    }
 
     // Approximate signed distance to the boundary, in pixels
     float edgeDistance = q / max(length(F.gradient), 0.00001);
@@ -1049,10 +1055,18 @@ void render_metal() {
     // Original background at this pixel, without refraction
     vec3 background = p2c(pixel).rgb;
 
-    // Gradually introduce the glass effect
-    vec3 finalColor = mix(background, colour, edgeBlend);
+    if (q <= 0.0) {
+        discard;
+    }
 
-    fragColor = vec4(finalColor, 1.0) * qt_Opacity;
+    float opacity = edgeBlend * qt_Opacity;
+
+    fragColor = vec4(colour * opacity, opacity);
+
+    // Gradually introduce the glass effect
+    // vec3 finalColor = mix(background, colour, edgeBlend);
+
+    // fragColor = vec4(finalColor, 1.0) * qt_Opacity;
 }
 
 // =========================================================================
@@ -1107,8 +1121,11 @@ void main() {
         n_x = 2.0 * edgeSharpness;
     }
 
-    a = panelSize.x * 0.46;//0.31;
-    g = panelSize.y * 0.46;//0.31;
+    // a = panelSize.x * 0.46;//0.31;
+    // g = panelSize.y * 0.46;//0.31;
+    vec2 halfExtent = max(panelSize * 0.5 - vec2(2.0), vec2(0.001));
+    a = halfExtent.x / pow(f, 1.0 / n_x);
+    g = halfExtent.y / pow(f, 1.0 / n_y);
     b = 40.0 * lensScale;
 
     v_wave = 170.0 * lensScale;
