@@ -8,6 +8,7 @@ layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragBackground;
 layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in vec4 fragRipples[10];
+layout(location = 15) flat in int fragRippleCount;
 
 layout(std140, set = 0, binding = 0) uniform FrameUniforms {
     vec2 resolution;
@@ -83,10 +84,10 @@ const float t_w = 0.0;
 
 #define clockTime frame.time
 
-const float timeScale = 1.5;
-const float t_i = 0.0;
-const float t_m = 0.2;
-const float t_e = 6.0;
+// const float timeScale = 1.5;
+// const float t_i = 0.0;
+// const float t_m = 0.2;
+// const float t_e = 6.0;
 
 // Intersection solver
 const int maxIterations = 14;
@@ -424,28 +425,6 @@ float transmission(float pathLength, vec3 spectralMask) {
     return exp(-absorption * pow(pathLength, t_power));
 }
 
-vec4 getRippleEvent(int i) {
-    vec4 eventData = fragRipples[i];
-    eventData.xy = eventData.xy * frame.resolution * 0.5 - panelSize * 0.5;
-    return eventData;
-}
-
-vec2 rippleTimes(vec4 eventData) {
-    float pressedAt   = eventData.z;
-    float releasedAt  = eventData.w;
-    float rate        = max(timeScale, 0.0001);
-    float age         = max(clockTime - pressedAt, 0.0);
-    float td          = clamp(t_i + age * rate, t_i, t_m);
-    float peakAt      = pressedAt + max(t_m - t_i, 0.0) / rate;
-    float tw          = 0.0;
-    if (releasedAt   >= 0.0) {
-        float waveStart = max(peakAt, releasedAt);
-        tw              = max((clockTime - waveStart) * rate, 0.0);
-    }
-
-    return vec2(td, tw);
-}
-
 vec3 sampleEnvironment(vec3 direction) {
 
     direction = normalize(direction);
@@ -496,13 +475,8 @@ Function wave(vec2 point, vec2 origin, float tw) {
 }
 
 Function rippleEvent(vec2 point, vec4 eventData) {
-    if (eventData.z < 0.0)
-        return Function(0.0, vec2(0.0));
-    vec2 times        = rippleTimes(eventData);
-    float td          = times.x;
-    float tw          = times.y;
-    if (tw >= t_e)
-        return Function(0.0, vec2(0.0));
+    float td          = eventData.z;
+    float tw          = eventData.w;
     vec2 origin       = eventData.xy;
     Function W        = wave(point, origin, tw);
     Function D        = drop(point, origin, tw);
@@ -518,8 +492,8 @@ Function rippleEvent(vec2 point, vec4 eventData) {
 Function ripple(vec2 point) {
     float value    = 0.0;
     vec2 gradient  = vec2(0.0);
-    for (int i = 0; i < 10; i++) {
-        Function R = rippleEvent(point, getRippleEvent(i));
+    for (int i = 0; i < fragRippleCount; i++) {
+        Function R = rippleEvent(point, fragRipples[i]);
         value     += R.value;
         gradient  += R.gradient;
     }

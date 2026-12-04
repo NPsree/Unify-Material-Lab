@@ -12,6 +12,17 @@ struct ElementGPU {
     vec4 ripples[10];
 };
 
+layout(std140, set = 0, binding = 0) uniform FrameUniforms {
+    vec2 resolution;
+    float time;
+    float brightness;
+} frame;
+
+const float timeScale = 1.5;
+const float t_i = 0.0;
+const float t_m = 0.2;
+const float t_e = 6.0;
+
 layout(std430, set = 0, binding = 1)
 readonly buffer ElementBuffer {
     ElementGPU elements[];
@@ -23,6 +34,7 @@ layout(location = 2) out vec2 uv;
 layout(location = 3) flat out uint fragBackground;
 layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out vec4 fragRipples[10];
+layout(location = 15) flat out int fragRippleCount;
 
 void main() {
     vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
@@ -37,6 +49,7 @@ void main() {
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
         for (int i = 0; i < 10; i++)
             fragRipples[i] = vec4(0.0, 0.0, -1.0, -1.0);
+        fragRippleCount = 0;
         return;
     }
 
@@ -51,6 +64,30 @@ void main() {
     fragColour = E.colour;
     fragHovered = E.hovered;
     fragBackground = 0u;
-    for (int i = 0; i < 10; i++)
-        fragRipples[i] = E.ripples[i];
+    int count = 0;
+
+    for (int i = 0; i < 10; i++) {
+        vec4 eventData = E.ripples[i];
+
+        if (eventData.z < 0.0) continue;
+
+        float age = max(frame.time - eventData.z, 0.0);
+        float td = clamp(t_i + age * timeScale, t_i, t_m);
+
+        float peakAt = eventData.z + (t_m - t_i) / timeScale;
+        float waveStart = max(peakAt, eventData.w);
+
+        float tw = eventData.w >= 0.0 ? max((frame.time - waveStart) * timeScale, 0.0) : 0.0;
+
+        if (tw >= t_e) continue;
+
+        vec2 origin = (eventData.xy - size * 0.5) * frame.resolution * 0.5;
+
+        fragRipples[count++] = vec4(origin, td, tw);
+    }
+
+    fragRippleCount = count;
+
+    for (int i = count; i < 10; i++)
+        fragRipples[i] = vec4(0.0);
 }
