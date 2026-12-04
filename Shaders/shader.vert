@@ -72,8 +72,6 @@ void main() {
     fragLens = vec4(axes, E.geometryLens.x * lensScale, E.geometryLens.y);
     fragProfile = vec4(exponents, E.geometryLens.w, lensScale);
 
-    fragLens = vec4(0.0);
-    fragProfile = vec4(0.0);
     fragBackground = 0u;
     int count = 0;
     float rippleBound = 0.0;

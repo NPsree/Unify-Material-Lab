@@ -10,7 +10,7 @@ int main() {
     viewport.setGeometry({
         .thickness = 40.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2
+        .edgeSharpness = 3
     });
 
     navigation.setGeometry({
@@ -22,8 +22,7 @@ int main() {
     titlebar.setGeometry({
         .thickness = 25.0f,
         .heightExponent = 2.0f,
-        .exponentX = 16,
-        .exponentY = 4
+        .edgeSharpness = 1
     });
 
     EM.addElement(viewport);
