@@ -103,6 +103,12 @@ int main() {
         .baseMaterial = glass_green,
         .patchMaterial = green_metal,
         .boundaryBlendWidth = blend,
+        .emboss = {
+            .enabled = true,
+            .e_f = 0.0f,
+            .e_o = 0.15f,
+            .bevelWidth = 0.15f
+        },
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
@@ -117,6 +123,11 @@ int main() {
         .baseMaterial = glass_pink,
         .patchMaterial = pink_metal,
         .boundaryBlendWidth = blend,
+        .emboss = {
+            .enabled = true,
+            .e_f = 0.5,
+            .bevelWidth = 0.1
+        },
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
@@ -131,6 +142,10 @@ int main() {
         .baseMaterial = glass_gold,
         .patchMaterial = gold,
         .boundaryBlendWidth = blend,
+        .emboss = {
+            .enabled = true,
+            .bevelWidth = 0.3
+        },
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,

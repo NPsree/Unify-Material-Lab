@@ -1,9 +1,9 @@
-SurfaceData calculateSurface(vec2 uv) {
+SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o) {
     vec2 p = (uv - 0.5) * panelSize;
 
     Function R = ripple(p);
-    Function F = field(p, R);
-    Function H = height(F, R);
+    Function F = field(p, R, E, e_f);
+    Function H = height(F, R, E, e_o);
 
     SurfaceData S;
 

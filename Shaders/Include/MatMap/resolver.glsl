@@ -1,10 +1,12 @@
-MatMapSample resolveSurface(uint elementID, vec2 uv, bool calculateGradient) {
+MatMapSample resolveSurface(uint elementID, vec2 uv) {
     uint surfaceID = elements[elementID].surfaceID;
     uint surfaceType = elements[elementID].surfaceType;
 
-    if (surfaceType == SURFACE_MATERIAL) return MatMapSample(surfaceID, surfaceID, Function(0.0, vec2(0.0)), 0.0);
+    if (surfaceType == SURFACE_MATERIAL) return MatMapSample(surfaceID, surfaceID, Function(0.0, vec2(0.0)), 0.0, vec4(0.0));
 
     MatMapGPU map = matMaps[surfaceID];
+
+    bool calculateGradient = embossActive(map.emboss);
 
     Function P;
 
@@ -19,5 +21,5 @@ MatMapSample resolveSurface(uint elementID, vec2 uv, bool calculateGradient) {
             break;
     }
 
-    return MatMapSample(map.info.y, map.info.z, P, map.boundary.x);
+    return MatMapSample(map.info.y, map.info.z, P, map.boundary.x, map.emboss);
 }

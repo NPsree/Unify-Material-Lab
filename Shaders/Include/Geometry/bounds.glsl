@@ -20,8 +20,8 @@ float rippleUpperBound(float td, float tw) {
     return amplitude * timeFactor * pow(dropMax + waveMax, n_r);
 }
 
-float requiredDrawPadding(vec2 dimensions, vec2 exponents, vec2 halfExtent, float heightExponent, float rippleBound) {
-    float expansionFactor = 1.0 + max(c_f, 0.0) * heightExponent * rippleBound / f;
+float requiredDrawPadding(vec2 dimensions, vec2 exponents, vec2 halfExtent, float heightExponent, float rippleBound, float embossBound) {
+    float expansionFactor = 1.0 + (max(c_f, 0.0) * heightExponent * rippleBound * embossBound)/ f;
 
     vec2 maxExtent = halfExtent * pow(vec2(expansionFactor), 1.0 / exponents);
     vec2 expansion = maxExtent - dimensions * 0.5;

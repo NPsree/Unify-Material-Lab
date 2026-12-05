@@ -517,6 +517,7 @@ void Application::createDescriptorSetLayout() {
 
     bindings[9] = bindings[8];
     bindings[9].binding = 9;
+    bindings[9].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -959,6 +960,10 @@ MatMapID Application::createMatMap(const MatMapProperties& properties) {
     if (!std::isfinite(cow.irregularity) || cow.irregularity < 0.0f || cow.irregularity > 1.0f) throw std::runtime_error("Invalid cow irregularity!");
     if (!std::isfinite(cow.speed)) throw std::runtime_error("Invalid cow animation speed!");
     if (!std::isfinite(properties.boundaryBlendWidth) || properties.boundaryBlendWidth < 0.0f) throw std::runtime_error("Invalid MatMap boundary blend width!");
+    const auto& emboss = properties.emboss;
+    if (!std::isfinite(emboss.e_f)) throw std::runtime_error("Invalid emboss field coefficient!");
+    if (!std::isfinite(emboss.e_o)) throw std::runtime_error("Invalid emboss offset coefficient!");
+    if (!std::isfinite(emboss.bevelWidth) || emboss.bevelWidth < 0.000001f) throw std::runtime_error("Invalid emboss bevel width!");
     matMaps.push_back(properties);
     return id;
 }
@@ -971,9 +976,10 @@ void Application::createMatMapBuffer() {
         data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, map.cow.seed);
         data.cow = glm::vec4(map.cow.frequency, map.cow.threshold, map.cow.irregularity, map.cow.speed);
         data.boundary = glm::vec4(map.boundaryBlendWidth, 0.0f, 0.0f, 0.0f);
+        data.emboss = glm::vec4(map.emboss.enabled ? 1.0f : 0.0f, map.emboss.e_f, map.emboss.e_o, map.emboss.bevelWidth);
         gpuMatMaps.push_back(data);
     }
-    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f), glm::vec4(0.0f)});
+    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f), glm::vec4(0.0f), glm::vec4(0.0f)});
     matMapBufferSize = sizeof(MatMapGPU) * gpuMatMaps.size();
     createBuffer(matMapBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapBuffer, matMapBufferMemory);
     void* mapped = nullptr;

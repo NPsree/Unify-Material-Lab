@@ -20,6 +20,19 @@ float cubicTransition(float value, float width) {
     return cubicSmooth(u);
 }
 
+Function cubicTransition(Function P, float width) {
+    if (width <= 0.0) return Function(P.value > 0.0 ? 1.0 : 0.0, vec2(0.0));
+
+    float u = clamp(0.5 + P.value / width, 0.0, 1.0);
+
+    float value = cubicSmooth(u);
+    vec2 gradient = vec2(0.0);
+
+    if (u > 0.0 && u < 1.0) gradient = cubicDerivative(u) * P.gradient / width;
+
+    return Function(value, gradient);
+}
+
 Function3D trilinear(float n000, float n100, float n010, float n110, float n001, float n101, float n011, float n111, vec3 u, bool calculateGradient) {
     float x00 = mix(n000, n100, u.x);
     float x10 = mix(n010, n110, u.x);

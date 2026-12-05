@@ -21,10 +21,18 @@ struct CowProperties {
     uint32_t seed = 42;
 };
 
+struct EmbossProperties {
+    bool enabled = false;
+    float e_f = 0.2f;
+    float e_o = 0.1f;
+    float bevelWidth = 0.05f;
+};
+
 struct MatMapProperties {
     MatMapType type = MatMapType::Cow;
     MaterialID baseMaterial = 0;
     MaterialID patchMaterial = 0;
     float boundaryBlendWidth = 1.0f;
+    EmbossProperties emboss;
     CowProperties cow;
 };

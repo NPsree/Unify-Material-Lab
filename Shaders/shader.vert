@@ -5,6 +5,8 @@
 #include "Include/uniforms.glsl"
 #include "Include/element.glsl"
 #include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/MatMap/matmaps.glsl"
 #include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Geometry/bounds.glsl"
 
@@ -82,12 +84,15 @@ void main() {
         fragRipples[i] = vec4(0.0);
 
 
-    float drawPadding = count > 0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound) : 0.0;
+    float embossBound = 0.0;
+    if (E.surfaceType == SURFACE_MATMAP) {
+        vec4 emboss = matMaps[E.surfaceID].emboss;
+        if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
+    }
+    float drawPadding = count > 0 || embossBound > 0.0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound, embossBound) : 0.0;
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
-
     vec2 drawPosition = E.position - padding;
     vec2 drawSize = size + 2.0 * padding;
-
     vec2 p = drawPosition + corner * drawSize;
 
     gl_Position = vec4(p, 0.0, 1.0);

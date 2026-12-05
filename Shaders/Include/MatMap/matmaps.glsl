@@ -7,6 +7,7 @@ struct MatMapGPU {
     uvec4 info;
     vec4 cow;
     vec4 boundary;
+    vec4 emboss;
 };
 
 struct MatMapSample {
@@ -16,8 +17,13 @@ struct MatMapSample {
     Function field;
 
     float boundaryBlendWidth;
+    vec4 emboss;
 };
 
 layout(std430, set = 0, binding = 9) readonly buffer MatMapBuffer {
     MatMapGPU matMaps[];
 };
+
+bool embossActive(vec4 properties) {
+    return properties.x > 0.0 && (properties.y != 0.0 || properties.z != 0.0);
+}
