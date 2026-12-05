@@ -26,6 +26,8 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Material/properties.glsl"
 #include "Include/MatMap/matmaps.glsl"
+#include "Include/Helpers/noise.glsl"
+#include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/resolver.glsl"
 #include "Include/types.glsl"
 

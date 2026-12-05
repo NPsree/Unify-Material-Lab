@@ -19,19 +19,74 @@ int main() {
         .type = MaterialType::Glass,
         .glass = {
             .dispersion = 0.1f,
-            .blurStrength = 1.5f,
+            .blurStrength = .7f,
             .blurPower = 6.0f,
             .tint = {0.3f, 1.0f, 0.1f},
-            .absorptionStrength = 0.00000005f,
+            .absorptionStrength = 0.3f,
             .absorptionPower = 3.0f,
-            .reflectionStrength = 0.0f
+            .reflectionStrength = 5.0f
+        },
+        .roughness = 0.4
+    });
+
+    MaterialID green_metal = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {0.3f, 1.0f, 0.1f}
+        },
+        .roughness = 0.0
+    });
+
+    MatMapID cow_green = app.createMatMap({
+        .type = MatMapType::Cow,
+        .baseMaterial = glass_green,
+        .patchMaterial = green_metal,
+        .cow = {
+            .frequency = 5.0f,
+            .threshold = 0.5f,
+            .irregularity = 0.1f,
+            .speed = 0.025f,
+            .seed = 42
         }
+    });
+
+
+    MaterialID glass_pink = app.createMaterial({
+        .type = MaterialType::Glass,
+        .glass = {
+            .absorptionStrength = 0.03f,
+            .absorptionPower = 7.0f
+        },
+        .roughness = 0.4
+    });
+
+    MaterialID glass_gold = app.createMaterial({
+        .type = MaterialType::Glass,
+        .glass = {
+            .tint = {1.0f, 0.71f, 0.29f},
+            .absorptionStrength = 0.05f,
+            .absorptionPower = 7.0f
+        },
+        .roughness = 0.4
     });
 
     MaterialID gold = app.createMaterial({
         .type = MaterialType::Metal,
         .metal = {
             .reflectance = {1.0f, 0.71f, 0.29f}
+        }
+    });
+
+    MatMapID cow_gold = app.createMatMap({
+        .type = MatMapType::Cow,
+        .baseMaterial = glass_gold,
+        .patchMaterial = gold,
+        .cow = {
+            .frequency = 5.0f,
+            .threshold = 0.5f,
+            .irregularity = 0.1f,
+            .speed = 0.025f,
+            .seed = 42
         }
     });
 
@@ -42,28 +97,57 @@ int main() {
         }
     });
 
+    MaterialID pink_metal = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {1.0f, 0.33f, 0.799f}
+        },
+        .roughness = 0.0
+    });
+
     MatMapID cow = app.createMatMap({
         .type = MatMapType::Cow,
         .baseMaterial = glass,
-        .patchMaterial = gold
+        .patchMaterial = gold,
+        .cow = {
+            .frequency = 5.0f,
+            .threshold = 0.6f,
+            .irregularity = 0.25f,
+            .speed = 0.25f,
+            .seed = 42
+        }
     });
 
-    Element viewport("Viewport", -0.9, -0.9, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
+    MatMapID cow_pink = app.createMatMap({
+        .type = MatMapType::Cow,
+        .baseMaterial = glass_pink,
+        .patchMaterial = pink_metal,
+        .cow = {
+            .frequency = 5.0f,
+            .threshold = 0.5f,
+            .irregularity = 0.1f,
+            .speed = 0.025f,
+            .seed = 42
+        }
+    });
 
-    Element navigation("Navigation", -1.0, -0.9, -0.9, 1.0, 0.560784, 0.721568, 0.941176, {1.5, 1.0});
 
-    Element titlebar("Titlebar", -1.0, -1.5, 1.0, -0.9, 0.541176, 0.729411, 0.698039, {1.0, 1.5});
+    Element viewport("Viewport", -0.7, -0.7, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
+
+    Element navigation("Navigation", -1.2, -0.7, -0.7, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
+
+    Element titlebar("Titlebar", -1.0, -1.2, 1.0, -0.7, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
 
     viewport.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 3
+        .edgeSharpness = 5
     });
 
     navigation.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 1
+        .edgeSharpness = 3
     });
 
     titlebar.setGeometry({
@@ -73,9 +157,9 @@ int main() {
     });
 
     // viewport.setMaterial(glass);
-    viewport.setMatMap(cow);
-    navigation.setMaterial(gold);
-    titlebar.setMaterial(glass_green);
+    viewport.setMatMap(cow_pink);
+    navigation.setMatMap(cow_gold);
+    titlebar.setMatMap(cow_green);
 
     viewport.setRipple({
         .amplitude = 0.65f,

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cstddef>
+#include <cmath>
 #include <optional>
 #include <set>
 #include <limits>

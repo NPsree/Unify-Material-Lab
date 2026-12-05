@@ -12,7 +12,7 @@ void loadGlassProperties(MaterialGPU material) {
     colours = int(material.info.y);
 
     tintParams = material.glassTint;
-    tintParams.a /= pow(lensScale, t_power);
+    // tintParams.a /= pow(lensScale, t_power);
 
     blurStrength = material.surface.z;
     blurPower = material.surface.w;

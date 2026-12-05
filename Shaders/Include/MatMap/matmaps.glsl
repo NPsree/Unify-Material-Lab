@@ -5,6 +5,7 @@ const uint MATMAP_COW = 0u;
 
 struct MatMapGPU {
     uvec4 info;
+    vec4 cow;
 };
 
 layout(std430, set = 0, binding = 9) readonly buffer MatMapBuffer {

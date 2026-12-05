@@ -434,25 +434,6 @@ void Application::run() {
     cleanup();
 }
 
-MaterialID Application::createMaterial(const MaterialProperties& properties) {
-    if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
-    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal) throw std::runtime_error("Invalid material type!");
-
-    MaterialID id = static_cast<MaterialID>(materials.size());
-    materials.push_back(properties);
-
-    return id;
-}
-
-MatMapID Application::createMatMap(const MatMapProperties& properties) {
-    if (matMapBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register MatMaps while the renderer is running!");
-    if (properties.type != MatMapType::Cow) throw std::runtime_error("Invalid MatMap type!");
-    if (properties.baseMaterial >= materials.size() || properties.patchMaterial >= materials.size()) throw std::runtime_error("MatMap references an invalid material!");
-    MatMapID id{static_cast<uint32_t>(matMaps.size())};
-    matMaps.push_back(properties);
-    return id;
-}
-
 void Application::createTimestampQueryPool() {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -915,6 +896,16 @@ void Application::destroyTexture(Texture& texture) {
     texture = {};
 }
 
+MaterialID Application::createMaterial(const MaterialProperties& properties) {
+    if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
+    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal) throw std::runtime_error("Invalid material type!");
+
+    MaterialID id = static_cast<MaterialID>(materials.size());
+    materials.push_back(properties);
+
+    return id;
+}
+
 void Application::createMaterialBuffer() {
     std::vector<MaterialGPU> gpuMaterials;
     gpuMaterials.reserve(materials.size());
@@ -957,15 +948,30 @@ void Application::destroyMaterialBuffer() {
     materialBufferSize = 0;
 }
 
+MatMapID Application::createMatMap(const MatMapProperties& properties) {
+    if (matMapBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register MatMaps while the renderer is running!");
+    if (properties.type != MatMapType::Cow) throw std::runtime_error("Invalid MatMap type!");
+    if (properties.baseMaterial >= materials.size() || properties.patchMaterial >= materials.size()) throw std::runtime_error("MatMap references an invalid material!");
+    MatMapID id{static_cast<uint32_t>(matMaps.size())};
+    const auto& cow = properties.cow;
+    if (!std::isfinite(cow.frequency) || cow.frequency <= 0.0f) throw std::runtime_error("Invalid cow frequency!");
+    if (!std::isfinite(cow.threshold) || cow.threshold < 0.0f || cow.threshold > 1.0f) throw std::runtime_error("Invalid cow threshold!");
+    if (!std::isfinite(cow.irregularity) || cow.irregularity < 0.0f || cow.irregularity > 1.0f) throw std::runtime_error("Invalid cow irregularity!");
+    if (!std::isfinite(cow.speed)) throw std::runtime_error("Invalid cow animation speed!");
+    matMaps.push_back(properties);
+    return id;
+}
+
 void Application::createMatMapBuffer() {
     std::vector<MatMapGPU> gpuMatMaps;
     gpuMatMaps.reserve(matMaps.size());
     for (const auto& map : matMaps) {
         MatMapGPU data{};
         data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, 0u);
+        data.cow = glm::vec4(map.cow.frequency, map.cow.threshold, map.cow.irregularity, map.cow.speed);
         gpuMatMaps.push_back(data);
     }
-    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u)});
+    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f)});
     matMapBufferSize = sizeof(MatMapGPU) * gpuMatMaps.size();
     createBuffer(matMapBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapBuffer, matMapBufferMemory);
     void* mapped = nullptr;

@@ -91,5 +91,5 @@ float transmission(float pathLength, vec3 spectralMask) {
 
     float absorption = strength * absorptionFactor;
 
-    return exp(-absorption * pow(pathLength, t_power));
+    return exp(-absorption * pow(pathLength / (1.3 * b), t_power));
 }
