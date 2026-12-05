@@ -32,6 +32,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/MatMap/matmaps.glsl"
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/resolver.glsl"
+#include "Include/MatMap/coverage.glsl"
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/colour.glsl"
@@ -68,9 +69,11 @@ void main() {
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
     loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
+    MatMapSample M = resolveSurface(fragElementID, qt_TexCoord0, false);
+    float footprint = fwidth(M.field.value);
+    float coverage = materialCoverage(M, footprint);
     SurfaceData S = calculateSurface(qt_TexCoord0);
     if (S.fieldValue <= 0.0) discard;
-    uint materialID = resolveMaterial(fragElementID, qt_TexCoord0);
-    vec3 colour = shadeMaterial(materialID, S);
+    vec3 colour = shadeSurface(M, S, coverage);
     fragColor = vec4(colour * S.opacity, S.opacity);
 }

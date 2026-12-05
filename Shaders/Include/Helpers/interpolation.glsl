@@ -14,6 +14,12 @@ vec3 cubicDerivative(vec3 u) {
     return 6.0 * u * (1.0 - u);
 }
 
+float cubicTransition(float value, float width) {
+    if (width <= 0.0) return value > 0.0 ? 1.0 : 0.0;
+    float u = clamp(0.5 + value / width, 0.0, 1.0);
+    return cubicSmooth(u);
+}
+
 Function3D trilinear(float n000, float n100, float n010, float n110, float n001, float n101, float n011, float n111, vec3 u, bool calculateGradient) {
     float x00 = mix(n000, n100, u.x);
     float x10 = mix(n010, n110, u.x);

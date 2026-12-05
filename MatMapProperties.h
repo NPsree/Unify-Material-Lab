@@ -25,5 +25,6 @@ struct MatMapProperties {
     MatMapType type = MatMapType::Cow;
     MaterialID baseMaterial = 0;
     MaterialID patchMaterial = 0;
+    float boundaryBlendWidth = 1.0f;
     CowProperties cow;
 };

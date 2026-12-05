@@ -26,8 +26,3 @@ Function cowField(vec2 uv, MatMapGPU map, bool calculateGradient) {
 
     return Function(value, gradient);
 }
-
-uint resolveCow(vec2 uv, MatMapGPU map) {
-    Function P = cowField(uv, map, false);
-    return P.value > map.cow.y ? map.info.z : map.info.y;
-}

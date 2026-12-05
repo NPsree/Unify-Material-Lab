@@ -958,6 +958,7 @@ MatMapID Application::createMatMap(const MatMapProperties& properties) {
     if (!std::isfinite(cow.threshold) || cow.threshold < 0.0f || cow.threshold > 1.0f) throw std::runtime_error("Invalid cow threshold!");
     if (!std::isfinite(cow.irregularity) || cow.irregularity < 0.0f || cow.irregularity > 1.0f) throw std::runtime_error("Invalid cow irregularity!");
     if (!std::isfinite(cow.speed)) throw std::runtime_error("Invalid cow animation speed!");
+    if (!std::isfinite(properties.boundaryBlendWidth) || properties.boundaryBlendWidth < 0.0f) throw std::runtime_error("Invalid MatMap boundary blend width!");
     matMaps.push_back(properties);
     return id;
 }
@@ -967,11 +968,12 @@ void Application::createMatMapBuffer() {
     gpuMatMaps.reserve(matMaps.size());
     for (const auto& map : matMaps) {
         MatMapGPU data{};
-        data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, 0u);
+        data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, map.cow.seed);
         data.cow = glm::vec4(map.cow.frequency, map.cow.threshold, map.cow.irregularity, map.cow.speed);
+        data.boundary = glm::vec4(map.boundaryBlendWidth, 0.0f, 0.0f, 0.0f);
         gpuMatMaps.push_back(data);
     }
-    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f)});
+    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f), glm::vec4(0.0f)});
     matMapBufferSize = sizeof(MatMapGPU) * gpuMatMaps.size();
     createBuffer(matMapBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapBuffer, matMapBufferMemory);
     void* mapped = nullptr;

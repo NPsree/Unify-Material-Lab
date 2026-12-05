@@ -24,7 +24,7 @@ int main() {
         .type = MaterialType::Glass,
         .glass = {
             .dispersion = 0.1f,
-            .blurStrength = .0f,
+            .blurStrength = .7f,
             .blurPower = 6.0f,
             .tint = {0.3f, 1.0f, 0.1f},
             .absorptionStrength = 0.3f,
@@ -37,7 +37,8 @@ int main() {
     MaterialID glass_pink = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .blurStrength = 0.0f,
+            .dispersion = 0.04f,
+            .blurStrength = 0.4f,
             .absorptionStrength = 0.03f,
             .absorptionPower = 7.0f
         },
@@ -47,7 +48,8 @@ int main() {
     MaterialID glass_gold = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .blurStrength = 0.0f,
+            .dispersion = 0.1f,
+            .blurStrength = 0.5f,
             .tint = {1.0f, 0.71f, 0.29f},
             .absorptionStrength = 0.05f,
             .absorptionPower = 7.0f
@@ -94,10 +96,13 @@ int main() {
     // MATMAPS
     // ===================================================
 
+    float blend = 3.0;
+
     MatMapID cow_green = app.createMatMap({
         .type = MatMapType::Cow,
         .baseMaterial = glass_green,
         .patchMaterial = green_metal,
+        .boundaryBlendWidth = blend,
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
@@ -111,6 +116,7 @@ int main() {
         .type = MatMapType::Cow,
         .baseMaterial = glass_pink,
         .patchMaterial = pink_metal,
+        .boundaryBlendWidth = blend,
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
@@ -124,6 +130,7 @@ int main() {
         .type = MatMapType::Cow,
         .baseMaterial = glass_gold,
         .patchMaterial = gold,
+        .boundaryBlendWidth = blend,
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
@@ -137,6 +144,7 @@ int main() {
         .type = MatMapType::Cow,
         .baseMaterial = glass,
         .patchMaterial = gold,
+        .boundaryBlendWidth = blend,
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.6f,
