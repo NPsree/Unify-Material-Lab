@@ -23,13 +23,15 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 #include "Include/Material/materials.glsl"
 #include "Include/parameters.glsl"
+#include "Include/types.glsl"
 #include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Material/properties.glsl"
-#include "Include/MatMap/matmaps.glsl"
+#include "Include/Helpers/interpolation.glsl"
+#include "Include/Helpers/hash.glsl"
 #include "Include/Helpers/noise.glsl"
+#include "Include/MatMap/matmaps.glsl"
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/resolver.glsl"
-#include "Include/types.glsl"
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/colour.glsl"
@@ -38,6 +40,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 
 #include "Include/Geometry/ripple.glsl"
 #include "Include/Geometry/geometry.glsl"
+#include "Include/Geometry/surface.glsl"
 
 #include "Include/Mode/refract.glsl"
 #include "Include/Mode/normal.glsl"
@@ -45,6 +48,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Mode/absorption.glsl"
 #include "Include/Mode/glass.glsl"
 #include "Include/Mode/metal.glsl"
+#include "Include/Material/shading.glsl"
 
 void main() {
     if (fragElementID == 0xffffffffu) {
@@ -64,23 +68,9 @@ void main() {
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
     loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
+    SurfaceData S = calculateSurface(qt_TexCoord0);
+    if (S.fieldValue <= 0.0) discard;
     uint materialID = resolveMaterial(fragElementID, qt_TexCoord0);
-    MaterialGPU material = materials[materialID];
-    loadSurfaceProperties(material);
-
-    switch (material.info.x) {
-        case MATERIAL_GLASS:
-            loadGlassProperties(material);
-            render_blur();
-            break;
-
-        case MATERIAL_METAL:
-            loadMetalProperties(material);
-            render_metal();
-            break;
-
-        default:
-            fragColor = vec4(0.0);
-            break;
-    }
+    vec3 colour = shadeMaterial(materialID, S);
+    fragColor = vec4(colour * S.opacity, S.opacity);
 }

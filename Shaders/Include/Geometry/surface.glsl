@@ -1,0 +1,29 @@
+SurfaceData calculateSurface(vec2 uv) {
+    vec2 p = (uv - 0.5) * panelSize;
+
+    Function R = ripple(p);
+    Function F = field(p, R);
+    Function H = height(F, R);
+
+    SurfaceData S;
+
+    S.position = vec3(p, H.value);
+    S.normal = normalize(vec3(-H.gradient, 1.0));
+    S.fieldValue = F.value;
+
+    float edgeDistance = F.value / max(length(F.gradient), 0.00001);
+
+    S.opacity = smoothstep(0.0, edgeBlendWidth, edgeDistance) * qt_Opacity;
+
+    vec3 I = vec3(0.0, 0.0, -1.0);
+    vec3 reflected = reflect(I, S.normal);
+
+    S.envUV = environmentUV(reflected);
+    S.envDx = dFdx(S.envUV);
+    S.envDy = dFdy(S.envUV);
+
+    S.envDx.x -= round(S.envDx.x);
+    S.envDy.x -= round(S.envDy.x);
+
+    return S;
+}

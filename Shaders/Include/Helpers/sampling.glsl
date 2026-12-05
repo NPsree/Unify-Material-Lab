@@ -128,8 +128,11 @@ vec4 sampleBlurred(vec2 point, float blurLevel) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
     vec2 texUV = coverUV(backgroundUV);
 
-    vec2 dx = dFdx(texUV);
-    vec2 dy = dFdy(texUV);
+    // vec2 dx = dFdx(texUV);
+    // vec2 dy = dFdy(texUV);
+    vec2 scale = coverScale();
+    vec2 dx = vec2(scale.x / frame.resolution.x, 0.0);
+    vec2 dy = vec2(0.0, scale.y / frame.resolution.y);
 
     float level = clamp(blurLevel, 0.0, 4.0);
 
@@ -152,26 +155,14 @@ float blurFromPath(float pathLength) {
     return clamp(level, 0.0, 4.0);
 }
 
-vec3 sampleEnvironment(vec3 direction) {
-
+vec2 environmentUV(vec3 direction) {
     direction = normalize(direction);
 
-    vec2 uv = vec2(
-        0.5 + atan(direction.x, direction.z)
-              * 0.15915494309,
+    return vec2(0.5 + atan(direction.x, direction.z) * 0.15915494309, 0.5 + asin(clamp(direction.y, -1.0, 1.0)) * 0.31830988618);
+}
 
-        0.5 + asin(clamp(direction.y, -1.0, 1.0))
-              * 0.31830988618
-    );
-
-    vec2 dx = dFdx(uv);
-    vec2 dy = dFdy(uv);
-
-    dx.x -= round(dx.x);
-    dy.x -= round(dy.x);
-
+vec3 sampleEnvironment(vec2 uv, vec2 dx, vec2 dy) {
     float spread = exp2(roughness * 6.0);
+
     return textureGrad(environmentMap, uv, dx * spread, dy * spread).rgb;
-    // return textureGrad(environmentMap, uv, dx, dy).rgb;
-    // return textureLod(environmentMap, uv, 3.0).rgb;
 }

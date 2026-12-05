@@ -34,7 +34,7 @@ int main() {
         .metal = {
             .reflectance = {0.3f, 1.0f, 0.1f}
         },
-        .roughness = 0.0
+        .roughness = 0.4
     });
 
     MatMapID cow_green = app.createMatMap({
@@ -74,7 +74,8 @@ int main() {
         .type = MaterialType::Metal,
         .metal = {
             .reflectance = {1.0f, 0.71f, 0.29f}
-        }
+        },
+        .roughness = 0.4
     });
 
     MatMapID cow_gold = app.createMatMap({
