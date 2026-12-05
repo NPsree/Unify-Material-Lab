@@ -32,7 +32,8 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.ripples = ripples;
     data.geometryLens = glm::vec4(geometry.thickness, geometry.heightExponent, geometry.edgeInset, geometry.edgeBlendWidth);
     data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), 0.0f);
-    data.materialID = materialID;
+    data.surfaceID = surfaceID;
+    data.surfaceType = static_cast<uint32_t>(surfaceType);
     const auto& r = rippleProperties;
     data.rippleStrength = glm::vec4(r.amplitude, r.amp_w, r.amp_d, float(r.n_r));
     data.rippleSpatial = glm::vec4(r.v_wave, r.rate_exp, r.c_w, r.c_d);
@@ -73,4 +74,24 @@ void Element::setGeometry(const GeometryProperties& properties) {
 
 void Element::setRipple(const RippleProperties& properties) {
     rippleProperties = properties;
+}
+
+void Element::setMaterial(MaterialID id) {
+    surfaceType = SurfaceType::Material;
+    surfaceID = id;
+}
+
+void Element::setMatMap(MatMapID id) {
+    surfaceType = SurfaceType::MatMap;
+    surfaceID = id.value;
+}
+
+std::optional<MaterialID> Element::getMaterial() const {
+    if (surfaceType != SurfaceType::Material) return std::nullopt;
+    return surfaceID;
+}
+
+std::optional<MatMapID> Element::getMatMap() const {
+    if (surfaceType != SurfaceType::MatMap) return std::nullopt;
+    return MatMapID{surfaceID};
 }

@@ -25,6 +25,8 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/parameters.glsl"
 #include "Include/Geometry/rippleProperties.glsl"
 #include "Include/Material/properties.glsl"
+#include "Include/MatMap/matmaps.glsl"
+#include "Include/MatMap/resolver.glsl"
 #include "Include/types.glsl"
 
 #include "Include/Helpers/maths.glsl"
@@ -60,8 +62,8 @@ void main() {
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
     loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
-    MaterialGPU material = materials[elements[fragElementID].materialID];
-
+    uint materialID = resolveMaterial(fragElementID, qt_TexCoord0);
+    MaterialGPU material = materials[materialID];
     loadSurfaceProperties(material);
 
     switch (material.info.x) {

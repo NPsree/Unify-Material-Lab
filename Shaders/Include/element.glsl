@@ -11,7 +11,8 @@ struct ElementGPU {
     vec4 geometryLens;
     vec4 geometryProfile;
 
-    uint materialID;
+    uint surfaceID;
+    uint surfaceType;
 
     vec4 rippleStrength;
     vec4 rippleSpatial;

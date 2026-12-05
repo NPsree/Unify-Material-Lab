@@ -24,6 +24,8 @@
 #include "GeometryProperties.h"
 #include "MaterialProperties.h"
 #include "MaterialGPU.h"
+#include "MatMapProperties.h"
+#include "MatMapGPU.h"
 #include "RippleProperties.h"
 #include "ElementGPU.h"
 #include "Element.h"

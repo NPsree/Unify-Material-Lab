@@ -4,6 +4,7 @@ class Application {
 public:
 	void run();
     MaterialID createMaterial(const MaterialProperties& properties = {});
+    MatMapID createMatMap(const MatMapProperties& properties);
 
 private:
     bool headless = false;
@@ -56,6 +57,12 @@ private:
     VkDeviceMemory materialBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize materialBufferSize = 0;
 
+    // MatMap properties
+    std::vector<MatMapProperties> matMaps;
+    VkBuffer matMapBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory matMapBufferMemory = VK_NULL_HANDLE;
+    VkDeviceSize matMapBufferSize = 0;
+
     void initVulkan();
     void createSurface();
 
@@ -101,6 +108,10 @@ private:
     // Material Methods
     void createMaterialBuffer();
     void destroyMaterialBuffer();
+
+    // MatMap Methods
+    void createMatMapBuffer();
+    void destroyMatMapBuffer();
 
     void cleanup();
 
