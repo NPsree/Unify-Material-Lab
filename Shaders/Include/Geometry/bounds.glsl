@@ -21,7 +21,7 @@ float rippleUpperBound(float td, float tw) {
 }
 
 float requiredDrawPadding(vec2 dimensions, vec2 exponents, vec2 halfExtent, float heightExponent, float rippleBound, float embossBound) {
-    float expansionFactor = 1.0 + (max(c_f, 0.0) * heightExponent * rippleBound * embossBound)/ f;
+    float expansionFactor = 1.0 + (max(c_f, 0.0) * heightExponent * rippleBound + embossBound)/ f;
 
     vec2 maxExtent = halfExtent * pow(vec2(expansionFactor), 1.0 / exponents);
     vec2 expansion = maxExtent - dimensions * 0.5;

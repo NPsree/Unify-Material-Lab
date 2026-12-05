@@ -31,7 +31,7 @@ int main() {
             .absorptionPower = 3.0f,
             .reflectionStrength = 5.0f
         },
-        .roughness = 0.4
+        .roughness = 0.0
     });
 
     MaterialID glass_pink = app.createMaterial({
@@ -42,7 +42,7 @@ int main() {
             .absorptionStrength = 0.03f,
             .absorptionPower = 7.0f
         },
-        .roughness = 0.4
+        .roughness = 0.0
     });
 
     MaterialID glass_gold = app.createMaterial({
@@ -54,7 +54,7 @@ int main() {
             .absorptionStrength = 0.05f,
             .absorptionPower = 7.0f
         },
-        .roughness = 0.4
+        .roughness = 0.0
     });
 
     // ===================================================
@@ -66,7 +66,7 @@ int main() {
         .metal = {
             .reflectance = {0.3f, 1.0f, 0.1f}
         },
-        .roughness = 0.4
+        .roughness = 0.0
     });
 
     MaterialID pink_metal = app.createMaterial({
@@ -82,7 +82,7 @@ int main() {
         .metal = {
             .reflectance = {1.0f, 0.71f, 0.29f}
         },
-        .roughness = 0.4
+        .roughness = 0.0
     });
 
     MaterialID silver = app.createMaterial({
@@ -96,7 +96,10 @@ int main() {
     // MATMAPS
     // ===================================================
 
-    float blend = 3.0;
+    float blend = 0.0;
+    float f = 0.2;
+    float o = 0.0;
+    float w = 0.05;
 
     MatMapID cow_green = app.createMatMap({
         .type = MatMapType::Cow,
@@ -105,9 +108,9 @@ int main() {
         .boundaryBlendWidth = blend,
         .emboss = {
             .enabled = true,
-            .e_f = 0.0f,
-            .e_o = 0.15f,
-            .bevelWidth = 0.15f
+            .e_f = f,
+            .e_o = o,
+            .bevelWidth = w
         },
         .cow = {
             .frequency = 5.0f,
@@ -125,14 +128,15 @@ int main() {
         .boundaryBlendWidth = blend,
         .emboss = {
             .enabled = true,
-            .e_f = 0.5,
-            .bevelWidth = 0.1
+            .e_f = f,
+            .e_o = o,
+            .bevelWidth = w
         },
         .cow = {
             .frequency = 5.0f,
             .threshold = 0.5f,
             .irregularity = 0.1f,
-            .speed = 0.025f,
+            .speed = 0.25f,
             .seed = 42
         }
     });
@@ -144,7 +148,9 @@ int main() {
         .boundaryBlendWidth = blend,
         .emboss = {
             .enabled = true,
-            .bevelWidth = 0.3
+            .e_f = f,
+            .e_o = o,
+            .bevelWidth = w
         },
         .cow = {
             .frequency = 5.0f,
@@ -173,8 +179,8 @@ int main() {
     // ELEMENTS
     // ===================================================
 
-    Element viewport("Viewport", -0.7, -0.7, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
-    Element navigation("Navigation", -1.2, -0.7, -0.7, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
+    Element viewport("Viewport", -0.6, -0.6, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
+    Element navigation("Navigation", -1.2, -0.6, -0.7, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
     Element titlebar("Titlebar", -1.0, -1.2, 1.0, -0.7, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
 
     viewport.setGeometry({
