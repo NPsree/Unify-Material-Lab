@@ -18,7 +18,8 @@ vec3 shadeGlass(SurfaceData S) {
         vec3 spectralMask = wavelengthToRGB(lambda);
 
         float mu_a = mu_lambda(lambda);
-        vec3 T = refract(I, N, 1.0 / mu_a);
+        float eta = 1.0 / mu_a;
+        vec3 T = refract(I, N, eta);
 
         float sExit = (exitZ - P0.z) / T.z;
         vec3 PExit = P0 + sExit * T;
@@ -31,7 +32,13 @@ vec3 shadeGlass(SurfaceData S) {
         vec2 samplePoint = Pbg.xy + panelSize * 0.5;
 
         float blurLevel = blurFromPath(pathLength);
-        vec4 tex = sampleBlurred(samplePoint, blurLevel);
+
+        vec2 sampleDx = vec2(0.0);
+        vec2 sampleDy = vec2(0.0);
+
+        if (blurLevel < 1.0) refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
+
+        vec4 tex = sampleBlurred(samplePoint, blurLevel, sampleDx, sampleDy);
 
         float trans = transmission(pathLength, spectralMask);
 

@@ -124,15 +124,14 @@ vec4 sampleBlurLevel(int level, vec2 texUV, vec2 dx, vec2 dy) {
     }
 }
 
-vec4 sampleBlurred(vec2 point, float blurLevel) {
+vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
     vec2 texUV = coverUV(backgroundUV);
 
-    // vec2 dx = dFdx(texUV);
-    // vec2 dy = dFdy(texUV);
-    vec2 scale = coverScale();
-    vec2 dx = vec2(scale.x / frame.resolution.x, 0.0);
-    vec2 dy = vec2(0.0, scale.y / frame.resolution.y);
+    vec2 gradientScale = (sourceRect.zw / panelSize) * coverScale();
+
+    vec2 dx = pointDx * gradientScale;
+    vec2 dy = pointDy * gradientScale;
 
     float level = clamp(blurLevel, 0.0, 4.0);
 

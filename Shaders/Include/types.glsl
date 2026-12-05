@@ -11,6 +11,11 @@ struct Function3D{
 struct SurfaceData {
     vec3 position;
     vec3 normal;
+    vec3 positionDx;
+    vec3 positionDy;
+
+    vec3 normalDx;
+    vec3 normalDy;
 
     vec2 envUV;
     vec2 envDx;

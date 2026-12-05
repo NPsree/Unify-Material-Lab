@@ -9,6 +9,11 @@ SurfaceData calculateSurface(vec2 uv) {
 
     S.position = vec3(p, H.value);
     S.normal = normalize(vec3(-H.gradient, 1.0));
+    S.positionDx = dFdx(S.position);
+    S.positionDy = dFdy(S.position);
+
+    S.normalDx = dFdx(S.normal);
+    S.normalDy = dFdy(S.normal);
     S.fieldValue = F.value;
 
     float edgeDistance = F.value / max(length(F.gradient), 0.00001);

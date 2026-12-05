@@ -46,3 +46,30 @@ void render_col() {
 
     fragColor = colour * mask * qt_Opacity;
 }
+
+vec2 backgroundIntersectionDerivative(vec3 T, float s, vec3 dP, vec3 dT) {
+    float ds = -(dP.z + s * dT.z) / T.z;
+
+    return dP.xy + s * dT.xy + ds * T.xy;
+}
+
+void refractedBackgroundGradients(SurfaceData S, vec3 I, vec3 T, float eta, float s, out vec2 dx, out vec2 dy) {
+    float cosNI = dot(I, S.normal);
+    float k = 1.0 - eta * eta * (1.0 - cosNI * cosNI);
+
+    if (k <= 0.00000001 || abs(T.z) <= 0.000001) {
+        dx = S.positionDx.xy;
+        dy = S.positionDy.xy;
+        return;
+    }
+
+    float root = sqrt(k);
+    float coefficient = eta * cosNI + root;
+    float slope = eta + eta * eta * cosNI / root;
+
+    vec3 dTdx = -coefficient * S.normalDx - slope * dot(I, S.normalDx) * S.normal;
+    vec3 dTdy = -coefficient * S.normalDy - slope * dot(I, S.normalDy) * S.normal;
+
+    dx = backgroundIntersectionDerivative(T, s, S.positionDx, dTdx);
+    dy = backgroundIntersectionDerivative(T, s, S.positionDy, dTdy);
+}
