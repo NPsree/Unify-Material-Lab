@@ -951,15 +951,34 @@ void Application::destroyMaterialBuffer() {
 
 MatMapID Application::createMatMap(const MatMapProperties& properties) {
     if (matMapBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register MatMaps while the renderer is running!");
-    if (properties.type != MatMapType::Cow) throw std::runtime_error("Invalid MatMap type!");
     if (properties.baseMaterial >= materials.size() || properties.patchMaterial >= materials.size()) throw std::runtime_error("MatMap references an invalid material!");
     MatMapID id{static_cast<uint32_t>(matMaps.size())};
-    const auto& cow = properties.cow;
-    if (!std::isfinite(cow.frequency) || cow.frequency <= 0.0f) throw std::runtime_error("Invalid cow frequency!");
-    if (!std::isfinite(cow.threshold) || cow.threshold < 0.0f || cow.threshold > 1.0f) throw std::runtime_error("Invalid cow threshold!");
-    if (!std::isfinite(cow.irregularity) || cow.irregularity < 0.0f || cow.irregularity > 1.0f) throw std::runtime_error("Invalid cow irregularity!");
-    if (!std::isfinite(cow.speed)) throw std::runtime_error("Invalid cow animation speed!");
-    if (!std::isfinite(properties.boundaryBlendWidth) || properties.boundaryBlendWidth < 0.0f) throw std::runtime_error("Invalid MatMap boundary blend width!");
+    switch (properties.type) {
+        case MatMapType::Cow: {
+            const auto& cow = properties.cow;
+
+            if (!std::isfinite(cow.frequency) || cow.frequency <= 0.0f) throw std::runtime_error("Invalid cow frequency!");
+            if (!std::isfinite(cow.threshold) || cow.threshold < 0.0f || cow.threshold > 1.0f) throw std::runtime_error("Invalid cow threshold!");
+            if (!std::isfinite(cow.irregularity) || cow.irregularity < 0.0f || cow.irregularity > 1.0f) throw std::runtime_error("Invalid cow irregularity!");
+            if (!std::isfinite(cow.speed)) throw std::runtime_error("Invalid cow animation speed!");
+
+            break;
+        }
+
+        case MatMapType::Ladybug: {
+            const auto& ladybug = properties.ladybug;
+
+            if (!std::isfinite(ladybug.frequency) || ladybug.frequency <= 0.0f) throw std::runtime_error("Invalid ladybug frequency!");
+            if (!std::isfinite(ladybug.radius) || ladybug.radius <= 0.0f || ladybug.radius > 0.35f) throw std::runtime_error("Invalid ladybug radius!");
+            if (!std::isfinite(ladybug.jitter) || ladybug.jitter < 0.0f || ladybug.jitter > 0.1f) throw std::runtime_error("Invalid ladybug jitter!");
+            if (!std::isfinite(ladybug.speed)) throw std::runtime_error("Invalid ladybug animation speed!");
+
+            break;
+        }
+
+        default:
+            throw std::runtime_error("Invalid MatMap type!");
+    }
     const auto& emboss = properties.emboss;
     if (!std::isfinite(emboss.e_f)) throw std::runtime_error("Invalid emboss field coefficient!");
     if (!std::isfinite(emboss.e_o)) throw std::runtime_error("Invalid emboss offset coefficient!");
@@ -973,8 +992,18 @@ void Application::createMatMapBuffer() {
     gpuMatMaps.reserve(matMaps.size());
     for (const auto& map : matMaps) {
         MatMapGPU data{};
-        data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, map.cow.seed);
-        data.cow = glm::vec4(map.cow.frequency, map.cow.threshold, map.cow.irregularity, map.cow.speed);
+        data.info = glm::uvec4(static_cast<uint32_t>(map.type), map.baseMaterial, map.patchMaterial, 0u);
+        switch (map.type) {
+            case MatMapType::Cow:
+                data.info.w = map.cow.seed;
+                data.pattern = glm::vec4(map.cow.frequency, map.cow.threshold, map.cow.irregularity, map.cow.speed);
+                break;
+
+            case MatMapType::Ladybug:
+                data.info.w = map.ladybug.seed;
+                data.pattern = glm::vec4(map.ladybug.frequency, map.ladybug.radius, map.ladybug.jitter, map.ladybug.speed);
+                break;
+        }
         data.boundary = glm::vec4(map.boundaryBlendWidth, 0.0f, 0.0f, 0.0f);
         data.emboss = glm::vec4(map.emboss.enabled ? 1.0f : 0.0f, map.emboss.e_f, map.emboss.e_o, map.emboss.bevelWidth);
         gpuMatMaps.push_back(data);

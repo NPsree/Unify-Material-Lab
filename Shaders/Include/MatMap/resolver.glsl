@@ -13,7 +13,11 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
     switch (map.info.x) {
         case MATMAP_COW:
             P = cowField(uv, map, calculateGradient);
-            P.value -= map.cow.y;
+            P.value -= map.pattern.y;
+            break;
+
+        case MATMAP_LADYBUG:
+            P = ladybugField(uv, map, calculateGradient);
             break;
 
         default:

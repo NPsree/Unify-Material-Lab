@@ -1,7 +1,7 @@
 Function cowField(vec2 uv, MatMapGPU map, bool calculateGradient) {
-    float frequency = map.cow.x;
-    float irregularity = map.cow.z;
-    float speed = map.cow.w;
+    float frequency = map.pattern.x;
+    float irregularity = map.pattern.z;
+    float speed = map.pattern.w;
     uint seed = map.info.w;
 
     float scale = frequency / sqrt(panelSize.x * panelSize.y);

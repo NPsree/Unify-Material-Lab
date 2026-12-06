@@ -177,6 +177,26 @@ int main() {
         }
     });
 
+    MatMapID ladybug = app.createMatMap({
+        .type = MatMapType::Ladybug,
+        .baseMaterial = glass_pink,
+        .patchMaterial = glass_green,
+        .boundaryBlendWidth = 2.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = 0.2f,
+            .e_o = 0.1f,
+            .bevelWidth = 0.05f
+        },
+        .ladybug = {
+            .frequency = 7.0f,
+            .radius = 0.27f,
+            .jitter = 0.08f,
+            .speed = 0.0f,
+            .seed = 42
+        }
+    });
+
     // ===================================================
     // ELEMENTS
     // ===================================================
@@ -203,7 +223,7 @@ int main() {
         .edgeSharpness = 1
     });
 
-    viewport.setMatMap(cow_pink);
+    viewport.setMatMap(ladybug);
     navigation.setMatMap(cow_gold);
     titlebar.setMatMap(cow_green);
 

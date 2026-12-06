@@ -10,7 +10,8 @@ enum class SurfaceType : uint32_t {
 };
 
 enum class MatMapType : uint32_t {
-    Cow = 0
+    Cow = 0,
+    Ladybug = 1
 };
 
 struct CowProperties {
@@ -18,6 +19,14 @@ struct CowProperties {
     float threshold = 0.6f;
     float irregularity = 0.25f;
     float speed = 0.25f;
+    uint32_t seed = 42;
+};
+
+struct LadybugProperties {
+    float frequency = 7.0f;
+    float radius = 0.27f;
+    float jitter = 0.08f;
+    float speed = 0.0f;
     uint32_t seed = 42;
 };
 
@@ -35,4 +44,5 @@ struct MatMapProperties {
     float boundaryBlendWidth = 1.0f;
     EmbossProperties emboss;
     CowProperties cow;
+    LadybugProperties ladybug;
 };

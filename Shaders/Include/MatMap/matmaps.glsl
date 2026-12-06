@@ -2,10 +2,11 @@ const uint SURFACE_MATERIAL = 0u;
 const uint SURFACE_MATMAP = 1u;
 
 const uint MATMAP_COW = 0u;
+const uint MATMAP_LADYBUG = 1u;
 
 struct MatMapGPU {
     uvec4 info;
-    vec4 cow;
+    vec4 pattern;
     vec4 boundary;
     vec4 emboss;
 };
