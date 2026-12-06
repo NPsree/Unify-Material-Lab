@@ -21,6 +21,7 @@ layout(set = 0, binding = 5) uniform sampler2D blur2;
 layout(set = 0, binding = 6) uniform sampler2D blur3;
 layout(set = 0, binding = 7) uniform sampler2D blur4;
 
+#include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
 #include "Include/parameters.glsl"
 #include "Include/types.glsl"
@@ -32,10 +33,9 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/MatMap/matmaps.glsl"
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/resolver.glsl"
-#include "Include/MatMap/coverage.glsl"
 #include "Include/MatMap/relief.glsl"
+#include "Include/MatMap/coverage.glsl"
 
-#include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/colour.glsl"
 #include "Include/Helpers/sampling.glsl"
 #include "Include/Helpers/optics.glsl"

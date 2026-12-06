@@ -10,8 +10,30 @@ float cubicDerivative(float u) {
     return 6.0 * u * (1.0 - u);
 }
 
+float cubicIntegral(float u) {
+    if (u <= 0.0) return 0.0;
+    if (u >= 1.0) return u - 0.5;
+
+    return u * u * u * (1.0 - 0.5 * u);
+}
+
 vec3 cubicDerivative(vec3 u) {
     return 6.0 * u * (1.0 - u);
+}
+
+float quinticSmooth(float u) {
+    return u * u * u * (u * (6.0 * u - 15.0) + 10.0);
+}
+
+float quinticIntegral(float u) {
+    if (u <= 0.0) return 0.0;
+    if (u >= 1.0) return u - 0.5;
+
+    return powInt(u, 4) * (u * u - 3 * u + 2.5);
+}
+
+float quinticDerivative(float u) {
+    return 30.0 * u * u * (1.0 - u) * (1.0 - u);
 }
 
 float cubicTransition(float value, float width) {
@@ -32,6 +54,54 @@ Function cubicTransition(Function P, float width) {
 
     return Function(value, gradient);
 }
+
+Function filteredCubicTransition(Function P, float width, float filterWidth) {
+    if (filterWidth <= width * 0.001) return cubicTransition(P, width);
+
+    float u = 0.5 + P.value / width;
+    float r = 0.5 * filterWidth / width;
+
+    float lower = u - r;
+    float upper = u + r;
+
+    if (upper <= 0.0) return Function(0.0, vec2(0.0));
+    if (lower >= 1.0) return Function(1.0, vec2(0.0));
+
+    float value = (cubicIntegral(upper) - cubicIntegral(lower)) / (2.0 * r);
+
+    float slope = (cubicSmooth(clamp(upper, 0.0, 1.0)) - cubicSmooth(clamp(lower, 0.0, 1.0))) / filterWidth;
+
+    return Function(value, slope * P.gradient);
+}
+
+Function quinticTransition(Function P, float width) {
+    float u = clamp(0.5 + P.value / width, 0.0, 1.0);
+
+    float value = quinticSmooth(u);
+    vec2 gradient = vec2(0.0);
+
+    if (u > 0.0 && u < 1.0) gradient = quinticDerivative(u) * P.gradient / width;
+
+    return Function(value, gradient);
+}
+
+Function filteredQuinticTransition(Function P, float width, float filterWidth) {
+    float u = 0.5 + P.value / width;
+    float r = 0.5 * filterWidth / width;
+
+    float lower = u - r;
+    float upper = u + r;
+
+    if (upper <= 0.0) return Function(0.0, vec2(0.0));
+    if (lower >= 1.0) return Function(1.0, vec2(0.0));
+
+    float value = (quinticIntegral(upper) - quinticIntegral(lower)) / (2.0 * r);
+
+    float slope = (quinticSmooth(clamp(upper, 0.0, 1.0)) - quinticSmooth(clamp(lower, 0.0, 1.0))) / filterWidth;
+
+    return Function(value, slope * P.gradient);
+}
+
 
 Function3D trilinear(float n000, float n100, float n010, float n110, float n001, float n101, float n011, float n111, vec3 u, bool calculateGradient) {
     float x00 = mix(n000, n100, u.x);

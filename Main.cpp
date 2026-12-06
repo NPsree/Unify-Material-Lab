@@ -37,7 +37,9 @@ int main() {
     MaterialID glass_pink = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .dispersion = 0.04f,
+            .refractiveIndex = 1.33f,
+            .dispersion = 0.005f,
+            .spectralSamples = 6,
             .blurStrength = 0.4f,
             .absorptionStrength = 0.03f,
             .absorptionPower = 7.0f
@@ -51,8 +53,8 @@ int main() {
             .dispersion = 0.1f,
             .blurStrength = 0.5f,
             .tint = {1.0f, 0.71f, 0.29f},
-            .absorptionStrength = 0.05f,
-            .absorptionPower = 7.0f
+            .absorptionStrength = 0.003f,
+            .absorptionPower = 13.0f
         },
         .roughness = 0.0
     });
@@ -96,7 +98,7 @@ int main() {
     // MATMAPS
     // ===================================================
 
-    float blend = 0.0;
+    float blend = 3.0;
     float f = 0.2;
     float o = 0.0;
     float w = 0.05;
@@ -124,7 +126,7 @@ int main() {
     MatMapID cow_pink = app.createMatMap({
         .type = MatMapType::Cow,
         .baseMaterial = glass_pink,
-        .patchMaterial = pink_metal,
+        .patchMaterial = glass_green,
         .boundaryBlendWidth = blend,
         .emboss = {
             .enabled = true,
@@ -186,19 +188,19 @@ int main() {
     viewport.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 5
+        .edgeSharpness = 2
     });
 
     navigation.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 3
+        .edgeSharpness = 2
     });
 
     titlebar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 3
+        .edgeSharpness = 1
     });
 
     viewport.setMatMap(cow_pink);
@@ -208,6 +210,11 @@ int main() {
     viewport.setRipple({
         .amplitude = 0.65f,
         .c_f = 0.9f
+    });
+
+    navigation.setRipple({
+        .amp_d = 15.0,
+        .c_d = 0.0003
     });
 
     titlebar.setRipple({
