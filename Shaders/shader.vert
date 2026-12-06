@@ -89,7 +89,12 @@ void main() {
         vec4 emboss = matMaps[E.surfaceID].emboss;
         if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
     }
-    float drawPadding = count > 0 || embossBound > 0.0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound, embossBound) : 0.0;
+
+    float disturbanceBound = fragElementID == 0u ? abs(d_f) : 0.0;
+
+    float deformationBound = embossBound + disturbanceBound;
+
+    float drawPadding = count > 0 || deformationBound > 0.0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound, deformationBound) : 0.0;
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
     vec2 drawPosition = E.position - padding;
     vec2 drawSize = size + 2.0 * padding;

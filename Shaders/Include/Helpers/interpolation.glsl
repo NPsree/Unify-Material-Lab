@@ -36,6 +36,14 @@ float quinticDerivative(float u) {
     return 30.0 * u * u * (1.0 - u) * (1.0 - u);
 }
 
+vec3 quinticSmooth(vec3 u) {
+    return u * u * u * (u * (6.0 * u - 15.0) + 10.0);
+}
+
+vec3 quinticDerivative(vec3 u) {
+    return 30.0 * u * u * (1.0 - u) * (1.0 - u);
+}
+
 float cubicTransition(float value, float width) {
     if (width <= 0.0) return value > 0.0 ? 1.0 : 0.0;
     float u = clamp(0.5 + value / width, 0.0, 1.0);

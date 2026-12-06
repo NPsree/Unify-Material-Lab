@@ -1,9 +1,21 @@
-SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o) {
+SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, bool disturbed) {
+
     vec2 p = (uv - 0.5) * panelSize;
 
     Function R = ripple(p);
+    Function D = Function(0.0, vec2(0.0));
+
+    if (disturbed) D = disturbance(p);
+
     Function F = field(p, R, E, e_f);
+
+    F.value += d_f * D.value;
+    F.gradient += d_f * D.gradient;
+
     Function H = height(F, R, E, e_o);
+
+    H.value += b * d_o * D.value;
+    H.gradient += b * d_o * D.gradient;
 
     SurfaceData S;
 

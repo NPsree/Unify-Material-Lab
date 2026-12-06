@@ -43,6 +43,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Helpers/optics.glsl"
 
 #include "Include/Geometry/ripple.glsl"
+#include "Include/Geometry/disturbance.glsl"
 #include "Include/Geometry/geometry.glsl"
 #include "Include/Geometry/surface.glsl"
 
@@ -77,7 +78,7 @@ void main() {
     float footprint = fwidth(M.field.value);
     float coverage = materialCoverage(M, footprint);
     Function E = embossField(M);
-    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z);
+    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID == 0u);
     if (S.fieldValue <= 0.0) discard;
     // vec3 colour = shadeSurface(M, S, coverage);
     vec3 colour = fragElementID == 0u ? shadeIridescent(S) : shadeSurface(M, S, coverage);

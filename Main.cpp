@@ -272,9 +272,9 @@ int main() {
     });
 
     viewport.setMaterial(glass);
-    navigation.setMatMap(cow_gold);
+    navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
-    bar.setMatMap(marble_pink);
+    bar.setMatMap(cow_gold);
 
     viewport.setRipple({
         .amplitude = 0.65f,
