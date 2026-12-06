@@ -11,3 +11,20 @@ float hash3D(ivec3 cell, uint seed) {
 
     return float(h >> 8) * (1.0 / 16777216.0);
 }
+
+vec3 hashGradient3D(ivec3 cell, uint seed) {
+    uint index = uint(hash3D(cell, seed) * 12.0);
+
+    float s1 = (index & 1u) == 0u ? -1.0 : 1.0;
+    float s2 = (index & 2u) == 0u ? -1.0 : 1.0;
+
+    uint axis = index >> 2u;
+
+    vec3 G;
+
+    if (axis == 0u) G = vec3(0.0, s1, s2);
+    else if (axis == 1u) G = vec3(s1, 0.0, s2);
+    else G = vec3(s1, s2, 0.0);
+
+    return G * 0.70710678118;
+}

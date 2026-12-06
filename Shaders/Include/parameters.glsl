@@ -74,10 +74,11 @@ float metalDispersion;
 vec3 metalReflectance;
 
 // Disturbance
-const float d_f = 0.0;
+const float d_f = 0.5;
 const float d_o = 0.0;
 
-const float disturbanceFrequency = 3.5;
+const float disturbanceFrequency = 5.0;
+const float disturbanceTurbulence = 2.5;
 const float disturbanceSpeed = 0.15;
 const uint disturbanceSeed = 71u;
 

@@ -22,3 +22,37 @@ Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quin
 Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient) {
     return valueNoise3D(point, seed, calculateGradient, false);
 }
+
+Function3D gradientNoise3D(vec3 point, uint seed, bool calculateGradient) {
+    ivec3 cell = ivec3(floor(point));
+    vec3 local = fract(point);
+
+    vec3 u = quinticSmooth(local);
+    vec3 du = quinticDerivative(local);
+
+    float value = 0.0;
+    vec3 gradient = vec3(0.0);
+
+    for (int i = 0; i < 8; i++) {
+        ivec3 corner = ivec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+        vec3 offset = vec3(corner);
+
+        vec3 G = hashGradient3D(cell + corner, seed);
+
+        float contribution = dot(G, local - offset);
+
+        vec3 W = mix(1.0 - u, u, offset);
+        float weight = W.x * W.y * W.z;
+
+        value += weight * contribution;
+
+        if (calculateGradient) {
+            vec3 dW = (2.0 * offset - 1.0) * du;
+            vec3 weightGradient = dW * vec3(W.y * W.z, W.x * W.z, W.x * W.y);
+
+            gradient += contribution * weightGradient + weight * G;
+        }
+    }
+
+    return Function3D(value * 0.70710678118, gradient * 0.70710678118);
+}

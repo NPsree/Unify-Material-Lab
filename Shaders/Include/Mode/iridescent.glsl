@@ -26,9 +26,9 @@ vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknes
 }
 
 float filmThickness(vec2 point) {
-    float baseThickness = 350.0;
-    float amplitude = 300.0;
-    float frequency = 2.5;
+    float baseThickness = 262.5;
+    float amplitude = 80.0;
+    float frequency = 2.0;
     float speed = 0.55;
 
     float scale = frequency / sqrt(panelSize.x * panelSize.y);
@@ -100,14 +100,14 @@ float filmThickness(vec2 point) {
 
 vec3 shadeIridescent(SurfaceData S) {
     float filmMu = 2.0;
-    float substrateMu = 1.33;
+    float substrateMu = 1.3;
     float thicknessNm =  filmThickness(S.position.xy);
 
-    float reflectionStrength = 2.8;
+    float reflectionStrength = 3.8;
     float transmissionStrength = 0.68;
     float gap = 50.0;
-    float blurLevel = 4.7;
-    int samples = 64;
+    float blurLevel = 20.7;
+    int samples = 6;
 
     roughness = 0.4;
 
