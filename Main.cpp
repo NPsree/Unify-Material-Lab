@@ -226,11 +226,11 @@ int main() {
             .enabled = true,
             .e_f = f,
             .e_o = o,
-            .bevelWidth = 15 * w
+            .bevelWidth = 25 * w
         },
         .marble = {
             .frequency = 5.0f,
-            .veinWidth = 0.36f,
+            .veinWidth = 0.26f,
             .turbulence = 3.5f,
             .speed = 0.1f,
             .seed = 42
@@ -242,9 +242,10 @@ int main() {
     // ELEMENTS
     // ===================================================
 
-    Element viewport("Viewport", -0.6, -0.6, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
-    Element navigation("Navigation", -1.2, -0.6, -0.7, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
+    Element viewport("Viewport", -0.6, -0.5, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
+    Element navigation("Navigation", -1.2, -0.5, -0.7, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
     Element titlebar("Titlebar", -1.0, -1.2, 1.0, -0.7, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
+    Element bar("Bar", -1.0, -0.7, 1.0, -0.5, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
 
     viewport.setGeometry({
         .thickness = 60.0f,
@@ -264,9 +265,16 @@ int main() {
         .edgeSharpness = 1
     });
 
-    viewport.setMatMap(marble_pink);
+    bar.setGeometry({
+        .thickness = 60.0f,
+        .heightExponent = 2.0f,
+        .edgeSharpness = 1
+    });
+
+    viewport.setMaterial(glass);
     navigation.setMatMap(cow_gold);
     titlebar.setMatMap(cow_green);
+    bar.setMatMap(marble_pink);
 
     viewport.setRipple({
         .amplitude = 0.65f,
@@ -287,6 +295,7 @@ int main() {
     EM.addElement(viewport);
     EM.addElement(navigation);
     EM.addElement(titlebar);
+    EM.addElement(bar);
 
     try {
         app.run();

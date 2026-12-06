@@ -93,3 +93,36 @@ float transmission(float pathLength, vec3 spectralMask) {
 
     return exp(-absorption * pow(pathLength / (1.3 * b), t_power));
 }
+
+vec2 fresnelAmplitude(float mu_i, float mu_j, float cosI, float cosJ) {
+    float rs = (mu_i * cosI - mu_j * cosJ) / (mu_i * cosI + mu_j * cosJ);
+    float rp = (mu_j * cosI - mu_i * cosJ) / (mu_j * cosI + mu_i * cosJ);
+
+    return vec2(rs, rp);
+}
+
+float thinFilmReflectance(float cosI, float lambda, float filmMu, float substrateMu, float thicknessNm) {
+    const float mu0 = 1.0;
+    const float FOUR_PI = 12.56637061436;
+
+    float cos0 = clamp(cosI, 0.001, 1.0);
+    float sinSquared = 1.0 - cos0 * cos0;
+
+    float cos1 = sqrt(max(1.0 - sinSquared / (filmMu * filmMu), 0.0));
+    float cos2 = sqrt(max(1.0 - sinSquared / (substrateMu * substrateMu), 0.0));
+
+    vec2 r01 = fresnelAmplitude(mu0, filmMu, cos0, cos1);
+    vec2 r12 = fresnelAmplitude(filmMu, substrateMu, cos1, cos2);
+
+    float phase = FOUR_PI * filmMu * thicknessNm * cos1 / lambda;
+
+    vec2 product = r01 * r12;
+    vec2 interference = 2.0 * product * cos(phase);
+
+    vec2 numerator = r01 * r01 + r12 * r12 + interference;
+    vec2 denominator = vec2(1.0) + product * product + interference;
+
+    vec2 R = clamp(numerator / max(denominator, vec2(0.00000001)), 0.0, 1.0);
+
+    return 0.5 * (R.x + R.y);
+}
