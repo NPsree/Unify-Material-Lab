@@ -20,6 +20,10 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
             P = ladybugField(uv, map, calculateGradient);
             break;
 
+        case MATMAP_MARBLE:
+            P = marbleField(uv, map, calculateGradient);
+            break;
+
         default:
             P = Function(-1.0, vec2(0.0));
             break;

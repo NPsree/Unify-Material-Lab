@@ -11,7 +11,8 @@ enum class SurfaceType : uint32_t {
 
 enum class MatMapType : uint32_t {
     Cow = 0,
-    Ladybug = 1
+    Ladybug = 1,
+    Marble = 2
 };
 
 struct CowProperties {
@@ -30,6 +31,14 @@ struct LadybugProperties {
     uint32_t seed = 42;
 };
 
+struct MarbleProperties {
+    float frequency = 5.0f;
+    float veinWidth = 0.16f;
+    float turbulence = 2.5f;
+    float speed = 0.1f;
+    uint32_t seed = 42;
+};
+
 struct EmbossProperties {
     bool enabled = false;
     float e_f = 0.2f;
@@ -45,4 +54,5 @@ struct MatMapProperties {
     EmbossProperties emboss;
     CowProperties cow;
     LadybugProperties ladybug;
+    MarbleProperties marble;
 };

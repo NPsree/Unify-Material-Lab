@@ -41,8 +41,8 @@ int main() {
             .dispersion = 0.005f,
             .spectralSamples = 6,
             .blurStrength = 0.4f,
-            .absorptionStrength = 0.03f,
-            .absorptionPower = 7.0f
+            .absorptionStrength = 0.3f,
+            .absorptionPower = 4.5f
         },
         .roughness = 0.0
     });
@@ -152,7 +152,7 @@ int main() {
             .enabled = true,
             .e_f = f,
             .e_o = o,
-            .bevelWidth = w
+            .bevelWidth = 3*w
         },
         .cow = {
             .frequency = 5.0f,
@@ -197,6 +197,47 @@ int main() {
         }
     });
 
+    MatMapID marble = app.createMatMap({
+        .type = MatMapType::Marble,
+        .baseMaterial = glass_green,
+        .patchMaterial = gold,
+        .boundaryBlendWidth = 2.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = f,
+            .e_o = o,
+            .bevelWidth = 5 * w
+        },
+        .marble = {
+            .frequency = 7.0f,
+            .veinWidth = 0.36f,
+            .turbulence = 5.0f,
+            .speed = 0.1f,
+            .seed = 42
+        }
+    });
+
+    MatMapID marble_pink = app.createMatMap({
+        .type = MatMapType::Marble,
+        .baseMaterial = glass_pink,
+        .patchMaterial = pink_metal,
+        .boundaryBlendWidth = 2.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = f,
+            .e_o = o,
+            .bevelWidth = 15 * w
+        },
+        .marble = {
+            .frequency = 5.0f,
+            .veinWidth = 0.36f,
+            .turbulence = 3.5f,
+            .speed = 0.1f,
+            .seed = 42
+        }
+    });
+
+
     // ===================================================
     // ELEMENTS
     // ===================================================
@@ -223,7 +264,7 @@ int main() {
         .edgeSharpness = 1
     });
 
-    viewport.setMatMap(ladybug);
+    viewport.setMatMap(marble_pink);
     navigation.setMatMap(cow_gold);
     titlebar.setMatMap(cow_green);
 

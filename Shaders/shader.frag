@@ -33,6 +33,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/MatMap/matmaps.glsl"
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/ladybug.glsl"
+#include "Include/MatMap/marble.glsl"
 #include "Include/MatMap/resolver.glsl"
 #include "Include/MatMap/relief.glsl"
 #include "Include/MatMap/coverage.glsl"

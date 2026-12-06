@@ -976,9 +976,21 @@ MatMapID Application::createMatMap(const MatMapProperties& properties) {
             break;
         }
 
+        case MatMapType::Marble: {
+            const auto& marble = properties.marble;
+
+            if (!std::isfinite(marble.frequency) || marble.frequency <= 0.0f) throw std::runtime_error("Invalid marble frequency!");
+            if (!std::isfinite(marble.veinWidth) || marble.veinWidth <= 0.0f || marble.veinWidth >= 1.0f) throw std::runtime_error("Invalid marble vein width!");
+            if (!std::isfinite(marble.turbulence) || marble.turbulence < 0.0f) throw std::runtime_error("Invalid marble turbulence!");
+            if (!std::isfinite(marble.speed)) throw std::runtime_error("Invalid marble animation speed!");
+
+            break;
+        }
+
         default:
             throw std::runtime_error("Invalid MatMap type!");
     }
+    if (!std::isfinite(properties.boundaryBlendWidth) || properties.boundaryBlendWidth < 0.0f) throw std::runtime_error("Invalid MatMap boundary blend width!");
     const auto& emboss = properties.emboss;
     if (!std::isfinite(emboss.e_f)) throw std::runtime_error("Invalid emboss field coefficient!");
     if (!std::isfinite(emboss.e_o)) throw std::runtime_error("Invalid emboss offset coefficient!");
@@ -1003,6 +1015,12 @@ void Application::createMatMapBuffer() {
                 data.info.w = map.ladybug.seed;
                 data.pattern = glm::vec4(map.ladybug.frequency, map.ladybug.radius, map.ladybug.jitter, map.ladybug.speed);
                 break;
+
+            case MatMapType::Marble:
+                data.info.w = map.marble.seed;
+                data.pattern = glm::vec4(map.marble.frequency, map.marble.veinWidth, map.marble.turbulence, map.marble.speed);
+                break;
+
         }
         data.boundary = glm::vec4(map.boundaryBlendWidth, 0.0f, 0.0f, 0.0f);
         data.emboss = glm::vec4(map.emboss.enabled ? 1.0f : 0.0f, map.emboss.e_f, map.emboss.e_o, map.emboss.bevelWidth);

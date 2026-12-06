@@ -3,6 +3,7 @@ const uint SURFACE_MATMAP = 1u;
 
 const uint MATMAP_COW = 0u;
 const uint MATMAP_LADYBUG = 1u;
+const uint MATMAP_MARBLE = 2u;
 
 struct MatMapGPU {
     uvec4 info;
