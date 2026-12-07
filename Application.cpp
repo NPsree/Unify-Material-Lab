@@ -276,9 +276,6 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.clearValueCount = 1;
     renderPassInfo.pClearValues = &clearColor;
 
-    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getGraphicsPipeline());
     VkViewport viewport{};
     viewport.x = 0.0f;
     viewport.y = 0.0f;
@@ -286,21 +283,41 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     viewport.height = static_cast<float>(swapChain->getExtent().height);
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
-    vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
 
     VkRect2D scissor{};
-    scissor.offset = { 0, 0 };
+    scissor.offset = {0, 0};
     scissor.extent = swapChain->getExtent();
-    vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
+
+    auto bindMaterialPipeline = [&]() {
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getGraphicsPipeline());
+        vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+        vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
+    };
+
+    // Render original background
+    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    bindMaterialPipeline();
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
-    for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
-        vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);
-    }
     vkCmdEndRenderPass(commandBuffer);
+
+    // Sequential element composition
+    renderPassInfo.renderPass = sceneLoadRenderPass;
+    renderPassInfo.clearValueCount = 0;
+    renderPassInfo.pClearValues = nullptr;
+    for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
+        captureBackdrop(commandBuffer, i == 0);
+        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+        bindMaterialPipeline();
+        vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);
+        vkCmdEndRenderPass(commandBuffer);
+    }
+
     prepareSceneForPresentation(commandBuffer);
     renderPassInfo.renderPass = swapChain->getRenderPass();
     renderPassInfo.framebuffer = swapChain->getSwapChainFrameBuffers()[imageIndex];
+    renderPassInfo.clearValueCount = 1;
+    renderPassInfo.pClearValues = &clearColor;
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getGraphicsPipeline());
     vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
@@ -1198,6 +1215,7 @@ void Application::cleanup() {
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     pipeline->DeletePipeline(device);
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
+    vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
     destroyUniformResources();
     for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);

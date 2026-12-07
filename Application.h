@@ -55,6 +55,7 @@ private:
 
     // Composition resources
     VkRenderPass sceneRenderPass = VK_NULL_HANDLE;
+    VkRenderPass sceneLoadRenderPass = VK_NULL_HANDLE;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> sceneTextures{};
     std::array<VkFramebuffer, MAX_FRAMES_IN_FLIGHT> sceneFramebuffers{};
 
@@ -124,6 +125,7 @@ private:
     void destroySceneTargets();
     void updateSceneDescriptors();
     void prepareSceneForPresentation(VkCommandBuffer commandBuffer);
+    void captureBackdrop(VkCommandBuffer commandBuffer, bool firstCapture);
 
     // Material Methods
     void createMaterialBuffer();
