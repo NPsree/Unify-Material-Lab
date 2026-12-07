@@ -15,6 +15,7 @@ private:
     Device* device;
     SwapChain* swapChain;
     GraphicsPipeline* pipeline;
+    GraphicsPipeline* presentationPipeline = nullptr;
     VkCommandPool commandPool;
     std::vector<VkBuffer> elementBuffers;
     std::vector<VkDeviceMemory> elementBuffersMemory;
@@ -120,6 +121,8 @@ private:
     void createSceneRenderPass();
     void createSceneTargets();
     void destroySceneTargets();
+    void updateSceneDescriptors();
+    void prepareSceneForPresentation(VkCommandBuffer commandBuffer);
 
     // Material Methods
     void createMaterialBuffer();

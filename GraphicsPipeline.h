@@ -2,7 +2,7 @@
 
 class GraphicsPipeline {
 public:
-    GraphicsPipeline(Device* device, SwapChain* swapchain, VkDescriptorSetLayout descriptorSetLayout);
+    GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDescriptorSetLayout descriptorSetLayout, const char* vertexPath, const char* fragmentPath, bool blending = true);
 
     VkPipeline getGraphicsPipeline() const { return graphicsPipeline; }
     VkPipelineLayout getPipelineLayout() const { return pipelineLayout; }

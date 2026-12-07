@@ -13,10 +13,11 @@ void Application::initVulkan() {
         swapChain = new SwapChain(device, surface, window);
     }
     createDescriptorSetLayout();
-    pipeline = new GraphicsPipeline(device, swapChain, descriptorSetLayout);
     swapChain->createFramebuffers(device);
     createSceneRenderPass();
     createSceneTargets();
+    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv");
+    presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
     createCommandPool();
     createElementBuffers();
     createMaterialBuffer();
@@ -27,6 +28,7 @@ void Application::initVulkan() {
     generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
+    updateSceneDescriptors();
     createCommandBuffers();
     createSyncObjects();
     createTimestampQueryPool();
@@ -242,6 +244,7 @@ void Application::recreateSwapChain() {
     swapChain->recreateSwapChain(window, surface, device);
     destroySceneTargets();
     createSceneTargets();
+    updateSceneDescriptors();
     destroyRenderFinishedSemaphores();
     createRenderFinishedSemaphores();
 }
@@ -264,8 +267,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
 
     VkRenderPassBeginInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    renderPassInfo.renderPass = swapChain->getRenderPass();
-    renderPassInfo.framebuffer = swapChain->getSwapChainFrameBuffers()[imageIndex];   //swapChainFramebuffers[imageIndex];
+    renderPassInfo.renderPass = sceneRenderPass;
+    renderPassInfo.framebuffer = sceneFramebuffers[currentFrame];
     renderPassInfo.renderArea.offset = { 0, 0 };
     renderPassInfo.renderArea.extent = swapChain->getExtent();
 
@@ -294,6 +297,16 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
         vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);
     }
+    vkCmdEndRenderPass(commandBuffer);
+    prepareSceneForPresentation(commandBuffer);
+    renderPassInfo.renderPass = swapChain->getRenderPass();
+    renderPassInfo.framebuffer = swapChain->getSwapChainFrameBuffers()[imageIndex];
+    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getGraphicsPipeline());
+    vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+    vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
+    vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
     if (timestampQueryPool != VK_NULL_HANDLE) {
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
@@ -537,7 +550,7 @@ void Application::createDescriptorSetLayout() {
 
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    std::array<VkDescriptorSetLayoutBinding, 11> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    std::array<VkDescriptorSetLayoutBinding, 12> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
     for (uint32_t i = 4; i < 8; i++) {
         bindings[i] = backgroundBinding;
         bindings[i].binding = i;
@@ -553,6 +566,9 @@ void Application::createDescriptorSetLayout() {
     bindings[10] = elementBinding;
     bindings[10].binding = 10;
     bindings[10].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    bindings[11] = backgroundBinding;
+    bindings[11].binding = 11;
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -570,7 +586,7 @@ void Application::createDescriptorPool() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 4;
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 6;
+    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 7;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1164,7 +1180,9 @@ void Application::destroyMatMapBuffer() {
 
 void Application::cleanup() {
     destroySceneTargets();
-    vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
+    presentationPipeline->DeletePipeline(device);
+    delete presentationPipeline;
+    presentationPipeline = nullptr;
     swapChain->cleanupSwapChain(device);
     destroyRenderFinishedSemaphores();
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
@@ -1176,6 +1194,7 @@ void Application::cleanup() {
     }
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     pipeline->DeletePipeline(device);
+    vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     destroyUniformResources();
     for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);

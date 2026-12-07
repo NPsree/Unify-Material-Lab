@@ -326,8 +326,8 @@ int main() {
         .edgeSharpness = 1
     });
 
-    viewport.setMaterial(pearl);
-    // viewport.setMatMap(pmap);
+    // viewport.setMaterial(pearl);
+    viewport.setMatMap(pmap);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);

@@ -28,10 +28,10 @@ VkShaderModule GraphicsPipeline::createShaderModule(const std::vector<char>& cod
 }
 
 
-GraphicsPipeline::GraphicsPipeline(Device* device, SwapChain* swapchain, VkDescriptorSetLayout descriptorSetLayout) {
+GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDescriptorSetLayout descriptorSetLayout, const char* vertexPath, const char* fragmentPath, bool blending) {
 
-    auto vertShaderCode = readFile(UNIFY_SHADER_DIR "/vert.spv");
-    auto fragShaderCode = readFile(UNIFY_SHADER_DIR "/frag.spv");
+    auto vertShaderCode = readFile(vertexPath);
+    auto fragShaderCode = readFile(fragmentPath);
     VkShaderModule vertShaderModule = createShaderModule(vertShaderCode, device);
     VkShaderModule fragShaderModule = createShaderModule(fragShaderCode, device);
 
@@ -89,7 +89,7 @@ GraphicsPipeline::GraphicsPipeline(Device* device, SwapChain* swapchain, VkDescr
 
     VkPipelineColorBlendAttachmentState colorBlendAttachment{};
     colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    colorBlendAttachment.blendEnable = VK_TRUE;
+    colorBlendAttachment.blendEnable = blending ? VK_TRUE : VK_FALSE;
     colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; // Optional
     colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; // Optional
     colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD; // Optional
@@ -142,7 +142,7 @@ GraphicsPipeline::GraphicsPipeline(Device* device, SwapChain* swapchain, VkDescr
     pipelineInfo.pColorBlendState = &colorBlending;
     pipelineInfo.pDynamicState = &dynamicState;
     pipelineInfo.layout = pipelineLayout;
-    pipelineInfo.renderPass = swapchain->getRenderPass();
+    pipelineInfo.renderPass = renderPass;
     pipelineInfo.subpass = 0;
     pipelineInfo.basePipelineHandle = VK_NULL_HANDLE; // Optional
     pipelineInfo.basePipelineIndex = -1; // Optional

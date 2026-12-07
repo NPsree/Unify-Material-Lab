@@ -80,11 +80,15 @@ endfunction()
 compile_shader(shader.vert vert.spv)
 compile_shader(shader.frag frag.spv)
 compile_shader(blur.comp blur.spv)
+compile_shader(present.vert present_vert.spv)
+compile_shader(present.frag present_frag.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
     "${SHADER_BINARY_DIR}/frag.spv"
     "${SHADER_BINARY_DIR}/blur.spv"
+    "${SHADER_BINARY_DIR}/present_vert.spv"
+    "${SHADER_BINARY_DIR}/present_frag.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)
