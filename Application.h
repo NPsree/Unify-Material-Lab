@@ -125,7 +125,8 @@ private:
     void destroySceneTargets();
     void updateSceneDescriptors();
     void prepareSceneForPresentation(VkCommandBuffer commandBuffer);
-    void captureBackdrop(VkCommandBuffer commandBuffer, bool firstCapture);
+    void captureBackdrop(VkCommandBuffer commandBuffer);
+    void prepareBackdropForFrame(VkCommandBuffer commandBuffer);
 
     // Material Methods
     void createMaterialBuffer();

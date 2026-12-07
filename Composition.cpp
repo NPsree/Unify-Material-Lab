@@ -176,18 +176,20 @@ static VkImageMemoryBarrier compositionBarrier(VkImage image, VkImageLayout oldL
     return barrier;
 }
 
-void Application::captureBackdrop(VkCommandBuffer commandBuffer, bool firstCapture) {
+void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
+    VkImageMemoryBarrier barrier = compositionBarrier(backdropTextures[currentFrame].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+}
+
+void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
     VkImage scene = sceneTextures[currentFrame].image;
     VkImage backdrop = backdropTextures[currentFrame].image;
-
-    VkImageLayout backdropLayout = firstCapture ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkAccessFlags backdropAccess = firstCapture ? 0 : VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
 
     std::array<VkImageMemoryBarrier, 2> barriers{};
 
     barriers[0] = compositionBarrier(scene, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 
-    barriers[1] = compositionBarrier(backdrop, backdropLayout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, backdropAccess, VK_ACCESS_TRANSFER_WRITE_BIT);
+    barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
 
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 

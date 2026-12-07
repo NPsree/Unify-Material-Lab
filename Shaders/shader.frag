@@ -15,12 +15,13 @@ layout(location = 15) flat in int fragRippleCount;
 #include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
 
-layout(set = 0, binding = 2) uniform sampler2D source;
-layout(set = 0, binding = 3) uniform sampler2D environmentMap;
-layout(set = 0, binding = 4) uniform sampler2D blur1;
-layout(set = 0, binding = 5) uniform sampler2D blur2;
-layout(set = 0, binding = 6) uniform sampler2D blur3;
-layout(set = 0, binding = 7) uniform sampler2D blur4;
+layout(set = 0, binding =  2) uniform sampler2D source;
+layout(set = 0, binding =  3) uniform sampler2D environmentMap;
+layout(set = 0, binding =  4) uniform sampler2D blur1;
+layout(set = 0, binding =  5) uniform sampler2D blur2;
+layout(set = 0, binding =  6) uniform sampler2D blur3;
+layout(set = 0, binding =  7) uniform sampler2D blur4;
+layout(set = 0, binding = 12) uniform sampler2D backdrop;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

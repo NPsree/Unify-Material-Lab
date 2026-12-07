@@ -295,6 +295,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
     };
 
+    prepareBackdropForFrame(commandBuffer);
+
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
     bindMaterialPipeline();
@@ -306,7 +308,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.clearValueCount = 0;
     renderPassInfo.pClearValues = nullptr;
     for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
-        captureBackdrop(commandBuffer, i == 0);
+        captureBackdrop(commandBuffer);
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();
         vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);

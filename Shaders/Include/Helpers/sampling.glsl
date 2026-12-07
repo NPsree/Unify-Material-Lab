@@ -124,7 +124,7 @@ vec4 sampleBlurLevel(int level, vec2 texUV, vec2 dx, vec2 dy) {
     }
 }
 
-vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
+vec4 sampleStaticBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
 
     vec2 scale = coverScale();
@@ -154,6 +154,16 @@ vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
     return mix(c1, c2, fraction);
 }
 
+vec4 sampleBackdrop(vec2 point) {
+    vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
+
+    return textureLod(backdrop, backgroundUV, 0.0);
+}
+
+vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
+    return sampleBackdrop(point);
+}
+
 float blurFromPath(float pathLength) {
     float referenceLength = max(2.0 * b, 0.001);
 
@@ -175,3 +185,4 @@ vec3 sampleEnvironment(vec2 uv, vec2 dx, vec2 dy) {
 
     return textureGrad(environmentMap, uv, dx * spread, dy * spread).rgb;
 }
+
