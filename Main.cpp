@@ -101,10 +101,10 @@ int main() {
     MaterialID pearl = app.createMaterial({
         .type = MaterialType::Iridescent,
         .iridescent = {
-            .filmMu = 1.6f,
+            .filmMu = 1.8f,
             .substrateMu = 1.3f,
             .reflectionStrength = 5.8f,
-            .transmissionStrength = 0.68f,
+            .transmissionStrength = 0.75f,
             .backgroundGap = 50.0f,
             .blurLevel = 4.0f,
             .spectralSamples = 6,
@@ -264,8 +264,8 @@ int main() {
 
     MatMapID pmap = app.createMatMap({
         .type = MatMapType::Marble,
-        .baseMaterial = pearl,
-        .patchMaterial = pink_metal,
+        .baseMaterial = pink_metal,
+        .patchMaterial = pearl,
         .boundaryBlendWidth = 2.0f,
         .emboss = {
             .enabled = true,
