@@ -51,6 +51,7 @@ private:
     Texture backgroundTexture;
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> backdropTextures{};
 
     // Composition resources
     VkRenderPass sceneRenderPass = VK_NULL_HANDLE;

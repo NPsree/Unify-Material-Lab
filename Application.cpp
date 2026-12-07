@@ -550,7 +550,7 @@ void Application::createDescriptorSetLayout() {
 
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    std::array<VkDescriptorSetLayoutBinding, 12> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    std::array<VkDescriptorSetLayoutBinding, 13> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
     for (uint32_t i = 4; i < 8; i++) {
         bindings[i] = backgroundBinding;
         bindings[i].binding = i;
@@ -570,6 +570,9 @@ void Application::createDescriptorSetLayout() {
     bindings[11] = backgroundBinding;
     bindings[11].binding = 11;
 
+    bindings[12] = backgroundBinding;
+    bindings[12].binding = 12;
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -586,7 +589,7 @@ void Application::createDescriptorPool() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 4;
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 7;
+    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 8;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());

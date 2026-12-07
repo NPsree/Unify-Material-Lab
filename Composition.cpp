@@ -92,7 +92,7 @@ void Application::createSceneTargets() {
 
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         sceneTextures[i] = createCompositionImage(usage);
-
+        backdropTextures[i] = createCompositionImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         VkFramebufferCreateInfo framebufferInfo{};
         framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         framebufferInfo.renderPass = sceneRenderPass;
@@ -106,15 +106,15 @@ void Application::createSceneTargets() {
     }
 
     std::cout << "Scene targets: " << sceneTextures.size() << " x " << extent.width << " x " << extent.height << '\n';
+    std::cout << "Backdrop targets: " << backdropTextures.size() << " x " << extent.width << " x " << extent.height << '\n';
 }
 
 void Application::destroySceneTargets() {
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         vkDestroyFramebuffer(device->getDevice(), sceneFramebuffers[i], nullptr);
-
         sceneFramebuffers[i] = VK_NULL_HANDLE;
-
         destroyTexture(sceneTextures[i]);
+        destroyTexture(backdropTextures[i]);
     }
 }
 
@@ -132,7 +132,9 @@ void Application::updateSceneDescriptors() {
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.descriptorCount = 1;
         write.pImageInfo = &imageInfo;
-
+        vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
+        imageInfo.imageView = backdropTextures[i].view;
+        write.dstBinding = 12;
         vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
     }
 }
