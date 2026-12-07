@@ -899,7 +899,23 @@ void Application::destroyTexture(Texture& texture) {
 
 MaterialID Application::createMaterial(const MaterialProperties& properties) {
     if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
-    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal) throw std::runtime_error("Invalid material type!");
+    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent) throw std::runtime_error("Invalid material type!");
+
+    if (properties.type == MaterialType::Iridescent) {
+        const auto& ir = properties.iridescent;
+        const auto& film = ir.film;
+        if (!std::isfinite(ir.filmMu) || ir.filmMu < 1.0f) throw std::runtime_error("Invalid film refractive index!");
+        if (!std::isfinite(ir.substrateMu) || ir.substrateMu < 1.0f) throw std::runtime_error("Invalid substrate refractive index!");
+        if (!std::isfinite(film.baseThickness) || film.baseThickness < 0.0f) throw std::runtime_error("Invalid film thickness!");
+        if (!std::isfinite(film.amplitude) || film.amplitude < 0.0f || film.amplitude > film.baseThickness) throw std::runtime_error("Invalid film thickness amplitude!");
+        if (!std::isfinite(film.frequency) || film.frequency <= 0.0f) throw std::runtime_error("Invalid film frequency!");
+        if (!std::isfinite(film.speed)) throw std::runtime_error("Invalid film speed!");
+        if (ir.spectralSamples < 6) throw std::runtime_error("Invalid iridescent spectral sample count!");
+        if (!std::isfinite(ir.reflectionStrength) || ir.reflectionStrength < 0.0f) throw std::runtime_error("Invalid reflection strength!");
+        if (!std::isfinite(ir.transmissionStrength) || ir.transmissionStrength < 0.0f) throw std::runtime_error("Invalid transmission strength!");
+        if (!std::isfinite(ir.backgroundGap) || ir.backgroundGap < 0.0f) throw std::runtime_error("Invalid background gap!");
+        if (!std::isfinite(ir.blurLevel) || ir.blurLevel < 0.0f) throw std::runtime_error("Invalid blur level!");
+    }
 
     MaterialID id = static_cast<MaterialID>(materials.size());
     materials.push_back(properties);
@@ -927,6 +943,20 @@ void Application::createMaterialBuffer() {
 
         data.metalOptics = glm::vec4(metal.refractiveIndex, metal.dispersion, 0.0f, 0.0f);
         data.metalReflectance = glm::vec4(metal.reflectance[0], metal.reflectance[1], metal.reflectance[2], 0.0f);
+
+    if (material.type == MaterialType::Iridescent) {
+        const auto& ir = material.iridescent;
+        const auto& film = ir.film;
+
+        data.info.y = static_cast<uint32_t>(ir.spectralSamples);
+        data.info.z = film.seed;
+
+        data.surface.y = ir.reflectionStrength;
+        data.surface.z = ir.blurLevel;
+
+        data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
+        data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
+    }
 
         gpuMaterials.push_back(data);
     }

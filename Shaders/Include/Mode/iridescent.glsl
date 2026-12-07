@@ -25,91 +25,35 @@ vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknes
     return rgb / max(white, vec3(0.000001));
 }
 
-float filmThickness(vec2 point) {
-    float baseThickness = 262.5;
-    float amplitude = 80.0;
-    float frequency = 2.0;
-    float speed = 0.55;
+float filmThickness(vec2 point, MaterialGPU material) {
+    float baseThickness = material.iridescentFilm.x;
+    float amplitude = material.iridescentFilm.y;
+    float frequency = material.iridescentFilm.z;
+    float speed = material.iridescentFilm.w;
+
+    uint seed = material.info.z;
+
+    if (amplitude == 0.0) return baseThickness;
 
     float scale = frequency / sqrt(panelSize.x * panelSize.y);
     vec3 p = vec3(point * scale, frame.time * speed);
 
-    float N = valueNoise3D(p, 42u, false).value;
+    float N = valueNoise3D(p, seed, false).value;
 
     return baseThickness + amplitude * (2.0 * N - 1.0);
 }
 
-// vec3 shadeIridescent(SurfaceData S) {
-//     float filmMu = 1.5;
-//     float substrateMu = 1.0;
-//     float thicknessNm = filmThickness(S.position.xy);
-//     int samples = 64;
+vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
+    float filmMu = material.iridescentOptics.x;
+    float substrateMu = material.iridescentOptics.y;
+    float gap = material.iridescentOptics.z;
+    float transmissionStrength = material.iridescentOptics.w;
 
-//     float cosI = clamp(S.normal.z, 0.0, 1.0);
+    float thicknessNm = filmThickness(S.position.xy, material);
 
-//     vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples);
-
-//     roughness = 0.0;
-
-//     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
-
-//     return max(reflection * F_C * 4.0, vec3(0.0));
-
-// }
-
-// vec3 shadeIridescent(SurfaceData S) {
-//     float filmMu = 1.1;
-//     float substrateMu = 1.5;
-//     float bulkMu = 1.5;
-//     float thicknessNm = 150.0;
-//     float reflectionStrength = 14.0;
-//     float transmissionStrength = 0.0;
-//     float gap = 50.0;
-//     float blurLevel = 0.0;
-//     int samples = 32;
-
-//     roughness = 0.0;
-
-//     vec3 I = vec3(0.0, 0.0, -1.0);
-//     float cosI = clamp(S.normal.z, 0.0, 1.0);
-
-//     vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples);
-
-//     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
-
-//     float eta = 1.0 / bulkMu;
-//     vec3 T = refract(I, S.normal, eta);
-
-//     float bgZ = -b - gap;
-//     float sBg = (bgZ - S.position.z) / T.z;
-
-//     vec2 samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
-
-//     vec2 sampleDx;
-//     vec2 sampleDy;
-
-//     refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
-
-//     vec3 background = sampleBlurred(samplePoint, blurLevel, sampleDx, sampleDy).rgb;
-
-//     vec3 reflected = reflection * F_C * reflectionStrength;
-//     vec3 transmitted = background * (1.0 - F_C) * transmissionStrength;
-
-//     return reflected + transmitted;
-// }
-
-vec3 shadeIridescent(SurfaceData S) {
-    float filmMu = 2.0;
-    float substrateMu = 1.3;
-    float thicknessNm =  filmThickness(S.position.xy);
-
-    float reflectionStrength = 3.8;
-    float transmissionStrength = 0.68;
-    float gap = 50.0;
-    float blurLevel = 20.7;
-    int samples = 6;
-
-    roughness = 0.4;
+    float reflectionStrength = environmentStrength;
+    float blurLevel = material.surface.z;
+    int samples = int(material.info.y);
 
     vec3 I = vec3(0.0, 0.0, -1.0);
     float cosI = clamp(S.normal.z, 0.0, 1.0);

@@ -4,7 +4,8 @@ using MaterialID = uint32_t;
 
 enum class MaterialType : uint32_t {
     Glass = 0,
-    Metal = 1
+    Metal = 1,
+    Iridescent = 2
 };
 
 struct GlassProperties {
@@ -30,9 +31,30 @@ struct MetalProperties {
     float reflectionStrength         = 1.0f;
 };
 
+struct FilmThicknessProperties {
+    float baseThickness = 262.5f;
+    float amplitude = 80.0f;
+    float frequency = 2.0f;
+    float speed = 0.55f;
+    uint32_t seed = 42;
+};
+
+struct IridescentProperties {
+    float filmMu = 2.0f;
+    float substrateMu = 1.3f;
+    float reflectionStrength = 3.8f;
+    float transmissionStrength = 0.68f;
+    float backgroundGap = 50.0f;
+    float blurLevel = 4.0f;
+    int spectralSamples = 64;
+
+    FilmThicknessProperties film;
+};
+
 struct MaterialProperties {
     MaterialType type = MaterialType::Metal;
     GlassProperties glass;
     MetalProperties metal;
+    IridescentProperties iridescent;
     float roughness   = 0.0f;
 };

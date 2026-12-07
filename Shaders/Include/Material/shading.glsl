@@ -12,6 +12,9 @@ vec3 shadeMaterial(uint materialID, SurfaceData S) {
             loadMetalProperties(material);
             return shadeMetal(S);
 
+        case MATERIAL_IRIDESCENT:
+            return shadeIridescent(S, material);
+
         default:
             return vec3(0.0);
     }

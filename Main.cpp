@@ -95,6 +95,31 @@ int main() {
     });
 
     // ===================================================
+    // IRIDESCENT MATERIALS
+    // ===================================================
+
+    MaterialID pearl = app.createMaterial({
+        .type = MaterialType::Iridescent,
+        .iridescent = {
+            .filmMu = 1.6f,
+            .substrateMu = 1.3f,
+            .reflectionStrength = 5.8f,
+            .transmissionStrength = 0.68f,
+            .backgroundGap = 50.0f,
+            .blurLevel = 4.0f,
+            .spectralSamples = 6,
+            .film = {
+                .baseThickness = 262.5f,
+                .amplitude = 50.0f,
+                .frequency = 4.0f,
+                .speed = 0.55f,
+                .seed = 42
+            }
+        },
+        .roughness = 0.4f
+    });
+
+    // ===================================================
     // MATMAPS
     // ===================================================
 
@@ -237,6 +262,26 @@ int main() {
         }
     });
 
+    MatMapID pmap = app.createMatMap({
+        .type = MatMapType::Marble,
+        .baseMaterial = pearl,
+        .patchMaterial = pink_metal,
+        .boundaryBlendWidth = 2.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = 3 * f,
+            .e_o = o,
+            .bevelWidth = 25 * w
+        },
+        .marble = {
+            .frequency = 5.0f,
+            .veinWidth = 0.26f,
+            .turbulence = 3.5f,
+            .speed = 0.1f,
+            .seed = 42
+        }
+    });
+   
 
     // ===================================================
     // ELEMENTS
@@ -248,7 +293,7 @@ int main() {
     Element bar("Bar", -1.0, -0.7, 1.0, -0.5, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
 
     viewport.setGeometry({
-        .thickness = 60.0f,
+        .thickness = 93.0f,
         .heightExponent = 2.0f,
         .edgeSharpness = 2
     });
@@ -271,7 +316,7 @@ int main() {
         .edgeSharpness = 1
     });
 
-    viewport.setMaterial(glass);
+    viewport.setMatMap(pmap);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);

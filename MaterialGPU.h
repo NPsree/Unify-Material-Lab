@@ -7,12 +7,16 @@ struct alignas(16) MaterialGPU {
     glm::vec4 surface;
     glm::vec4 metalOptics;
     glm::vec4 metalReflectance;
+    glm::vec4 iridescentOptics;
+    glm::vec4 iridescentFilm;
 };
 
-static_assert(sizeof(MaterialGPU) == 96);
+static_assert(sizeof(MaterialGPU) == 128);
 static_assert(offsetof(MaterialGPU, info) == 0);
 static_assert(offsetof(MaterialGPU, glassRefraction) == 16);
 static_assert(offsetof(MaterialGPU, glassTint) == 32);
 static_assert(offsetof(MaterialGPU, surface) == 48);
 static_assert(offsetof(MaterialGPU, metalOptics) == 64);
 static_assert(offsetof(MaterialGPU, metalReflectance) == 80);
+static_assert(offsetof(MaterialGPU, iridescentOptics) == 96);
+static_assert(offsetof(MaterialGPU, iridescentFilm) == 112);

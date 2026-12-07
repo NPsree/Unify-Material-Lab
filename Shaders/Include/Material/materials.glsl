@@ -1,5 +1,6 @@
 const uint MATERIAL_GLASS = 0u;
 const uint MATERIAL_METAL = 1u;
+const uint MATERIAL_IRIDESCENT = 2u;
 
 struct MaterialGPU {
     uvec4 info;
@@ -8,6 +9,8 @@ struct MaterialGPU {
     vec4 surface;
     vec4 metalOptics;
     vec4 metalReflectance;
+    vec4 iridescentOptics;
+    vec4 iridescentFilm;
 };
 
 layout(std430, set = 0, binding = 8) readonly buffer MaterialBuffer {

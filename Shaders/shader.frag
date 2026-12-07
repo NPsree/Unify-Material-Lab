@@ -80,7 +80,6 @@ void main() {
     Function E = embossField(M);
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID == 0u);
     if (S.fieldValue <= 0.0) discard;
-    // vec3 colour = shadeSurface(M, S, coverage);
-    vec3 colour = fragElementID == 0u ? shadeIridescent(S) : shadeSurface(M, S, coverage);
+    vec3 colour = shadeSurface(M, S, coverage);
     fragColor = vec4(colour * S.opacity, S.opacity);
 }
