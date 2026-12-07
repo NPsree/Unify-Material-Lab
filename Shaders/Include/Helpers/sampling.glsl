@@ -126,22 +126,32 @@ vec4 sampleBlurLevel(int level, vec2 texUV, vec2 dx, vec2 dy) {
 
 vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
-    vec2 texUV = coverUV(backgroundUV);
 
-    vec2 gradientScale = (sourceRect.zw / panelSize) * coverScale();
-
-    vec2 dx = pointDx * gradientScale;
-    vec2 dy = pointDy * gradientScale;
+    vec2 scale = coverScale();
+    vec2 texUV = (backgroundUV - 0.5) * scale + 0.5;
 
     float level = clamp(blurLevel, 0.0, 4.0);
 
     int lower = int(floor(level));
-    int upper = min(lower + 1, 4);
+    float fraction = level - float(lower);
+
+    vec2 dx = vec2(0.0);
+    vec2 dy = vec2(0.0);
+
+    if (lower == 0) {
+        vec2 gradientScale = (sourceRect.zw / panelSize) * scale;
+
+        dx = pointDx * gradientScale;
+        dy = pointDy * gradientScale;
+    }
 
     vec4 c1 = sampleBlurLevel(lower, texUV, dx, dy);
-    vec4 c2 = sampleBlurLevel(upper, texUV, dx, dy);
 
-    return mix(c1, c2, fract(level));
+    if (fraction == 0.0) return c1;
+
+    vec4 c2 = sampleBlurLevel(lower + 1, texUV, dx, dy);
+
+    return mix(c1, c2, fraction);
 }
 
 float blurFromPath(float pathLength) {

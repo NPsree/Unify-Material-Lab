@@ -25,6 +25,7 @@
 #include "GeometryProperties.h"
 #include "DisturbanceProperties.h"
 #include "DisturbanceGPU.h"
+#include "SpectralWeights.h"
 #include "MaterialProperties.h"
 #include "MaterialGPU.h"
 #include "MatMapProperties.h"

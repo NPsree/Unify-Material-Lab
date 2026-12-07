@@ -1,4 +1,22 @@
-vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples) {
+layout(std430, set = 0, binding = 10) readonly buffer SpectralBuffer {
+    vec4 spectralWeights[];
+};
+
+vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples, uint offset) {
+    vec3 rgbSum = vec3(0.0);
+
+    for (int i = 0; i < samples; i++) {
+        vec4 weight = spectralWeights[offset + uint(i)];
+
+        float F = thinFilmReflectance(cosI, weight.w, filmMu, substrateMu, thicknessNm);
+
+        rgbSum += F * weight.rgb;
+    }
+
+    return rgbSum;
+}
+
+vec3 thinFilmFresnelReference(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples) {
     samples = max(samples, 2);
 
     float step_size = (770.0 - 380.0) / float(samples - 1);
@@ -58,7 +76,7 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
     vec3 I = vec3(0.0, 0.0, -1.0);
     float cosI = clamp(S.normal.z, 0.0, 1.0);
 
-    vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples);
+    vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples, material.info.w);
 
     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
@@ -70,10 +88,10 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
 
     vec2 samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
 
-    vec2 sampleDx;
-    vec2 sampleDy;
+    vec2 sampleDx = vec2(0.0);
+    vec2 sampleDy = vec2(0.0);
 
-    refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
+    if (blurLevel < 1.0) refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
 
     vec3 background = sampleBlurred(samplePoint, blurLevel, sampleDx, sampleDy).rgb;
 

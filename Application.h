@@ -51,6 +51,11 @@ private:
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
 
+    // Spectral properties
+    VkBuffer spectralBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory spectralBufferMemory = VK_NULL_HANDLE;
+    VkDeviceSize spectralBufferSize = 0;
+
     // Matrial properties
     std::vector<MaterialProperties> materials{MaterialProperties{}};
     VkBuffer materialBuffer = VK_NULL_HANDLE;
@@ -104,6 +109,8 @@ private:
     void destroyTexture(Texture& texture);
     Texture createBlurTarget(VkExtent2D extent);
     void generateBackgroundBlur();
+
+
 
     // Material Methods
     void createMaterialBuffer();
