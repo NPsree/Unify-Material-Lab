@@ -1,11 +1,17 @@
-SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, bool disturbed) {
+SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint elementID) {
 
     vec2 p = (uv - 0.5) * panelSize;
+
+    vec4 params = elements[elementID].disturbanceParams;
+    uint type = elements[elementID].disturbanceType;
+
+    float d_f = params.x;
+    float d_o = params.y;
 
     Function R = ripple(p);
     Function D = Function(0.0, vec2(0.0));
 
-    if (disturbed) D = disturbance(p);
+    if (type != DISTURBANCE_NONE && (d_f != 0.0 || d_o != 0.0)) D = disturbance(p, type, params.z, params.w, elements[elementID].disturbanceSpeed, elements[elementID].disturbanceSeed);
 
     Function F = field(p, R, E, e_f);
 

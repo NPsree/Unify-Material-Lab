@@ -34,12 +34,21 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), 0.0f);
     data.surfaceID = surfaceID;
     data.surfaceType = static_cast<uint32_t>(surfaceType);
+    
+    // RIPPLE PARAMETERS
     const auto& r = rippleProperties;
     data.rippleStrength = glm::vec4(r.amplitude, r.amp_w, r.amp_d, float(r.n_r));
     data.rippleSpatial = glm::vec4(r.v_wave, r.rate_exp, r.c_w, r.c_d);
     data.rippleDamping = glm::vec4(r.d_w, r.d_d, r.c_o, r.c_f);
     data.rippleTiming = glm::vec4(r.timeScale, r.t_m, r.t_e, r.enabled ? 1.0f : 0.0f);
     data.rippleEnvelope = glm::vec4(r.onsetRate, r.chargeRate, 0.0f, 0.0f);
+    
+    // DISTURBANCE PARAMETERS
+    const auto& dist = disturbanceProperties;
+    data.disturbanceParams = glm::vec4(dist.d_f, dist.d_o, dist.frequency, dist.turbulence);
+    data.disturbanceSpeed = dist.speed;
+    data.disturbanceType = static_cast<uint32_t>(dist.type);
+    data.disturbanceSeed = dist.seed;
     return data;
 }
 
@@ -94,4 +103,14 @@ std::optional<MaterialID> Element::getMaterial() const {
 std::optional<MatMapID> Element::getMatMap() const {
     if (surfaceType != SurfaceType::MatMap) return std::nullopt;
     return MatMapID{surfaceID};
+}
+
+void Element::setDisturbance(const DisturbanceProperties& properties) {
+    if (static_cast<uint32_t>(properties.type) > static_cast<uint32_t>(DisturbanceType::Marble)) throw std::runtime_error("Invalid disturbance type!");
+    if (!std::isfinite(properties.d_f) || !std::isfinite(properties.d_o)) throw std::runtime_error("Invalid disturbance coefficients!");
+    if (!std::isfinite(properties.frequency) || properties.frequency <= 0.0f) throw std::runtime_error("Invalid disturbance frequency!");
+    if (!std::isfinite(properties.turbulence) || properties.turbulence < 0.0f) throw std::runtime_error("Invalid disturbance turbulence!");
+    if (!std::isfinite(properties.speed)) throw std::runtime_error("Invalid disturbance speed!");
+
+    disturbanceProperties = properties;
 }

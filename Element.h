@@ -23,6 +23,8 @@ public:
     std::optional<MatMapID> getMatMap() const;
     void setRipple(const RippleProperties& properties);
     const RippleProperties& getRipple() const {return rippleProperties;}
+    void setDisturbance(const DisturbanceProperties& properties);
+    const DisturbanceProperties& getDisturbance() const {return disturbanceProperties;}
 
 private:
     glm::vec2 top_left;
@@ -36,4 +38,5 @@ private:
     SurfaceType surfaceType = SurfaceType::Material;
     uint32_t surfaceID = 0;
     RippleProperties rippleProperties;
+    DisturbanceProperties disturbanceProperties;
 };

@@ -337,6 +337,24 @@ int main() {
         .timeScale = 2.0f
     });
 
+    viewport.setDisturbance({
+        .type = DisturbanceType::Marble,
+        .d_f = 0.15f,
+        .d_o = 0.0f,
+        .frequency = 5.0f,
+        .turbulence = 2.5f,
+        .speed = 0.15f,
+        .seed = 71
+    });
+
+    navigation.setDisturbance({
+        .type = DisturbanceType::GradientNoise,
+        .d_f = 0.05f,
+        .d_o = 0.1f,
+        .frequency = 4.0f,
+        .speed = 0.2f
+    });
+
     EM.addElement(viewport);
     EM.addElement(navigation);
     EM.addElement(titlebar);

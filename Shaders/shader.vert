@@ -90,7 +90,7 @@ void main() {
         if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
     }
 
-    float disturbanceBound = fragElementID == 0u ? abs(d_f) : 0.0;
+    float disturbanceBound = E.disturbanceType != DISTURBANCE_NONE ? abs(E.disturbanceParams.x) : 0.0;
 
     float deformationBound = embossBound + disturbanceBound;
 

@@ -1,22 +1,25 @@
-// Function disturbance(vec2 point) {
-//     float scale = disturbanceFrequency / sqrt(panelSize.x * panelSize.y);
+Function disturbance(vec2 point, uint type, float frequency, float turbulence, float speed, uint seed) {
+    if (type == DISTURBANCE_NONE) return Function(0.0, vec2(0.0));
 
-//     vec3 p = vec3(point * scale, frame.time * disturbanceSpeed);
+    if (type == DISTURBANCE_MARBLE) return marbleWave(point, frequency, turbulence, speed, seed, true);
 
-//     Function3D N = gradientNoise3D(p, disturbanceSeed, true);
+    float scale = frequency / sqrt(panelSize.x * panelSize.y);
+    vec3 p = vec3(point * scale, frame.time * speed);
 
-//     return Function(N.value, N.gradient.xy * scale);
-// }
+    switch (type) {
+        case DISTURBANCE_VALUE_NOISE: {
+            Function3D N = valueNoise3D(p, seed, true, true);
 
-Function disturbance(vec2 point) {
-    MatMapGPU map;
+            return Function(2.0 * N.value - 1.0, 2.0 * N.gradient.xy * scale);
+        }
 
-    map.info = uvec4(MATMAP_MARBLE, 0u, 0u, disturbanceSeed);
-    map.pattern = vec4(disturbanceFrequency, 0.5, disturbanceTurbulence, disturbanceSpeed);
-    map.boundary = vec4(0.0);
-    map.emboss = vec4(0.0);
+        case DISTURBANCE_GRADIENT_NOISE: {
+            Function3D N = gradientNoise3D(p, seed, true);
 
-    vec2 uv = point / panelSize + 0.5;
+            return Function(N.value, N.gradient.xy * scale);
+        }
 
-    return marbleField(uv, map, true);
+        default:
+            return Function(0.0, vec2(0.0));
+    }
 }

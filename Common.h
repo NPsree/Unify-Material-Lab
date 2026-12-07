@@ -28,6 +28,7 @@
 #include "MatMapProperties.h"
 #include "MatMapGPU.h"
 #include "RippleProperties.h"
+#include "DisturbanceProperties.h"
 #include "ElementGPU.h"
 #include "Element.h"
 #include "ElementManager.h"

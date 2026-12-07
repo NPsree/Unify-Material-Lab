@@ -30,6 +30,7 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
 #include "Include/Helpers/noise.glsl"
+#include "Include/Helpers/marble.glsl"
 #include "Include/MatMap/matmaps.glsl"
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/ladybug.glsl"
@@ -78,7 +79,7 @@ void main() {
     float footprint = fwidth(M.field.value);
     float coverage = materialCoverage(M, footprint);
     Function E = embossField(M);
-    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID == 0u);
+    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID);
     if (S.fieldValue <= 0.0) discard;
     vec3 colour = shadeSurface(M, S, coverage);
     fragColor = vec4(colour * S.opacity, S.opacity);
