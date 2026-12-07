@@ -1,27 +1,23 @@
-SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint elementID) {
+SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint elementID, MatMapSample M) {
 
     vec2 p = (uv - 0.5) * panelSize;
 
-    vec4 params = elements[elementID].disturbanceParams;
-    uint type = elements[elementID].disturbanceType;
-
-    float d_f = params.x;
-    float d_o = params.y;
-
     Function R = ripple(p);
-    Function D = Function(0.0, vec2(0.0));
 
-    if (type != DISTURBANCE_NONE && (d_f != 0.0 || d_o != 0.0)) D = disturbance(p, type, params.z, params.w, elements[elementID].disturbanceSpeed, elements[elementID].disturbanceSeed);
+    DisturbanceContribution elementDisturbance = evaluateDisturbance(p, elements[elementID].disturbance);
+    DisturbanceContribution materialDisturbance = resolveMaterialDisturbance(p, M);
+
+    DisturbanceContribution D = addDisturbances(elementDisturbance, materialDisturbance);
 
     Function F = field(p, R, E, e_f);
 
-    F.value += d_f * D.value;
-    F.gradient += d_f * D.gradient;
+    F.value += D.field.value;
+    F.gradient += D.field.gradient;
 
     Function H = height(F, R, E, e_o);
 
-    H.value += b * d_o * D.value;
-    H.gradient += b * d_o * D.gradient;
+    H.value += b * D.offset.value;
+    H.gradient += b * D.offset.gradient;
 
     SurfaceData S;
 

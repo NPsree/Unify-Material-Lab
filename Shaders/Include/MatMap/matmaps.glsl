@@ -19,6 +19,7 @@ struct MatMapSample {
     Function field;
 
     float boundaryBlendWidth;
+    float disturbanceBlendWidth;
     vec4 emboss;
 };
 

@@ -11,6 +11,7 @@ struct MaterialGPU {
     vec4 metalReflectance;
     vec4 iridescentOptics;
     vec4 iridescentFilm;
+    DisturbanceGPU disturbance;
 };
 
 layout(std430, set = 0, binding = 8) readonly buffer MaterialBuffer {

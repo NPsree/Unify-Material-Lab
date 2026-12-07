@@ -3,6 +3,9 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "Include/uniforms.glsl"
+#include "Include/Disturbance/properties.glsl"
+#include "Include/Material/materials.glsl"
+#include "Include/Disturbance/bounds.glsl"
 #include "Include/element.glsl"
 #include "Include/parameters.glsl"
 #include "Include/types.glsl"
@@ -90,8 +93,16 @@ void main() {
         if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
     }
 
-    float disturbanceBound = E.disturbanceType != DISTURBANCE_NONE ? abs(E.disturbanceParams.x) : 0.0;
-
+    float disturbanceBound = disturbanceUpperBound(E.disturbance);
+    if (E.surfaceType == SURFACE_MATERIAL) {
+        disturbanceBound += disturbanceUpperBound(materials[E.surfaceID].disturbance);
+    }
+    else if (E.surfaceType == SURFACE_MATMAP) {
+        MatMapGPU map = matMaps[E.surfaceID];
+        float baseBound = disturbanceUpperBound(materials[map.info.y].disturbance);
+        float patchBound = disturbanceUpperBound(materials[map.info.z].disturbance);
+        disturbanceBound += max(baseBound, patchBound);
+    }
     float deformationBound = embossBound + disturbanceBound;
 
     float drawPadding = count > 0 || deformationBound > 0.0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound, deformationBound) : 0.0;

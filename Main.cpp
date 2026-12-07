@@ -116,6 +116,15 @@ int main() {
                 .seed = 42
             }
         },
+        .disturbance = {
+            .type = DisturbanceType::Marble,
+            .d_f = 0.15f,
+            .d_o = 0.0f,
+            .frequency = 5.0f,
+            .turbulence = 2.5f,
+            .speed = 0.15f,
+            .seed = 71
+        },
         .roughness = 0.4f
     });
 
@@ -267,6 +276,7 @@ int main() {
         .baseMaterial = pink_metal,
         .patchMaterial = pearl,
         .boundaryBlendWidth = 2.0f,
+        .disturbanceBlendWidth = 1.75f,
         .emboss = {
             .enabled = true,
             .e_f = 3 * f,
@@ -338,13 +348,13 @@ int main() {
     });
 
     viewport.setDisturbance({
-        .type = DisturbanceType::Marble,
-        .d_f = 0.15f,
-        .d_o = 0.0f,
-        .frequency = 5.0f,
-        .turbulence = 2.5f,
-        .speed = 0.15f,
-        .seed = 71
+        // .type = DisturbanceType::Marble,
+        // .d_f = 0.15f,
+        // .d_o = 0.0f,
+        // .frequency = 5.0f,
+        // .turbulence = 2.5f,
+        // .speed = 0.15f,
+        // .seed = 71
     });
 
     navigation.setDisturbance({

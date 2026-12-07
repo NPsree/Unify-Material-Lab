@@ -44,12 +44,9 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.rippleEnvelope = glm::vec4(r.onsetRate, r.chargeRate, 0.0f, 0.0f);
     
     // DISTURBANCE PARAMETERS
-    const auto& dist = disturbanceProperties;
-    data.disturbanceParams = glm::vec4(dist.d_f, dist.d_o, dist.frequency, dist.turbulence);
-    data.disturbanceSpeed = dist.speed;
-    data.disturbanceType = static_cast<uint32_t>(dist.type);
-    data.disturbanceSeed = dist.seed;
+    data.disturbance = packDisturbance(disturbanceProperties);
     return data;
+    
 }
 
 uint32_t Element::beginRipple(float x, float y, float now, bool opened) {
@@ -106,11 +103,6 @@ std::optional<MatMapID> Element::getMatMap() const {
 }
 
 void Element::setDisturbance(const DisturbanceProperties& properties) {
-    if (static_cast<uint32_t>(properties.type) > static_cast<uint32_t>(DisturbanceType::Marble)) throw std::runtime_error("Invalid disturbance type!");
-    if (!std::isfinite(properties.d_f) || !std::isfinite(properties.d_o)) throw std::runtime_error("Invalid disturbance coefficients!");
-    if (!std::isfinite(properties.frequency) || properties.frequency <= 0.0f) throw std::runtime_error("Invalid disturbance frequency!");
-    if (!std::isfinite(properties.turbulence) || properties.turbulence < 0.0f) throw std::runtime_error("Invalid disturbance turbulence!");
-    if (!std::isfinite(properties.speed)) throw std::runtime_error("Invalid disturbance speed!");
-
+    validateDisturbance(properties);
     disturbanceProperties = properties;
 }

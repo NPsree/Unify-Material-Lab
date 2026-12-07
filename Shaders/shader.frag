@@ -12,6 +12,7 @@ layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
 
 #include "Include/uniforms.glsl"
+#include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
 
 layout(set = 0, binding = 2) uniform sampler2D source;
@@ -44,7 +45,8 @@ layout(set = 0, binding = 7) uniform sampler2D blur4;
 #include "Include/Helpers/optics.glsl"
 
 #include "Include/Geometry/ripple.glsl"
-#include "Include/Geometry/disturbance.glsl"
+#include "Include/Disturbance/disturbance.glsl"
+#include "Include/MatMap/disturbance.glsl"
 #include "Include/Geometry/geometry.glsl"
 #include "Include/Geometry/surface.glsl"
 
@@ -79,7 +81,7 @@ void main() {
     float footprint = fwidth(M.field.value);
     float coverage = materialCoverage(M, footprint);
     Function E = embossField(M);
-    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID);
+    SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
     if (S.fieldValue <= 0.0) discard;
     vec3 colour = shadeSurface(M, S, coverage);
     fragColor = vec4(colour * S.opacity, S.opacity);

@@ -134,3 +134,11 @@ Function3D trilinear(float n000, float n100, float n010, float n110, float n001,
 
     return Function3D(value, gradient);
 }
+
+Function blendFunctions(Function A, Function B, Function W) {
+    float value = mix(A.value, B.value, W.value);
+
+    vec2 gradient = mix(A.gradient, B.gradient, W.value) + (B.value - A.value) * W.gradient;
+
+    return Function(value, gradient);
+}

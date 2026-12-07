@@ -51,6 +51,7 @@ struct MatMapProperties {
     MaterialID baseMaterial = 0;
     MaterialID patchMaterial = 0;
     float boundaryBlendWidth = 1.0f;
+    float disturbanceBlendWidth = 0.15f;
     EmbossProperties emboss;
     CowProperties cow;
     LadybugProperties ladybug;

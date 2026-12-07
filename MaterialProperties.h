@@ -56,5 +56,6 @@ struct MaterialProperties {
     GlassProperties glass;
     MetalProperties metal;
     IridescentProperties iridescent;
+    DisturbanceProperties disturbance;
     float roughness   = 0.0f;
 };

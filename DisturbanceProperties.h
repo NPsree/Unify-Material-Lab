@@ -19,3 +19,11 @@ struct DisturbanceProperties {
 
     uint32_t seed = 71;
 };
+
+inline void validateDisturbance(const DisturbanceProperties& properties) {
+    if (static_cast<uint32_t>(properties.type) > static_cast<uint32_t>(DisturbanceType::Marble)) throw std::runtime_error("Invalid disturbance type!");
+    if (!std::isfinite(properties.d_f) || !std::isfinite(properties.d_o)) throw std::runtime_error("Invalid disturbance coefficients!");
+    if (!std::isfinite(properties.frequency) || properties.frequency <= 0.0f) throw std::runtime_error("Invalid disturbance frequency!");
+    if (!std::isfinite(properties.turbulence) || properties.turbulence < 0.0f) throw std::runtime_error("Invalid disturbance turbulence!");
+    if (!std::isfinite(properties.speed)) throw std::runtime_error("Invalid disturbance speed!");
+}

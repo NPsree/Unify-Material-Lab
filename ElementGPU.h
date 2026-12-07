@@ -19,10 +19,7 @@ struct alignas(16) ElementGPU {
     glm::vec4 rippleDamping;
     glm::vec4 rippleTiming;
     glm::vec4 rippleEnvelope;
-    glm::vec4 disturbanceParams;
-    float disturbanceSpeed;
-    uint32_t disturbanceType;
-    uint32_t disturbanceSeed;
+    DisturbanceGPU disturbance;
 };
 
 static_assert(sizeof(ElementGPU) == 368);
@@ -41,7 +38,4 @@ static_assert(offsetof(ElementGPU, rippleSpatial) == 272);
 static_assert(offsetof(ElementGPU, rippleDamping) == 288);
 static_assert(offsetof(ElementGPU, rippleTiming) == 304);
 static_assert(offsetof(ElementGPU, rippleEnvelope) == 320);
-static_assert(offsetof(ElementGPU, disturbanceParams) == 336);
-static_assert(offsetof(ElementGPU, disturbanceSpeed) == 352);
-static_assert(offsetof(ElementGPU, disturbanceType) == 356);
-static_assert(offsetof(ElementGPU, disturbanceSeed) == 360);
+static_assert(offsetof(ElementGPU, disturbance) == 336);

@@ -62,6 +62,10 @@ uint32_t Application::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags 
     throw std::runtime_error("failed to find suitable memory type!");
 }
 
+// ================================================
+// BUFFERS
+// ================================================
+
 void Application::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer, VkDeviceMemory& bufferMemory) {
     VkBufferCreateInfo bufferInfo{};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -120,6 +124,10 @@ void Application::copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSiz
 
     vkFreeCommandBuffers(device->getDevice(), commandPool, 1, &commandBuffer);
 }
+
+// ================================================
+// ELEMENT BUFFERS
+// ================================================
 
 void Application::createElementBuffers() {
     elementBufferSize = sizeof(ElementGPU) * EM.count();
@@ -203,6 +211,10 @@ void Application::createSyncObjects() {
     if (!headless) createRenderFinishedSemaphores();
 }
 
+// ================================================
+// SEMAPHORES
+// ================================================
+
 void Application::createRenderFinishedSemaphores() {
     size_t imageCount = swapChain->getSwapChainFrameBuffers().size();
     renderFinishedSemaphores.resize(imageCount, VK_NULL_HANDLE);
@@ -283,6 +295,10 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         throw std::runtime_error("failed to record command buffer!");
     }
 }
+
+// ================================================
+// DRAW COMMANDS
+// ================================================
 
 void Application::drawOffscreenFrame() {
     VkDevice logicalDevice = device->getDevice();
@@ -434,6 +450,10 @@ void Application::run() {
     cleanup();
 }
 
+// ================================================
+// PROFILING QUERIES
+// ================================================
+
 void Application::createTimestampQueryPool() {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -484,6 +504,10 @@ void Application::readGPUTimestamps() {
     gpuTimeSamples++;
 }
 
+// ================================================
+// DESCRIPTOR CONFIGURATION
+// ================================================
+
 void Application::createDescriptorSetLayout() {
     VkDescriptorSetLayoutBinding uniformBinding{};
     uniformBinding.binding = 0;
@@ -513,7 +537,7 @@ void Application::createDescriptorSetLayout() {
     }
     bindings[8] = elementBinding;
     bindings[8].binding = 8;
-    bindings[8].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[8].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     bindings[9] = bindings[8];
     bindings[9].binding = 9;
@@ -635,6 +659,10 @@ void Application::createDescriptorSets() {
     std::cout << "Descriptor sets: " << descriptorSets.size() << '\n';
 }
 
+// ================================================
+// UNIFORM BUFFER
+// ================================================
+
 void Application::createUniformBuffers() {
     VkDeviceSize bufferSize = sizeof(FrameUniforms);
     uniformBuffers.resize(MAX_FRAMES_IN_FLIGHT);
@@ -668,6 +696,10 @@ void Application::destroyUniformResources() {
     }
     vkDestroyDescriptorSetLayout(logicalDevice, descriptorSetLayout, nullptr);
 }
+
+// ================================================
+// TEXTURES
+// ================================================
 
 Texture Application::loadTexture(const char* path, bool environment) {
     Texture texture{};
@@ -897,6 +929,10 @@ void Application::destroyTexture(Texture& texture) {
     texture = {};
 }
 
+// ================================================
+// MATERIALS
+// ================================================
+
 MaterialID Application::createMaterial(const MaterialProperties& properties) {
     if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
     if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent) throw std::runtime_error("Invalid material type!");
@@ -917,6 +953,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(ir.blurLevel) || ir.blurLevel < 0.0f) throw std::runtime_error("Invalid blur level!");
     }
 
+    validateDisturbance(properties.disturbance);
     MaterialID id = static_cast<MaterialID>(materials.size());
     materials.push_back(properties);
 
@@ -944,19 +981,21 @@ void Application::createMaterialBuffer() {
         data.metalOptics = glm::vec4(metal.refractiveIndex, metal.dispersion, 0.0f, 0.0f);
         data.metalReflectance = glm::vec4(metal.reflectance[0], metal.reflectance[1], metal.reflectance[2], 0.0f);
 
-    if (material.type == MaterialType::Iridescent) {
-        const auto& ir = material.iridescent;
-        const auto& film = ir.film;
+        if (material.type == MaterialType::Iridescent) {
+            const auto& ir = material.iridescent;
+            const auto& film = ir.film;
 
-        data.info.y = static_cast<uint32_t>(ir.spectralSamples);
-        data.info.z = film.seed;
+            data.info.y = static_cast<uint32_t>(ir.spectralSamples);
+            data.info.z = film.seed;
 
-        data.surface.y = ir.reflectionStrength;
-        data.surface.z = ir.blurLevel;
+            data.surface.y = ir.reflectionStrength;
+            data.surface.z = ir.blurLevel;
 
-        data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
-        data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
-    }
+            data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
+            data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
+        }
+
+        data.disturbance = packDisturbance(material.disturbance);
 
         gpuMaterials.push_back(data);
     }
@@ -978,6 +1017,10 @@ void Application::destroyMaterialBuffer() {
     materialBufferMemory = VK_NULL_HANDLE;
     materialBufferSize = 0;
 }
+
+// ================================================
+// MATMAPS
+// ================================================
 
 MatMapID Application::createMatMap(const MatMapProperties& properties) {
     if (matMapBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register MatMaps while the renderer is running!");
@@ -1025,6 +1068,7 @@ MatMapID Application::createMatMap(const MatMapProperties& properties) {
     if (!std::isfinite(emboss.e_f)) throw std::runtime_error("Invalid emboss field coefficient!");
     if (!std::isfinite(emboss.e_o)) throw std::runtime_error("Invalid emboss offset coefficient!");
     if (!std::isfinite(emboss.bevelWidth) || emboss.bevelWidth < 0.000001f) throw std::runtime_error("Invalid emboss bevel width!");
+    if (!std::isfinite(properties.disturbanceBlendWidth) || properties.disturbanceBlendWidth < 0.000001f) throw std::runtime_error("Invalid disturbance blend width!");
     matMaps.push_back(properties);
     return id;
 }
@@ -1052,7 +1096,7 @@ void Application::createMatMapBuffer() {
                 break;
 
         }
-        data.boundary = glm::vec4(map.boundaryBlendWidth, 0.0f, 0.0f, 0.0f);
+        data.boundary = glm::vec4(map.boundaryBlendWidth, map.disturbanceBlendWidth, 0.0f, 0.0f);
         data.emboss = glm::vec4(map.emboss.enabled ? 1.0f : 0.0f, map.emboss.e_f, map.emboss.e_o, map.emboss.bevelWidth);
         gpuMatMaps.push_back(data);
     }
@@ -1073,6 +1117,10 @@ void Application::destroyMatMapBuffer() {
     matMapBufferMemory = VK_NULL_HANDLE;
     matMapBufferSize = 0;
 }
+
+// ================================================
+// CLEANUP
+// ================================================
 
 void Application::cleanup() {
     swapChain->cleanupSwapChain(device);
