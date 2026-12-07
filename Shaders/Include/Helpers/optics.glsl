@@ -126,3 +126,47 @@ float thinFilmReflectance(float cosI, float lambda, float filmMu, float substrat
 
     return 0.5 * (R.x + R.y);
 }
+
+struct ThinFilmOptics {
+    vec2 numeratorBase;
+    vec2 denominatorBase;
+    vec2 interferenceScale;
+    float phaseScale;
+};
+
+ThinFilmOptics prepareThinFilmOptics(float cosI, float filmMu, float substrateMu, float thicknessNm) {
+    const float FOUR_PI = 12.56637061436;
+
+    float cos0 = clamp(cosI, 0.001, 1.0);
+    float sinSquared = 1.0 - cos0 * cos0;
+
+    float cos1 = sqrt(max(1.0 - sinSquared / (filmMu * filmMu), 0.0));
+    float cos2 = sqrt(max(1.0 - sinSquared / (substrateMu * substrateMu), 0.0));
+
+    vec2 r01 = fresnelAmplitude(1.0, filmMu, cos0, cos1);
+    vec2 r12 = fresnelAmplitude(filmMu, substrateMu, cos1, cos2);
+
+    vec2 product = r01 * r12;
+
+    ThinFilmOptics O;
+
+    O.numeratorBase = r01 * r01 + r12 * r12;
+    O.denominatorBase = vec2(1.0) + product * product;
+    O.interferenceScale = 2.0 * product;
+    O.phaseScale = FOUR_PI * filmMu * thicknessNm * cos1;
+
+    return O;
+}
+
+float thinFilmReflectance(ThinFilmOptics O, float lambda) {
+    float phase = O.phaseScale / lambda;
+
+    vec2 interference = O.interferenceScale * cos(phase);
+
+    vec2 numerator = O.numeratorBase + interference;
+    vec2 denominator = O.denominatorBase + interference;
+
+    vec2 R = clamp(numerator / max(denominator, vec2(0.00000001)), 0.0, 1.0);
+
+    return 0.5 * (R.x + R.y);
+}

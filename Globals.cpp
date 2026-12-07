@@ -3,8 +3,6 @@
 uint32_t WIDTH = 1920;
 uint32_t HEIGHT = 1080;
 
-const int MAX_FRAMES_IN_FLIGHT = 2;
-
 bool dragging = false;
 double dragOffsetX = 0.0;
 double dragOffsetY = 0.0;

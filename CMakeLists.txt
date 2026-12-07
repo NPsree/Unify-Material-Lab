@@ -13,6 +13,7 @@ find_package(glm REQUIRED)
 add_executable(unify-material-lab
     Application.cpp
     Blur.cpp
+    Composition.cpp
     Device.cpp
     Element.cpp
     ElementManager.cpp

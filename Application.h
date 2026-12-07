@@ -51,6 +51,11 @@ private:
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
 
+    // Composition resources
+    VkRenderPass sceneRenderPass = VK_NULL_HANDLE;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> sceneTextures{};
+    std::array<VkFramebuffer, MAX_FRAMES_IN_FLIGHT> sceneFramebuffers{};
+
     // Spectral properties
     VkBuffer spectralBuffer = VK_NULL_HANDLE;
     VkDeviceMemory spectralBufferMemory = VK_NULL_HANDLE;
@@ -110,7 +115,11 @@ private:
     Texture createBlurTarget(VkExtent2D extent);
     void generateBackgroundBlur();
 
-
+    // Composition methods
+    Texture createCompositionImage(VkImageUsageFlags usage);
+    void createSceneRenderPass();
+    void createSceneTargets();
+    void destroySceneTargets();
 
     // Material Methods
     void createMaterialBuffer();

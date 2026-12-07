@@ -15,6 +15,8 @@ void Application::initVulkan() {
     createDescriptorSetLayout();
     pipeline = new GraphicsPipeline(device, swapChain, descriptorSetLayout);
     swapChain->createFramebuffers(device);
+    createSceneRenderPass();
+    createSceneTargets();
     createCommandPool();
     createElementBuffers();
     createMaterialBuffer();
@@ -238,6 +240,8 @@ void Application::destroyRenderFinishedSemaphores() {
 
 void Application::recreateSwapChain() {
     swapChain->recreateSwapChain(window, surface, device);
+    destroySceneTargets();
+    createSceneTargets();
     destroyRenderFinishedSemaphores();
     createRenderFinishedSemaphores();
 }
@@ -286,7 +290,10 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     scissor.extent = swapChain->getExtent();
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
-    vkCmdDraw(commandBuffer, 4, static_cast<uint32_t>(EM.count()) + 1, 0, 0);
+    vkCmdDraw(commandBuffer, 4, 1, 0, 0);
+    for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
+        vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);
+    }
     vkCmdEndRenderPass(commandBuffer);
     if (timestampQueryPool != VK_NULL_HANDLE) {
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
@@ -1156,6 +1163,8 @@ void Application::destroyMatMapBuffer() {
 // ================================================
 
 void Application::cleanup() {
+    destroySceneTargets();
+    vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     swapChain->cleanupSwapChain(device);
     destroyRenderFinishedSemaphores();
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {

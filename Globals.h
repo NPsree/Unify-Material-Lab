@@ -2,7 +2,7 @@
 
 // GLOBALS
 extern uint32_t WIDTH, HEIGHT;
-extern const int MAX_FRAMES_IN_FLIGHT;
+inline constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 extern bool dragging;
 extern double dragOffsetX, dragOffsetY;
