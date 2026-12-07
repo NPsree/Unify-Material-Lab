@@ -537,7 +537,7 @@ void Application::createDescriptorSetLayout() {
     }
     bindings[8] = elementBinding;
     bindings[8].binding = 8;
-    bindings[8].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[8].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     bindings[9] = bindings[8];
     bindings[9].binding = 9;
