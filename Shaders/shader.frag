@@ -105,6 +105,9 @@ void main() {
 
     PROFILE_BEGIN(7);
     vec3 colour = shadeSurface(M, S, coverage);
+    if (testEnabled(TEST_FORCE_GRADIENT)) {
+        colour += 0.0001 * vec3(M.field.gradient, 0.0);
+    }
     PROFILE_END(7);
 
     PROFILE_STORE();

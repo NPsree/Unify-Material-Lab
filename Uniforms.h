@@ -5,6 +5,8 @@ struct alignas(16) FrameUniforms {
     float height;
     float time;
     float brightness;
+    uint32_t testFlags;
+    uint32_t padding[3];
 };
 
-static_assert(sizeof(FrameUniforms) == 16);
+static_assert(sizeof(FrameUniforms) == 32);

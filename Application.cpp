@@ -921,10 +921,12 @@ void Application::createUniformBuffers() {
 
 void Application::updateUniformBuffer() {
     VkExtent2D extent = swapChain->getExtent();
+    static const char* test = std::getenv("UNIFY_FEATURE_TEST");
     frameUniforms.width = static_cast<float>(extent.width);
     frameUniforms.height = static_cast<float>(extent.height);
-    frameUniforms.time = animationTime();
+    frameUniforms.time = test ? 3.0f : animationTime();
     frameUniforms.brightness = 1.0f;
+    frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
     memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));
     updateNoiseCache();
 }

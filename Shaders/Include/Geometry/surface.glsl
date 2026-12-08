@@ -7,11 +7,18 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     PROFILE_END(2);
 
     PROFILE_BEGIN(3);
-    DisturbanceContribution elementDisturbance = evaluateDisturbance(p, elements[elementID].disturbance);
+    Function zero = Function(0.0, vec2(0.0));
+    DisturbanceContribution elementDisturbance = DisturbanceContribution(zero, zero);
+    if (!testEnabled(TEST_NO_ELEMENT_DISTURBANCE)) {
+        elementDisturbance = evaluateDisturbance(p, elements[elementID].disturbance);
+    }
     PROFILE_END(3);
 
     PROFILE_BEGIN(4);
-    DisturbanceContribution materialDisturbance = resolveMaterialDisturbance(p, M);
+    DisturbanceContribution materialDisturbance = DisturbanceContribution(zero, zero);
+    if (!testEnabled(TEST_NO_MATERIAL_DISTURBANCE)) {
+        materialDisturbance = resolveMaterialDisturbance(p, M);
+    }
     PROFILE_END(4);
 
     PROFILE_BEGIN(5);

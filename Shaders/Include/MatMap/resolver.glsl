@@ -6,14 +6,25 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
 
     MatMapGPU map = matMaps[surfaceID];
 
-    bool disturbed = map.info.y != map.info.z && (disturbanceActive(materials[map.info.y].disturbance) || disturbanceActive(materials[map.info.z].disturbance));
-    bool calculateGradient = embossActive(map.emboss) || disturbed;
+    bool disturbed = !testEnabled(TEST_NO_MATERIAL_DISTURBANCE) && map.info.y != map.info.z && (disturbanceActive(materials[map.info.y].disturbance) || disturbanceActive(materials[map.info.z].disturbance));
+    bool embossed = !testEnabled(TEST_NO_EMBOSS) && embossActive(map.emboss);
+    bool calculateGradient = embossed || disturbed || testEnabled(TEST_FORCE_GRADIENT);
 
     Function P;
 
     switch (map.info.x) {
         case MATMAP_COW:
-            P = cowField(uv, map, calculateGradient);
+            if (testEnabled(TEST_CHEAP_PATTERN)) {
+                vec2 p = (uv - 0.5) * panelSize;
+                vec2 q = p * map.pattern.x / sqrt(panelSize.x * panelSize.y);
+
+                float value = 0.5 + 0.5 * cos(q.x * 6.28318530718) * cos(q.y * 6.28318530718);
+
+                P = Function(value, vec2(0.0));
+            }
+            else {
+                P = cowField(uv, map, calculateGradient);
+            }
             P.value -= map.pattern.y;
             break;
 
@@ -22,6 +33,7 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
             break;
 
         case MATMAP_MARBLE:
+            if (testEnabled(TEST_CHEAP_PATTERN)) map.pattern.z = 0.0;
             P = marbleField(uv, map, calculateGradient);
             break;
 

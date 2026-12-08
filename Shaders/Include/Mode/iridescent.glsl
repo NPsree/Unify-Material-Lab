@@ -52,7 +52,7 @@ float filmThickness(vec2 point, MaterialGPU material) {
 
     uint seed = material.info.z;
 
-    if (amplitude == 0.0) return baseThickness;
+    if (amplitude == 0.0 || testEnabled(TEST_NO_FILM_NOISE)) return baseThickness;
 
     float scale = frequency / sqrt(panelSize.x * panelSize.y);
     vec3 p = vec3(point * scale, frame.time * speed);
