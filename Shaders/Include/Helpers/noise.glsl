@@ -6,19 +6,13 @@ Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quin
     vec3 u = quintic ? quinticSmooth(local) : cubicSmooth(local);
 
     NOISE_BEGIN(1);
-    float n000 = hash3D(cell + ivec3(0, 0, 0), seed);
-    float n100 = hash3D(cell + ivec3(1, 0, 0), seed);
-    float n010 = hash3D(cell + ivec3(0, 1, 0), seed);
-    float n110 = hash3D(cell + ivec3(1, 1, 0), seed);
-
-    float n001 = hash3D(cell + ivec3(0, 0, 1), seed);
-    float n101 = hash3D(cell + ivec3(1, 0, 1), seed);
-    float n011 = hash3D(cell + ivec3(0, 1, 1), seed);
-    float n111 = hash3D(cell + ivec3(1, 1, 1), seed);
+    vec4 lower;
+    vec4 upper;
+    hashCorners3D(cell, seed, lower, upper);
     NOISE_END(1);
 
     NOISE_BEGIN(2);
-    Function3D result = trilinear(n000, n100, n010, n110, n001, n101, n011, n111, u, calculateGradient);
+    Function3D result = trilinear(lower.x, lower.y, lower.z, lower.w, upper.x, upper.y, upper.z, upper.w, u, calculateGradient);
     if (calculateGradient) result.gradient *= quintic ? quinticDerivative(local) : cubicDerivative(local);
     NOISE_END(2);
     NOISE_END(0);
