@@ -55,12 +55,22 @@ private:
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
     VkPipeline blurPipeline = VK_NULL_HANDLE;
+
+    struct BlurPass {
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        VkImage destination = VK_NULL_HANDLE;
+        VkExtent2D extent{};
+        uint32_t upsample = 0;
+    };
+
     struct BlurTargets {
         std::array<Texture, 4> down{};
         std::array<Texture, 6> intermediate{};
         std::array<Texture, 4> output{};
+        std::array<BlurPass, 14> passes{};
     };
     std::array<BlurTargets, MAX_FRAMES_IN_FLIGHT> blurTargets{};
+    VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
     // Composition resources
     struct RenderLayer {
@@ -135,6 +145,9 @@ private:
     void destroyBlurPipeline();
     void createBlurTargets();
     void destroyBlurTargets();
+    void createBlurDescriptors();
+    void destroyBlurDescriptors();
+    void recordBackdropBlur(VkCommandBuffer commandBuffer);
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);
@@ -150,6 +163,7 @@ private:
     float getRippleMagnitudeBound(const ElementGPU& E) const;
     glm::vec4 getSampleBounds(const ElementGPU& E) const;
     std::vector<RenderLayer> buildRenderLayers() const;
+    glm::vec2 getBlurFootprint(uint32_t level) const;
 
     // Material Methods
     void createMaterialBuffer();

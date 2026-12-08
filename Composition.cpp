@@ -196,7 +196,7 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
 
     barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
 
-    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 
     VkExtent2D extent = swapChain->getExtent();
 
@@ -211,7 +211,7 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
 
     barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
 
-    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
 bool Application::requiresBackdrop(const ElementGPU& element) const {
@@ -438,49 +438,80 @@ glm::vec4 Application::getSampleBounds(const ElementGPU& E) const {
     float H_max = b * (std::pow(F_max, 1.0f / n_z) + std::abs(E.rippleDamping.z) * R_max + e_o + D.y);
     if (!std::isfinite(H_max)) return fullScreen;
 
-    // MATERIAL OPTICAL DISPLACEMENT
+    // MATERIAL OPTICAL DISPLACEMENT AND BLUR
 
-    auto materialDisplacement = [&](MaterialID id) -> float {
+    auto materialPadding = [&](MaterialID id) -> glm::vec2 {
         const auto& material = materials[id];
+        const float infinity = std::numeric_limits<float>::infinity();
+
         float mu_max = 1.0f;
         float gap = 0.0f;
-        if (material.type == MaterialType::Metal) return 0.0f;
+        float blurLevel = 0.0f;
+
+        if (material.type == MaterialType::Metal) return glm::vec2(0.0f);
+
         if (material.type == MaterialType::Glass) {
             const auto& glass = material.glass;
 
             float mu380 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (380.0f * 380.0f);
             float mu750 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (750.0f * 750.0f);
 
-            if (std::min(mu380, mu750) <= 1.0001f) return std::numeric_limits<float>::infinity();
+            if (std::min(mu380, mu750) <= 1.0001f) return glm::vec2(infinity);
 
             mu_max = std::max(mu380, mu750);
             gap = glass.backgroundGap;
+
+            // MAXIMUM PATH-DEPENDENT BLUR
+
+            float pathMax = (H_max + b) * mu_max;
+            float ratio = pathMax / std::max(2.0f * b, 0.001f);
+
+            if (glass.blurPower >= 0.0f && glass.blurStrength >= 0.0f && std::isfinite(glass.blurPower) && std::isfinite(glass.blurStrength)) {
+                blurLevel = glass.blurStrength * std::pow(ratio, glass.blurPower);
+
+                if (!std::isfinite(blurLevel)) blurLevel = 4.0f;
+                else if (blurLevel > 0.0f) blurLevel += 0.001f;
+            }
+            else {
+                blurLevel = 4.0f;
+            }
         }
         else if (material.type == MaterialType::Iridescent) {
             mu_max = material.iridescent.substrateMu;
             gap = material.iridescent.backgroundGap;
+            blurLevel = material.iridescent.blurLevel;
         }
 
-        if (!std::isfinite(mu_max) || mu_max <= 1.0001f) return std::numeric_limits<float>::infinity();
+        if (!std::isfinite(mu_max) || mu_max <= 1.0001f || !std::isfinite(gap) || !std::isfinite(blurLevel)) return glm::vec2(infinity);
+
+        // REFRACTION FOOTPRINT
 
         float L_max = H_max + b + std::abs(gap);
+        float displacement = L_max * std::sqrt(mu_max * mu_max - 1.0f);
 
-        return L_max * std::sqrt(mu_max * mu_max - 1.0f);
+        // BLUR FOOTPRINT
+
+        uint32_t level = static_cast<uint32_t>(std::ceil(std::clamp(blurLevel, 0.0f, 4.0f)));
+
+        glm::vec2 blurRadius = getBlurFootprint(level);
+
+        return glm::vec2(std::ceil(displacement * 1.001f) + 2.0f) + blurRadius;
     };
 
-    // MAXIMUM SAMPLING DISPLACEMENT
+    // COMBINE MATERIAL SAMPLING BOUNDS
 
-    float displacement = std::max(materialDisplacement(baseMaterial), materialDisplacement(patchMaterial));
-    if (!std::isfinite(displacement)) return fullScreen;
+    glm::vec2 basePadding = materialPadding(baseMaterial);
+    glm::vec2 patchPadding = materialPadding(patchMaterial);
 
-    // Numerical safety margin and bilinear sampling footprint.
-    float padding = std::ceil(displacement * 1.001f) + 2.0f;
+    if (!std::isfinite(basePadding.x) || !std::isfinite(basePadding.y) || !std::isfinite(patchPadding.x) || !std::isfinite(patchPadding.y)) return fullScreen;
+
+    glm::vec2 padding = glm::max(basePadding, patchPadding);
 
     glm::vec2 lower(drawBounds.x, drawBounds.y);
     glm::vec2 upper(drawBounds.z, drawBounds.w);
 
-    lower = glm::max(glm::floor(lower - glm::vec2(padding)), glm::vec2(0.0f));
-    upper = glm::min(glm::ceil(upper + glm::vec2(padding)), resolution);
+    lower = glm::max(glm::floor(lower - padding), glm::vec2(0.0f));
+    upper = glm::min(glm::ceil(upper + padding), resolution);
 
     return glm::vec4(lower, upper);
 }
@@ -546,4 +577,29 @@ std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
     }
 
     return layers;
+}
+
+glm::vec2 Application::getBlurFootprint(uint32_t level) const {
+    level = std::min(level, 4u);
+    const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+    const auto& targets = blurTargets[currentFrame];
+    std::array<glm::vec2, 5> texelSize{};
+    texelSize[0] = glm::vec2(1.0f);
+    for (uint32_t i = 1; i <= level; i++) {
+        const auto& extent = targets.down[i - 1].extent;
+        texelSize[i] = resolution / glm::vec2(extent.width, extent.height);
+    }
+    glm::vec2 radius(0.0f);
+
+    // DOWNSAMPLE FOOTPRINT
+    for (uint32_t i = 0; i < level; i++) {
+        radius += 1.5f * texelSize[i];
+    }
+
+    // UPSAMPLE FOOTPRINT
+    for (uint32_t i = level; i > 0; i--) {
+        radius += 2.0f * texelSize[i];
+    }
+
+    return glm::ceil(radius);
 }

@@ -371,3 +371,157 @@ void Application::destroyBlurPipeline() {
     blurLayout = VK_NULL_HANDLE;
     blurSetLayout = VK_NULL_HANDLE;
 }
+
+void Application::createBlurDescriptors() {
+    VkDevice logicalDevice = device->getDevice();
+
+    constexpr uint32_t passCount = 14;
+    constexpr uint32_t setCount = passCount * MAX_FRAMES_IN_FLIGHT;
+
+    std::array<VkDescriptorPoolSize, 2> poolSizes{};
+
+    poolSizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    poolSizes[0].descriptorCount = setCount;
+
+    poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    poolSizes[1].descriptorCount = setCount;
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.maxSets = setCount;
+    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.pPoolSizes = poolSizes.data();
+
+    if (vkCreateDescriptorPool(logicalDevice, &poolInfo, nullptr, &blurDescriptorPool) != VK_SUCCESS) throw std::runtime_error("Failed to create blur descriptor pool!");
+
+    // DESCRIPTOR SETS PER FRAME
+
+    for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; frame++) {
+        auto& targets = blurTargets[frame];
+
+        std::array<VkDescriptorSetLayout, passCount> layouts{};
+        layouts.fill(blurSetLayout);
+
+        std::array<VkDescriptorSet, passCount> sets{};
+
+        VkDescriptorSetAllocateInfo allocation{};
+        allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        allocation.descriptorPool = blurDescriptorPool;
+        allocation.descriptorSetCount = passCount;
+        allocation.pSetLayouts = layouts.data();
+
+        if (vkAllocateDescriptorSets(logicalDevice, &allocation, sets.data()) != VK_SUCCESS) throw std::runtime_error("Failed to allocate blur descriptor sets!");
+
+        uint32_t passIndex = 0;
+
+        auto registerPass = [&](const Texture& src, const Texture& dst, uint32_t upsample) {
+            VkDescriptorSet set = sets[passIndex];
+
+            VkDescriptorImageInfo srcInfo{};
+            srcInfo.sampler = backgroundTexture.sampler;
+            srcInfo.imageView = src.view;
+            srcInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+            VkDescriptorImageInfo dstInfo{};
+            dstInfo.imageView = dst.view;
+            dstInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+
+            std::array<VkWriteDescriptorSet, 2> writes{};
+
+            writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[0].dstSet = set;
+            writes[0].dstBinding = 0;
+            writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[0].descriptorCount = 1;
+            writes[0].pImageInfo = &srcInfo;
+
+            writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[1].dstSet = set;
+            writes[1].dstBinding = 1;
+            writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            writes[1].descriptorCount = 1;
+            writes[1].pImageInfo = &dstInfo;
+
+            vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+
+            targets.passes[passIndex++] = {set, dst.image, dst.extent, upsample};
+        };
+
+        // DOWNSAMPLE PASSES
+
+        for (uint32_t i = 0; i < 4; i++) {
+            const Texture& src = i == 0 ? backdropTextures[frame] : targets.down[i - 1];
+
+            registerPass(src, targets.down[i], 0);
+        }
+
+        // UPSAMPLE PASSES
+
+        uint32_t tempIndex = 0;
+
+        for (int depth = 1; depth <= 4; depth++) {
+            const Texture* src = &targets.down[depth - 1];
+
+            for (int level = depth - 1; level >= 0; level--) {
+                const Texture* dst = level == 0 ? &targets.output[depth - 1] : &targets.intermediate[tempIndex++];
+
+                registerPass(*src, *dst, 1);
+
+                src = dst;
+            }
+        }
+
+        if (passIndex != passCount || tempIndex != targets.intermediate.size()) throw std::runtime_error("Invalid blur pass configuration!");
+    }
+
+    std::cout << "Blur descriptor sets: " << setCount << '\n';
+}
+
+void Application::destroyBlurDescriptors() {
+    vkDestroyDescriptorPool(device->getDevice(), blurDescriptorPool, nullptr);
+
+    blurDescriptorPool = VK_NULL_HANDLE;
+
+    for (auto& targets : blurTargets) targets.passes = {};
+}
+
+void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
+    const auto& targets = blurTargets[currentFrame];
+
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
+
+    for (const auto& pass : targets.passes) {
+
+        // PREPARE DESTINATION IMAGE
+
+        VkImageMemoryBarrier barrier{};
+        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = pass.destination;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+        vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+        // EXECUTE BLUR PASS
+
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurLayout, 0, 1, &pass.descriptorSet, 0, nullptr);
+
+        vkCmdPushConstants(commandBuffer, blurLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(uint32_t), &pass.upsample);
+
+        vkCmdDispatch(commandBuffer, (pass.extent.width + 7) / 8, (pass.extent.height + 7) / 8, 1);
+
+        // MAKE RESULT AVAILABLE FOR SAMPLING
+
+        barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+        vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    }
+}

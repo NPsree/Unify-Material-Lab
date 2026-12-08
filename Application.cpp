@@ -27,6 +27,7 @@ void Application::initVulkan() {
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
     createBlurTargets();
+    createBlurDescriptors();
     generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
@@ -244,10 +245,12 @@ void Application::destroyRenderFinishedSemaphores() {
 
 void Application::recreateSwapChain() {
     swapChain->recreateSwapChain(window, surface, device);
+    destroyBlurDescriptors();
     destroyBlurTargets();
     destroySceneTargets();
     createSceneTargets();
     createBlurTargets();
+    createBlurDescriptors();
     updateSceneDescriptors();
     destroyRenderFinishedSemaphores();
     createRenderFinishedSemaphores();
@@ -369,7 +372,10 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.clearValueCount = 0;
     renderPassInfo.pClearValues = nullptr;
     for (const auto& layer : layers) {
-        if (layer.needsBackdrop) captureBackdrop(commandBuffer);
+        if (layer.needsBackdrop) {
+            captureBackdrop(commandBuffer);
+            recordBackdropBlur(commandBuffer);
+        } 
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();
         for (uint32_t index : layer.elements) {
@@ -1264,6 +1270,7 @@ void Application::destroyMatMapBuffer() {
 // ================================================
 
 void Application::cleanup() {
+    destroyBlurDescriptors();
     destroySceneTargets();
     presentationPipeline->DeletePipeline(device);
     delete presentationPipeline;

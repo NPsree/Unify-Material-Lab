@@ -332,15 +332,15 @@ int main() {
     });
 
     // viewport.setMaterial(pearl);
-    // viewport.setMatMap(pmap);
-    // navigation.setMatMap(marble_pink);
-    // titlebar.setMatMap(cow_green);
-    // bar.setMatMap(cow_gold);
+    viewport.setMatMap(pmap);
+    navigation.setMatMap(marble_pink);
+    titlebar.setMatMap(cow_green);
+    bar.setMatMap(cow_gold);
 
-    viewport.setMaterial(gold);
-    navigation.setMaterial(glass);
-    titlebar.setMaterial(glass_green);
-    bar.setMaterial(pearl);
+    // viewport.setMaterial(gold);
+    // navigation.setMaterial(glass);
+    // titlebar.setMaterial(glass_green);
+    // bar.setMaterial(pearl);
 
 
     viewport.setRipple({
