@@ -23,6 +23,7 @@ void Application::initVulkan() {
     createMaterialBuffer();
     createMatMapBuffer();
     createUniformBuffers();
+    createShaderProfileBuffers();
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
@@ -389,6 +390,15 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
             vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
         }
     }
+
+    if (shaderProfileBytes != 0) {
+        VkMemoryBarrier barrier{};
+        barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+        barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+    }
+
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
         throw std::runtime_error("failed to record command buffer!");
     }
@@ -402,6 +412,7 @@ void Application::drawOffscreenFrame() {
     VkDevice logicalDevice = device->getDevice();
     vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     readGPUTimestamps();
+    readShaderProfile(currentFrame);
     updateElementBuffer();
     updateUniformBuffer();
     vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
@@ -425,6 +436,7 @@ void Application::drawFrame() {
     }
     vkWaitForFences(device->getDevice(), 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     readGPUTimestamps();
+    readShaderProfile(currentFrame);
     uint32_t imageIndex;
     VkResult result = vkAcquireNextImageKHR(device->getDevice(), swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -524,6 +536,10 @@ void Application::mainLoop() {
         }
     }
     vkDeviceWaitIdle(device->getDevice());
+    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        readShaderProfile(i);
+    }
+    printShaderProfile();
     double duration = std::chrono::duration<double>(Clock::now() - start).count();
     std::cout << "Average FPS: " << totalFrames / duration << '\n';
 
@@ -681,7 +697,11 @@ void Application::createDescriptorSetLayout() {
 
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    std::array<VkDescriptorSetLayoutBinding, 13> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    #ifdef UNIFY_SHADER_PROFILE
+        std::array<VkDescriptorSetLayoutBinding, 14> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    #else
+        std::array<VkDescriptorSetLayoutBinding, 13> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    #endif
     for (uint32_t i = 4; i < 8; i++) {
         bindings[i] = backgroundBinding;
         bindings[i].binding = i;
@@ -704,6 +724,12 @@ void Application::createDescriptorSetLayout() {
     bindings[12] = backgroundBinding;
     bindings[12].binding = 12;
 
+    #ifdef UNIFY_SHADER_PROFILE
+        bindings[13] = elementBinding;
+        bindings[13].binding = 13;
+        bindings[13].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    #endif
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -719,6 +745,9 @@ void Application::createDescriptorPool() {
     poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 4;
+    #ifdef UNIFY_SHADER_PROFILE
+        poolSizes[1].descriptorCount += MAX_FRAMES_IN_FLIGHT;
+    #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 8;
     VkDescriptorPoolCreateInfo poolInfo{};
@@ -825,6 +854,23 @@ void Application::createDescriptorSets() {
             imageWrite.descriptorCount = 1;
             imageWrite.pImageInfo = &imageInfo;
             vkUpdateDescriptorSets(device->getDevice(), 1, &imageWrite, 0, nullptr);
+        }
+
+        // Shader Profiling Descriptors
+        if (shaderProfileBytes != 0) {
+            VkDescriptorBufferInfo profileInfo{};
+            profileInfo.buffer = shaderProfileBuffers[i];
+            profileInfo.range = shaderProfileBytes;
+
+            VkWriteDescriptorSet profileWrite{};
+            profileWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            profileWrite.dstSet = descriptorSets[i];
+            profileWrite.dstBinding = 13;
+            profileWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            profileWrite.descriptorCount = 1;
+            profileWrite.pBufferInfo = &profileInfo;
+
+            vkUpdateDescriptorSets(device->getDevice(), 1, &profileWrite, 0, nullptr);
         }
     }
     std::cout << "Descriptor sets: " << descriptorSets.size() << '\n';
@@ -1332,6 +1378,7 @@ void Application::cleanup() {
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
     destroyUniformResources();
+    destroyShaderProfileBuffers();
     destroyBlurTargets();
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);

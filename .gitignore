@@ -365,4 +365,5 @@ FodyWeavers.xsd
 build/
 
 /build/
+/build-*/
 *.spv

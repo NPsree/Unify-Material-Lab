@@ -25,6 +25,7 @@ add_executable(unify-material-lab
     Swapchain.cpp
     VulkanInstance.cpp
     Window.cpp
+    ShaderProfile.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
@@ -54,6 +55,13 @@ set(SHADER_TARGET_ENV "vulkan1.0" CACHE STRING
 
 file(MAKE_DIRECTORY "${SHADER_BINARY_DIR}")
 
+option(UNIFY_SHADER_PROFILE "Enable shader clock profiling" OFF)
+
+if(UNIFY_SHADER_PROFILE)
+    target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHADER_PROFILE=1)
+    set(SHADER_PROFILE_FLAGS -DUNIFY_SHADER_PROFILE=1)
+endif()
+
 function(compile_shader SOURCE OUTPUT)
     set(SRC "${SHADER_SOURCE_DIR}/${SOURCE}")
     set(DST "${SHADER_BINARY_DIR}/${OUTPUT}")
@@ -64,6 +72,7 @@ function(compile_shader SOURCE OUTPUT)
         COMMAND "${Vulkan_GLSLC_EXECUTABLE}"
             --target-env=${SHADER_TARGET_ENV}
             ${SHADER_OPTIMIZATION}
+            ${ARGN}
             -I "${SHADER_SOURCE_DIR}"
             -MD -MF "${DST}.d"
             -c "${SRC}"
@@ -78,7 +87,7 @@ function(compile_shader SOURCE OUTPUT)
 endfunction()
 
 compile_shader(shader.vert vert.spv)
-compile_shader(shader.frag frag.spv)
+compile_shader(shader.frag frag.spv ${SHADER_PROFILE_FLAGS})
 compile_shader(blur.comp blur.spv)
 compile_shader(present.vert present_vert.spv)
 compile_shader(present.frag present_frag.spv)

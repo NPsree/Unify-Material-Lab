@@ -2,11 +2,19 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
 
     vec2 p = (uv - 0.5) * panelSize;
 
+    PROFILE_BEGIN(2);
     Function R = ripple(p);
+    PROFILE_END(2);
 
+    PROFILE_BEGIN(3);
     DisturbanceContribution elementDisturbance = evaluateDisturbance(p, elements[elementID].disturbance);
-    DisturbanceContribution materialDisturbance = resolveMaterialDisturbance(p, M);
+    PROFILE_END(3);
 
+    PROFILE_BEGIN(4);
+    DisturbanceContribution materialDisturbance = resolveMaterialDisturbance(p, M);
+    PROFILE_END(4);
+
+    PROFILE_BEGIN(5);
     DisturbanceContribution D = addDisturbances(elementDisturbance, materialDisturbance);
 
     Function F = field(p, R, E, e_f);
@@ -18,7 +26,9 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
 
     H.value += b * D.offset.value;
     H.gradient += b * D.offset.gradient;
+    PROFILE_END(5);
 
+    PROFILE_BEGIN(6);
     SurfaceData S;
 
     S.position = vec3(p, H.value);
@@ -43,6 +53,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
 
     S.envDx.x -= round(S.envDx.x);
     S.envDy.x -= round(S.envDy.x);
+    PROFILE_END(6);
 
     return S;
 }

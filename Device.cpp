@@ -37,7 +37,6 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
     if (surface != VK_NULL_HANDLE) {
         uniqueQueueFamilies.insert(indices.presentFamily.value());
     }
-    // std::set<uint32_t> uniqueQueueFamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
 
     float queuePriority = 1.0f;
     for (uint32_t queueFamily : uniqueQueueFamilies) {
@@ -55,17 +54,29 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
     createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
     createInfo.pQueueCreateInfos = queueCreateInfos.data();
 
+    std::vector<const char*> extensions;
+    if (surface != VK_NULL_HANDLE) extensions.assign(deviceExtensions.begin(), deviceExtensions.end());
+    #ifdef UNIFY_SHADER_PROFILE
+        VkPhysicalDeviceShaderClockFeaturesKHR supportedClock{};
+        supportedClock.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR;
+        VkPhysicalDeviceFeatures2 supportedFeatures{};
+        supportedFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        supportedFeatures.pNext = &supportedClock;
+        vkGetPhysicalDeviceFeatures2(physicalDevice, &supportedFeatures);
+        if (!supportedClock.shaderSubgroupClock || !supportedFeatures.features.fragmentStoresAndAtomics) {
+            throw std::runtime_error("Shader profiling is unsupported on this GPU!");
+        }
+        VkPhysicalDeviceShaderClockFeaturesKHR enabledClock{};
+        enabledClock.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR;
+        enabledClock.shaderSubgroupClock = VK_TRUE;
+        deviceFeatures.fragmentStoresAndAtomics = VK_TRUE;
+        createInfo.pNext = &enabledClock;
+        extensions.push_back(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
+        std::cout << "Shader clock profiling: ON\n";
+    #endif
     createInfo.pEnabledFeatures = &deviceFeatures;
-    if (surface != VK_NULL_HANDLE) {
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
-        createInfo.ppEnabledExtensionNames = deviceExtensions.data();
-    }
-    else {
-        createInfo.enabledExtensionCount = 0;
-        createInfo.ppEnabledExtensionNames = nullptr;
-    }
-    // createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
-    // createInfo.ppEnabledExtensionNames = deviceExtensions.data();
+    createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+    createInfo.ppEnabledExtensionNames = extensions.data();
 
     createInfo.enabledLayerCount = 0;
     createInfo.ppEnabledLayerNames = nullptr;    if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS) {
@@ -78,7 +89,6 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
     else {
         presentQueue = VK_NULL_HANDLE;
     }
-    // vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
 
 }
 

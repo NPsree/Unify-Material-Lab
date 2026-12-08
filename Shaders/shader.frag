@@ -1,6 +1,10 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
+#ifdef UNIFY_SHADER_PROFILE
+#extension GL_ARB_shader_clock : require
+#endif
+
 layout(location = 0) out vec4 fragColor;
 
 layout(location = 0) flat in vec4 fragLens;
@@ -12,6 +16,7 @@ layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
 
 #include "Include/uniforms.glsl"
+#include "Include/profiler.glsl"
 #include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
 
@@ -78,12 +83,30 @@ void main() {
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
     loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
+    PROFILE_INIT();
+
+    PROFILE_BEGIN(0);
     MatMapSample M = resolveSurface(fragElementID, qt_TexCoord0);
+    PROFILE_END(0);
+
+    PROFILE_BEGIN(1);
     float footprint = fwidth(M.field.value);
     float coverage = materialCoverage(M, footprint);
     Function E = embossField(M);
+    PROFILE_END(1);
+
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
-    if (S.fieldValue <= 0.0) discard;
+
+    if (S.fieldValue <= 0.0) {
+        PROFILE_STORE(); 
+        discard;
+    }
+
+    PROFILE_BEGIN(7);
     vec3 colour = shadeSurface(M, S, coverage);
+    PROFILE_END(7);
+
+    PROFILE_STORE();
+
     fragColor = vec4(colour * S.opacity, S.opacity);
 }

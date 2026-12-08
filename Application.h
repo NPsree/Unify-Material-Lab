@@ -7,6 +7,11 @@ public:
     MatMapID createMatMap(const MatMapProperties& properties);
 
 private:
+
+    // ====================================================================================================================================================//
+    // MEMBERS                                                                                                                                             // 
+    // ====================================================================================================================================================//
+
     bool headless = false;
     double benchmarkDuration = 20.0;
     Window* window = nullptr;
@@ -104,6 +109,18 @@ private:
     VkDeviceMemory matMapBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize matMapBufferSize = 0;
 
+    // Shader profiling resources
+    VkDeviceSize shaderProfileBytes = 0;
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> shaderProfileBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> shaderProfileMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> shaderProfileMapped{};
+    std::vector<uint64_t> shaderProfileTotals;
+    std::vector<uint64_t> shaderProfileCounts;
+
+    // ====================================================================================================================================================//
+    // METHODS                                                                                                                                             // 
+    // ====================================================================================================================================================//
+
     void initVulkan();
     void createSurface();
 
@@ -178,6 +195,12 @@ private:
     // MatMap Methods
     void createMatMapBuffer();
     void destroyMatMapBuffer();
+
+    // Shader profiling methods
+    void createShaderProfileBuffers();
+    void readShaderProfile(uint32_t frameIndex);
+    void printShaderProfile();
+    void destroyShaderProfileBuffers();
 
     void cleanup();
 
