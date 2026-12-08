@@ -619,3 +619,39 @@ glm::vec2 Application::getBlurFootprint(uint32_t level) const {
 
     return glm::ceil(radius);
 }
+
+uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
+    uint32_t mask = 0u;
+    auto materialMask = [&](MaterialID id) -> uint32_t {
+        const auto& material = materials[id];
+        if (material.type == MaterialType::Metal) return 0u;
+
+        // Conservative: glass uses path-dependent blur.
+        if (material.type == MaterialType::Glass) return 0b1111u;
+        if (material.type == MaterialType::Iridescent) {
+            if (!std::isfinite(material.iridescent.blurLevel)) return 0b1111u;
+            float level = std::clamp(material.iridescent.blurLevel, 0.0f, 4.0f);
+            uint32_t lower = static_cast<uint32_t>(std::floor(level));
+            uint32_t upper = static_cast<uint32_t>(std::ceil(level));
+            uint32_t result = 0u;
+            if (lower > 0u) result |= 1u << (lower - 1u);
+            if (upper > 0u) result |= 1u << (upper - 1u);
+            return result;
+        }
+        return 0b1111u;
+    };
+
+    for (uint32_t index : layer.elements) {
+        const ElementGPU E = EM.gpuData(index);
+        if (E.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+            const auto& map = matMaps[E.surfaceID];
+            mask |= materialMask(map.baseMaterial);
+            mask |= materialMask(map.patchMaterial);
+        }
+        else {
+            mask |= materialMask(E.surfaceID);
+        }
+    }
+
+    return mask;
+}

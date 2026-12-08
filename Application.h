@@ -151,7 +151,8 @@ private:
     void destroyBlurTargets();
     void createBlurDescriptors();
     void destroyBlurDescriptors();
-    void recordBackdropBlur(VkCommandBuffer commandBuffer);
+    void recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask);
+    uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);

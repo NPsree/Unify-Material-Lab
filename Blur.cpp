@@ -314,7 +314,8 @@ void Application::destroyBlurDescriptors() {
     for (auto& targets : blurTargets) targets.passes = {};
 }
 
-void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
+void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask) {
+    if (mask == 0u) return;
     const auto& targets = blurTargets[currentFrame];
 
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
@@ -335,7 +336,23 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
         "Blur 13 - Level 4 intermediate 3",
         "Blur 14 - Level 4 final"
     };
+
+    static constexpr uint32_t passLevels[14] = {
+        1, 2, 3, 4,
+        1,
+        2, 2,
+        3, 3, 3,
+        4, 4, 4, 4
+    };
+
     for (const auto& pass : targets.passes) {
+        const uint32_t index = passIndex++;
+        if (index < 4u) {
+            if ((mask >> index) == 0u) continue;
+        }
+        else {
+            if ((mask & (1u << (passLevels[index] - 1u))) == 0u) continue;
+        }
 
         // PREPARE DESTINATION IMAGE
         VkImageMemoryBarrier barrier{};
@@ -362,6 +379,6 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
-        markGPUStage(commandBuffer, passNames[passIndex++]);
+        markGPUStage(commandBuffer, passNames[index]);
     }
 }
