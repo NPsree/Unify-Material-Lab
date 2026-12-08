@@ -88,6 +88,14 @@ void Application::printShaderProfile() {
 
             if (count == 0) continue;
 
+            #if defined(UNIFY_PROFILE_NOISE) && defined(UNIFY_NOISE_CACHE)
+                if (stage == 7) {
+                    double hitRate = 100.0 * static_cast<double>(shaderProfileTotals[index]) / count;
+                    std::cout << "Cache hit rate: " << hitRate << "% | Lookups: " << count << '\n';
+                    continue;
+                }
+            #endif
+
             double average = static_cast<double>(shaderProfileTotals[index]) / count;
 
             std::cout << names[stage] << ": " << average << " ticks/call | Calls: " << count << '\n';

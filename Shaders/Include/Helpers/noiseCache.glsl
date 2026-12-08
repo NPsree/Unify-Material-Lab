@@ -10,6 +10,10 @@ layout(std430, set = 0, binding = 14) readonly buffer NoiseCacheBuffer {
 bool loadCachedCorners(ivec3 cell, uint seed, int slot, out vec4 lower, out vec4 upper) {
     if (slot < 0 || slot >= 2) return false;
 
+    #ifdef UNIFY_PROFILE_NOISE
+        profileCalls[7]++;
+    #endif
+
     if (noiseCache.enabled == 0u || noiseCache.seed != seed) return false;
 
     if (cell.z != noiseCache.z[slot]) return false;
@@ -24,6 +28,10 @@ bool loadCachedCorners(ivec3 cell, uint seed, int slot, out vec4 lower, out vec4
 
     lower = noiseCache.corners[index];
     upper = noiseCache.corners[index + 1];
+
+    #ifdef UNIFY_PROFILE_NOISE
+        profileTicks[7]++;
+    #endif
 
     return true;
 }
