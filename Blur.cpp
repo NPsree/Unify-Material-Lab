@@ -51,7 +51,19 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
 
 void Application::createBlurTargets() {
     VkExtent2D fullExtent = swapChain->getExtent();
+    static const bool variableResolution = []() {
+        const char* env = std::getenv("UNIFY_BLUR_VARIABLE_RES");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+    static const uint32_t outputDivisor = []() -> uint32_t {
+        const char* env = std::getenv("UNIFY_BLUR_HALF_RES");
+        return env && std::strcmp(env, "1") == 0 ? 2u : 1u;
+    }();
 
+    VkExtent2D outputExtent = {
+        std::max(1u, fullExtent.width / outputDivisor),
+        std::max(1u, fullExtent.height / outputDivisor)
+    };
     for (auto& targets : blurTargets) {
         VkExtent2D extent = fullExtent;
 
@@ -62,7 +74,13 @@ void Application::createBlurTargets() {
             extent.height = std::max(1u, extent.height / 2);
 
             targets.down[i] = createBlurTarget(extent);
-            targets.output[i] = createBlurTarget(fullExtent);
+            // uint32_t divisor = variableResolution ? (i < 2u ? 4u : 8u) : outputDivisor;
+            uint32_t divisor = variableResolution ? ((i + 1) * (i + 1) * 2) : outputDivisor;
+            VkExtent2D levelExtent = {
+                std::max(1u, fullExtent.width / divisor),
+                std::max(1u, fullExtent.height / divisor)
+            };
+            targets.output[i] = createBlurTarget(levelExtent);
         }
 
         // INTERMEDIATE UPSAMPLE TARGETS
@@ -75,7 +93,7 @@ void Application::createBlurTargets() {
             }
         }
     }
-
+    std::cout << "Blur output resolution: " << outputExtent.width << " x " << outputExtent.height << '\n';
     std::cout << "Blur targets: " << blurTargets.size() << " x 14 images | " << fullExtent.width << " x " << fullExtent.height << '\n';
 }
 
@@ -389,8 +407,16 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     std::array<VkRect2D, 14> regions{};
 
     // INITIALISE REQUIRED OUTPUT REGIONS
+    VkExtent2D fullExtent = swapChain->getExtent();
     for (uint32_t level = 0; level < 4; level++) {
-        if ((mask & (1u << level)) != 0u) regions[finalPasses[level]] = outputRegion;
+        if ((mask & (1u << level)) == 0u) continue;
+        VkExtent2D outputExtent = targets.output[level].extent;
+        if (outputExtent.width == fullExtent.width && outputExtent.height == fullExtent.height) {
+            regions[finalPasses[level]] = outputRegion;
+        }
+        else {
+            regions[finalPasses[level]] = getRequiredSourceRegion(outputRegion, fullExtent, outputExtent);
+        }
     }
 
     // PROPAGATE THROUGH DEPENDENCIES

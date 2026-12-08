@@ -11,12 +11,13 @@ int main() {
     MaterialID glass = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .refractiveIndex = 1.5f,
-            .dispersion = 0.012f,
-            .blurStrength = 1.5f,
+            .refractiveIndex = 1.3f,
+            .dispersion = 0.009f,
+            .blurStrength = .5f,
+            .blurPower = 6.0f,
             .tint = {0.2f, 0.7f, 1.0f},
             .absorptionStrength = 0.000005f,
-            .reflectionStrength = 3.0f
+            .reflectionStrength = 6.0f
         }
     });
 
@@ -308,7 +309,7 @@ int main() {
     // Element bar("Bar", 0.0, -0.3, 0.9, 0.9, 1.0, 1.0, 1.0, {1.0, 1.0});
 
     viewport.setGeometry({
-        .thickness = 93.0f,
+        .thickness = 55.0f,
         .heightExponent = 2.0f,
         .edgeSharpness = 2
     });

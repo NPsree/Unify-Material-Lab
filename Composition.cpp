@@ -620,7 +620,12 @@ glm::vec2 Application::getBlurFootprint(uint32_t level) const {
     for (uint32_t i = level; i > 0; i--) {
         radius += 2.0f * texelSize[i];
     }
-
+    
+    if (level > 0u) {
+        const auto& outputExtent = targets.output[level - 1].extent;
+        glm::vec2 outputTexelSize = resolution / glm::vec2(outputExtent.width, outputExtent.height);
+        radius += glm::max(outputTexelSize - glm::vec2(1.0f), glm::vec2(0.0f));
+    }
     return glm::ceil(radius);
 }
 
