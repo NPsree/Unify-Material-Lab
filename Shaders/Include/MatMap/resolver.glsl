@@ -6,10 +6,10 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
 
     MatMapGPU map = matMaps[surfaceID];
 
-    bool disturbed = !testEnabled(TEST_NO_MATERIAL_DISTURBANCE) && map.info.y != map.info.z && (disturbanceActive(materials[map.info.y].disturbance) || disturbanceActive(materials[map.info.z].disturbance));
-    bool embossed = !testEnabled(TEST_NO_EMBOSS) && embossActive(map.emboss);
+    bool disturbed = !testEnabled(TEST_NO_MATERIAL_DISTURBANCE) && !testEnabled(TEST_HARD_DISTURBANCE) && map.info.y != map.info.z && (disturbanceActive(materials[map.info.y].disturbance) || disturbanceActive(materials[map.info.z].disturbance));
+    bool embossed = !testEnabled(TEST_NO_EMBOSS) && !testEnabled(TEST_HARD_EMBOSS) && embossActive(map.emboss);
     bool calculateGradient = embossed || disturbed || testEnabled(TEST_FORCE_GRADIENT);
-
+    
     Function P;
 
     switch (map.info.x) {

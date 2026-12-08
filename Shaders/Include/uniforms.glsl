@@ -11,6 +11,9 @@ const uint TEST_NO_ELEMENT_DISTURBANCE = 4u;
 const uint TEST_FORCE_GRADIENT = 8u;
 const uint TEST_CHEAP_PATTERN = 16u;
 const uint TEST_NO_FILM_NOISE = 32u;
+const uint TEST_HARD_COVERAGE = 64u;
+const uint TEST_HARD_DISTURBANCE = 128u;
+const uint TEST_HARD_EMBOSS = 256u;
 
 bool testEnabled(uint flag) {
     return (frame.testFlags & flag) != 0u;

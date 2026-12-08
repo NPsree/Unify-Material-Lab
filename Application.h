@@ -190,6 +190,8 @@ private:
     glm::vec4 getDrawBounds(const ElementGPU& E) const;
     float getRippleMagnitudeBound(const ElementGPU& E) const;
     glm::vec4 getSampleBounds(const ElementGPU& E, bool includeBlur = true) const;
+    float getMaximumSurfaceHeight(const ElementGPU& E, float b) const;
+    float getMaximumGlassBlurLevel(const GlassProperties& glass, float b, float H_max) const;
     std::vector<RenderLayer> buildRenderLayers() const;
     glm::vec2 getBlurFootprint(uint32_t level) const;
     VkRect2D getBlurOutputRegion(const RenderLayer& layer) const;
