@@ -56,10 +56,15 @@ set(SHADER_TARGET_ENV "vulkan1.0" CACHE STRING
 file(MAKE_DIRECTORY "${SHADER_BINARY_DIR}")
 
 option(UNIFY_SHADER_PROFILE "Enable shader clock profiling" OFF)
+option(UNIFY_PROFILE_NOISE "Profile procedural noise functions" OFF)
 
 if(UNIFY_SHADER_PROFILE)
     target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHADER_PROFILE=1)
     set(SHADER_PROFILE_FLAGS -DUNIFY_SHADER_PROFILE=1)
+    if(UNIFY_PROFILE_NOISE)
+        target_compile_definitions(unify-material-lab PRIVATE UNIFY_PROFILE_NOISE=1)
+        list(APPEND SHADER_PROFILE_FLAGS -DUNIFY_PROFILE_NOISE=1)
+    endif()
 endif()
 
 function(compile_shader SOURCE OUTPUT)

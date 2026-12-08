@@ -1,4 +1,5 @@
 Function cowField(vec2 uv, MatMapGPU map, bool calculateGradient) {
+    NOISE_BEGIN(6);
     float frequency = map.pattern.x;
     float irregularity = map.pattern.z;
     float speed = map.pattern.w;
@@ -23,6 +24,6 @@ Function cowField(vec2 uv, MatMapGPU map, bool calculateGradient) {
 
         if (calculateGradient) gradient = mix(gradient, detail.gradient.xy * 2.0 * scale, irregularity);
     }
-
+    NOISE_END(6);
     return Function(value, gradient);
 }

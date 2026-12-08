@@ -5,12 +5,41 @@ layout(std430, set = 0, binding = 13) buffer ShaderProfileBuffer {
 } profileBuffer;
 
 uint profileTicks[8];
+uint profileCalls[8];
 
-#define PROFILE_BEGIN(ID) uint profileStart##ID = clock2x32ARB().x
-#define PROFILE_END(ID) profileTicks[ID] = clock2x32ARB().x - profileStart##ID + 1u
+#define TIMER_BEGIN(ID) uint profileStart##ID = clock2x32ARB().x
 
-#define PROFILE_INIT() profileTicks[7] = 0u
+#define TIMER_END(ID) \
+    profileTicks[ID] += clock2x32ARB().x - profileStart##ID; \
+    profileCalls[ID]++
+
+#ifdef UNIFY_PROFILE_NOISE
+
+#define PROFILE_BEGIN(ID)
+#define PROFILE_END(ID)
+
+#define NOISE_BEGIN(ID) TIMER_BEGIN(ID)
+#define NOISE_END(ID) TIMER_END(ID)
+
+#else
+
+#define PROFILE_BEGIN(ID) TIMER_BEGIN(ID)
+#define PROFILE_END(ID) TIMER_END(ID)
+
+#define NOISE_BEGIN(ID)
+#define NOISE_END(ID)
+
+#endif
+
+#define PROFILE_INIT() initShaderProfile()
 #define PROFILE_STORE() storeShaderProfile()
+
+void initShaderProfile() {
+    for (uint i = 0u; i < 8u; i++) {
+        profileTicks[i] = 0u;
+        profileCalls[i] = 0u;
+    }
+}
 
 void storeShaderProfile() {
     if (gl_HelperInvocation) return;
@@ -26,10 +55,11 @@ void storeShaderProfile() {
     if (any(notEqual(pixel, centre))) return;
 
     uint slot = cell.y * grid + cell.x;
-    uint offset = (fragElementID * grid * grid + slot) * 8u;
+    uint offset = (fragElementID * grid * grid + slot) * 16u;
 
     for (uint i = 0u; i < 8u; i++) {
-        profileBuffer.samples[offset + i] = profileTicks[i];
+        profileBuffer.samples[offset + i * 2u] = profileTicks[i];
+        profileBuffer.samples[offset + i * 2u + 1u] = profileCalls[i];
     }
 }
 
@@ -39,5 +69,8 @@ void storeShaderProfile() {
 #define PROFILE_END(ID)
 #define PROFILE_INIT()
 #define PROFILE_STORE()
+
+#define NOISE_BEGIN(ID)
+#define NOISE_END(ID)
 
 #endif
