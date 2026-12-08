@@ -314,6 +314,39 @@ void Application::destroyBlurDescriptors() {
     for (auto& targets : blurTargets) targets.passes = {};
 }
 
+static VkRect2D getRequiredSourceRegion(VkRect2D destinationRegion, VkExtent2D destinationExtent, VkExtent2D sourceExtent) {
+    double sx = static_cast<double>(sourceExtent.width) / destinationExtent.width;
+    double sy = static_cast<double>(sourceExtent.height) / destinationExtent.height;
+
+    constexpr int32_t halo = 2;
+
+    int32_t x0 = static_cast<int32_t>(std::floor(destinationRegion.offset.x * sx)) - halo;
+    int32_t y0 = static_cast<int32_t>(std::floor(destinationRegion.offset.y * sy)) - halo;
+
+    int32_t x1 = static_cast<int32_t>(std::ceil((destinationRegion.offset.x + destinationRegion.extent.width) * sx)) + halo;
+    int32_t y1 = static_cast<int32_t>(std::ceil((destinationRegion.offset.y + destinationRegion.extent.height) * sy)) + halo;
+
+    x0 = std::clamp(x0, 0, static_cast<int32_t>(sourceExtent.width));
+    y0 = std::clamp(y0, 0, static_cast<int32_t>(sourceExtent.height));
+    x1 = std::clamp(x1, 0, static_cast<int32_t>(sourceExtent.width));
+    y1 = std::clamp(y1, 0, static_cast<int32_t>(sourceExtent.height));
+
+    return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+}
+
+static VkRect2D mergeBlurRegions(VkRect2D A, VkRect2D B) {
+    if (A.extent.width == 0 || A.extent.height == 0) return B;
+    if (B.extent.width == 0 || B.extent.height == 0) return A;
+
+    int32_t x0 = std::min(A.offset.x, B.offset.x);
+    int32_t y0 = std::min(A.offset.y, B.offset.y);
+
+    int32_t x1 = std::max(A.offset.x + static_cast<int32_t>(A.extent.width), B.offset.x + static_cast<int32_t>(B.extent.width));
+    int32_t y1 = std::max(A.offset.y + static_cast<int32_t>(A.extent.height), B.offset.y + static_cast<int32_t>(B.extent.height));
+
+    return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+}
+
 void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
     if (mask == 0u) return;
     const auto& targets = blurTargets[currentFrame];
@@ -345,6 +378,31 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         4, 4, 4, 4
     };
 
+    static constexpr int32_t sourcePass[14] = {
+        -1, 0, 1, 2,
+        0,
+        1, 5,
+        2, 7, 8,
+        3, 10, 11, 12
+    };
+    static constexpr uint32_t finalPasses[4] = {4, 6, 9, 13};
+    std::array<VkRect2D, 14> regions{};
+
+    // INITIALISE REQUIRED OUTPUT REGIONS
+    for (uint32_t level = 0; level < 4; level++) {
+        if ((mask & (1u << level)) != 0u) regions[finalPasses[level]] = outputRegion;
+    }
+
+    // PROPAGATE THROUGH DEPENDENCIES
+    for (int32_t i = 13; i >= 0; i--) {
+        const auto& region = regions[i];
+        if (region.extent.width == 0 || region.extent.height == 0) continue;
+        int32_t parent = sourcePass[i];
+        if (parent < 0) continue;
+        VkRect2D required = getRequiredSourceRegion(region, targets.passes[i].extent, targets.passes[parent].extent);
+        regions[parent] = mergeBlurRegions(regions[parent], required);
+    }
+
     for (const auto& pass : targets.passes) {
         const uint32_t index = passIndex++;
         if (index < 4u) {
@@ -356,8 +414,8 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
         // REGION-SPECIFIC DISPATCH
         bool finalPass = index == 4u || index == 6u || index == 9u || index == 13u;
-        VkRect2D region = {{0, 0}, pass.extent};
-        if (finalPass) region = outputRegion;
+        VkRect2D region = regions[index];
+        if (region.extent.width == 0 || region.extent.height == 0) continue;
         std::array<uint32_t, 5> params = {
             pass.upsample,
             static_cast<uint32_t>(region.offset.x),
