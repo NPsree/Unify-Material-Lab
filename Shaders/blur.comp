@@ -28,7 +28,12 @@ void main() {
 
     vec4 colour = vec4(0.0);
 
-    if (params.upsample == 0u) {
+    if (params.upsample == 2u && all(equal(textureSize(source, 0), size * 2))) {
+        imageStore(destination, pixel, textureLod(source, uv, 0.0));
+        return;
+    }
+
+    if (params.upsample == 1u) {
         // Downsample kernel
 
         colour = textureLod(source, uv, 0.0) * 4.0;

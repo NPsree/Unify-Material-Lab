@@ -1,5 +1,14 @@
 #include "Common.h"
 
+static bool compactBlurEnabled() {
+    static const bool enabled = []() {
+        const char* env = std::getenv("UNIFY_BLUR_COMPACT");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+
+    return enabled;
+}
+
 Texture Application::createBlurTarget(VkExtent2D extent) {
     Texture texture{};
     texture.extent = extent;
@@ -261,7 +270,7 @@ void Application::createBlurDescriptors() {
 
         uint32_t passIndex = 0;
 
-        auto registerPass = [&](const Texture& src, const Texture& dst, uint32_t upsample) {
+        auto registerPass = [&](const Texture& src, const Texture& dst, uint32_t upsample, int32_t sourcePass) {
             VkDescriptorSet set = sets[passIndex];
 
             VkDescriptorImageInfo srcInfo{};
@@ -291,30 +300,31 @@ void Application::createBlurDescriptors() {
 
             vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 
-            targets.passes[passIndex++] = {set, dst.image, dst.extent, upsample};
+            targets.passes[passIndex++] = {set, dst.image, dst.extent, upsample, sourcePass};
         };
 
         // DOWNSAMPLE PASSES
-
         for (uint32_t i = 0; i < 4; i++) {
             const Texture& src = i == 0 ? backdropTextures[frame] : targets.down[i - 1];
-
-            registerPass(src, targets.down[i], 0);
+            registerPass(src, targets.down[i], 0, static_cast<int32_t>(i) - 1);
         }
 
         // UPSAMPLE PASSES
-
         uint32_t tempIndex = 0;
-
+        const bool compact = compactBlurEnabled();
         for (int depth = 1; depth <= 4; depth++) {
             const Texture* src = &targets.down[depth - 1];
-
+            int32_t parent = depth - 1;
+            VkExtent2D outputExtent = targets.output[depth - 1].extent;
             for (int level = depth - 1; level >= 0; level--) {
                 const Texture* dst = level == 0 ? &targets.output[depth - 1] : &targets.intermediate[tempIndex++];
-
-                registerPass(*src, *dst, 1);
-
-                src = dst;
+                int32_t index = static_cast<int32_t>(passIndex);
+                registerPass(*src, *dst, 1, parent);
+                bool skip = compact && level > 0 && dst->extent.width >= outputExtent.width && dst->extent.height >= outputExtent.height;
+                if (!skip) {
+                    src = dst;
+                    parent = index;
+                }
             }
         }
 
@@ -396,13 +406,6 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         4, 4, 4, 4
     };
 
-    static constexpr int32_t sourcePass[14] = {
-        -1, 0, 1, 2,
-        0,
-        1, 5,
-        2, 7, 8,
-        3, 10, 11, 12
-    };
     static constexpr uint32_t finalPasses[4] = {4, 6, 9, 13};
     std::array<VkRect2D, 14> regions{};
 
@@ -423,12 +426,16 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     for (int32_t i = 13; i >= 0; i--) {
         const auto& region = regions[i];
         if (region.extent.width == 0 || region.extent.height == 0) continue;
-        int32_t parent = sourcePass[i];
+        int32_t parent = targets.passes[i].sourcePass;
         if (parent < 0) continue;
         VkRect2D required = getRequiredSourceRegion(region, targets.passes[i].extent, targets.passes[parent].extent);
         regions[parent] = mergeBlurRegions(regions[parent], required);
     }
 
+    static const bool fastDownsample = []() {
+        const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
+        return env && std::strcmp(env, "1") == 0;
+    }();
     for (const auto& pass : targets.passes) {
         const uint32_t index = passIndex++;
         if (index < 4u) {
@@ -443,7 +450,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         VkRect2D region = regions[index];
         if (region.extent.width == 0 || region.extent.height == 0) continue;
         std::array<uint32_t, 5> params = {
-            pass.upsample,
+            pass.upsample == 0u && fastDownsample ? 2u : pass.upsample,
             static_cast<uint32_t>(region.offset.x),
             static_cast<uint32_t>(region.offset.y),
             region.extent.width,

@@ -276,13 +276,13 @@ int main() {
         .type = MatMapType::Marble,
         .baseMaterial = pink_metal,
         .patchMaterial = pearl,
-        .boundaryBlendWidth = 0.1f,
-        .disturbanceBlendWidth = 0.1f,
+        .boundaryBlendWidth = 2.1f,
+        .disturbanceBlendWidth = 2.1f,
         .emboss = {
             .enabled = true,
             .e_f = 3 * f,
             .e_o = o,
-            .bevelWidth = 1 * w
+            .bevelWidth = 25 * w
         },
         .marble = {
             .frequency = 5.0f,

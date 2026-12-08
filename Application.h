@@ -70,6 +70,7 @@ private:
         VkImage destination = VK_NULL_HANDLE;
         VkExtent2D extent{};
         uint32_t upsample = 0;
+        int32_t sourcePass = -1;
     };
 
     struct BlurTargets {
