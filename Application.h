@@ -52,6 +52,9 @@ private:
     Texture environmentTexture; 
     std::array<Texture, 4> blurTextures{};
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> backdropTextures{};
+    VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout blurLayout = VK_NULL_HANDLE;
+    VkPipeline blurPipeline = VK_NULL_HANDLE;
 
     // Composition resources
 
@@ -123,6 +126,8 @@ private:
     void destroyTexture(Texture& texture);
     Texture createBlurTarget(VkExtent2D extent);
     void generateBackgroundBlur();
+    void createBlurPipeline();
+    void destroyBlurPipeline();
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);

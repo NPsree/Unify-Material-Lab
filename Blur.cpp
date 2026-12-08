@@ -49,7 +49,7 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
     return texture;
 }
 
-void Application::generateBackgroundBlur() {
+void Application::createBlurPipeline() {
     VkDevice logicalDevice = device->getDevice();
 
     auto check = [](VkResult result) {
@@ -94,7 +94,7 @@ void Application::generateBackgroundBlur() {
     layoutInfo.pBindings = bindings.data();
 
     VkDescriptorSetLayout layout;
-    check(vkCreateDescriptorSetLayout(logicalDevice, &layoutInfo, nullptr, &layout));
+    check(vkCreateDescriptorSetLayout(logicalDevice, &layoutInfo, nullptr, &blurSetLayout));
 
     VkPushConstantRange pushRange{};
     pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -104,11 +104,10 @@ void Application::generateBackgroundBlur() {
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipelineLayoutInfo.setLayoutCount = 1;
-    pipelineLayoutInfo.pSetLayouts = &layout;
+    pipelineLayoutInfo.pSetLayouts = &blurSetLayout;
     pipelineLayoutInfo.pushConstantRangeCount = 1;
     pipelineLayoutInfo.pPushConstantRanges = &pushRange;
 
-    VkPipelineLayout blurLayout;
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &blurLayout));
 
     std::ifstream file(UNIFY_SHADER_DIR "/blur.spv", std::ios::ate | std::ios::binary);
@@ -146,10 +145,18 @@ void Application::generateBackgroundBlur() {
     pipelineInfo.stage.module = module;
     pipelineInfo.stage.pName = "main";
 
-    VkPipeline blurPipeline;
     check(vkCreateComputePipelines(logicalDevice, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &blurPipeline));
 
     vkDestroyShaderModule(logicalDevice, module, nullptr);
+
+}
+
+void Application::generateBackgroundBlur() {
+    VkDevice logicalDevice = device->getDevice();
+
+    auto check = [](VkResult result) {
+        if (result != VK_SUCCESS) throw std::runtime_error("Vulkan blur operation failed: " + std::to_string(result));
+    };
 
     std::array<Texture, 4> down{};
     std::array<Texture, 6> intermediate{};
@@ -205,7 +212,7 @@ void Application::generateBackgroundBlur() {
         allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         allocation.descriptorPool = pool;
         allocation.descriptorSetCount = 1;
-        allocation.pSetLayouts = &layout;
+        allocation.pSetLayouts = &blurSetLayout;
 
         VkDescriptorSet set;
         check(vkAllocateDescriptorSets(logicalDevice, &allocation, &set));
@@ -305,9 +312,6 @@ void Application::generateBackgroundBlur() {
     vkFreeCommandBuffers(logicalDevice, commandPool, 1, &cmd);
 
     vkDestroyDescriptorPool(logicalDevice, pool, nullptr);
-    vkDestroyPipeline(logicalDevice, blurPipeline, nullptr);
-    vkDestroyPipelineLayout(logicalDevice, blurLayout, nullptr);
-    vkDestroyDescriptorSetLayout(logicalDevice, layout, nullptr);
 
     for (auto& texture : down)
         destroyTexture(texture);
@@ -316,4 +320,16 @@ void Application::generateBackgroundBlur() {
         destroyTexture(texture);
 
     std::cout << "Dual Kawase blur: 4 levels generated using 14 compute passes\n";
+}
+
+void Application::destroyBlurPipeline() {
+    VkDevice logicalDevice = device->getDevice();
+
+    vkDestroyPipeline(logicalDevice, blurPipeline, nullptr);
+    vkDestroyPipelineLayout(logicalDevice, blurLayout, nullptr);
+    vkDestroyDescriptorSetLayout(logicalDevice, blurSetLayout, nullptr);
+
+    blurPipeline = VK_NULL_HANDLE;
+    blurLayout = VK_NULL_HANDLE;
+    blurSetLayout = VK_NULL_HANDLE;
 }

@@ -25,6 +25,7 @@ void Application::initVulkan() {
     createUniformBuffers();
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
+    createBlurPipeline();
     generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
@@ -1278,6 +1279,7 @@ void Application::cleanup() {
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
     destroyUniformResources();
+    destroyBlurPipeline();
     for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
