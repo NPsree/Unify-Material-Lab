@@ -35,6 +35,11 @@ private:
     std::vector<bool> timestampPending;
     double gpuTimeSum = 0.0;
     uint64_t gpuTimeSamples = 0;
+    bool detailedGPUProfile = false;
+    uint32_t timestampStride = 2;
+    std::array<std::vector<std::string>, MAX_FRAMES_IN_FLIGHT> gpuStageLabels{};
+    std::map<std::string, double> gpuStageTotals;
+    uint64_t profileFrameCount = 0;
 
     // Descriptor resources
     VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
@@ -124,6 +129,7 @@ private:
     // GPU Timestamp methods for GPU Profiling
     void createTimestampQueryPool();
     void readGPUTimestamps();
+    void markGPUStage(VkCommandBuffer commandBuffer, const std::string& label);
 
     // Descriptor Methods
     void createDescriptorSetLayout();

@@ -318,11 +318,26 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
     const auto& targets = blurTargets[currentFrame];
 
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
-
+    uint32_t passIndex = 0;
+    static constexpr const char* passNames[] = {
+        "Blur 01 - Downsample 1",
+        "Blur 02 - Downsample 2",
+        "Blur 03 - Downsample 3",
+        "Blur 04 - Downsample 4",
+        "Blur 05 - Level 1 final",
+        "Blur 06 - Level 2 intermediate",
+        "Blur 07 - Level 2 final",
+        "Blur 08 - Level 3 intermediate 1",
+        "Blur 09 - Level 3 intermediate 2",
+        "Blur 10 - Level 3 final",
+        "Blur 11 - Level 4 intermediate 1",
+        "Blur 12 - Level 4 intermediate 2",
+        "Blur 13 - Level 4 intermediate 3",
+        "Blur 14 - Level 4 final"
+    };
     for (const auto& pass : targets.passes) {
 
         // PREPARE DESTINATION IMAGE
-
         VkImageMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -333,24 +348,20 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer) {
         barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-
         vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
         // EXECUTE BLUR PASS
-
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurLayout, 0, 1, &pass.descriptorSet, 0, nullptr);
-
         vkCmdPushConstants(commandBuffer, blurLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(uint32_t), &pass.upsample);
-
         vkCmdDispatch(commandBuffer, (pass.extent.width + 7) / 8, (pass.extent.height + 7) / 8, 1);
 
         // MAKE RESULT AVAILABLE FOR SAMPLING
-
         barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
         vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+        markGPUStage(commandBuffer, passNames[passIndex++]);
     }
 }

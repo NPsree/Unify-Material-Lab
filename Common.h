@@ -20,6 +20,8 @@
 #include <array>
 #include <functional>
 #include <bit>
+#include <map>
+#include <string>
 #include "QueueFamilyIndices.h"
 #include "SwapChainSupportDetails.h"
 #include "GeometryProperties.h"

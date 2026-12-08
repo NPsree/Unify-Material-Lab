@@ -265,9 +265,10 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         throw std::runtime_error("failed to begin recording command buffer!");
     }
 
-    uint32_t queryIndex = currentFrame * 2;
+    uint32_t queryIndex = currentFrame * timestampStride;
     if (timestampQueryPool != VK_NULL_HANDLE) {
-        vkCmdResetQueryPool(commandBuffer, timestampQueryPool, queryIndex, 2);
+        gpuStageLabels[currentFrame].clear();
+        vkCmdResetQueryPool(commandBuffer, timestampQueryPool, queryIndex, timestampStride);
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestampQueryPool, queryIndex);
     }
 
@@ -302,38 +303,14 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     };
 
     prepareBackdropForFrame(commandBuffer);
+    markGPUStage(commandBuffer, "Backdrop preparation");
 
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
     bindMaterialPipeline();
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
-
-    // const auto layers = buildRenderLayers();
-    // static bool printed = false;
-    // if (!printed) {
-    //     std::cout << "\nComposition layers: " << layers.size() << '\n';
-    //     for (uint32_t i = 0; i < layers.size(); i++) {
-    //         std::cout << "Layer " << i << " | Backdrop: " << layers[i].needsBackdrop << " | Elements: ";
-    //         for (uint32_t index : layers[i].elements) std::cout << index << ' ';
-    //         std::cout << '\n';
-    //     }
-    //     printed = true;
-    // }
-
-    // // Sequential element composition
-    // renderPassInfo.renderPass = sceneLoadRenderPass;
-    // renderPassInfo.clearValueCount = 0;
-    // renderPassInfo.pClearValues = nullptr;
-    // for (const auto& layer : layers) {
-    //     if (layer.needsBackdrop) captureBackdrop(commandBuffer);
-    //     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-    //     bindMaterialPipeline();
-    //     for (uint32_t index : layer.elements) {
-    //         vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
-    //     }
-    //     vkCmdEndRenderPass(commandBuffer);
-    // }
+    markGPUStage(commandBuffer, "Background rendering");
 
     // AUTOMATIC LAYER COMPOSITION
     static const char* mode = std::getenv("UNIFY_SEQUENTIAL");
@@ -370,17 +347,20 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.renderPass = sceneLoadRenderPass;
     renderPassInfo.clearValueCount = 0;
     renderPassInfo.pClearValues = nullptr;
-    for (const auto& layer : layers) {
+    for (uint32_t i = 0; i < layers.size(); i++) {
+        const auto& layer = layers[i];
         if (layer.needsBackdrop) {
             captureBackdrop(commandBuffer);
+            markGPUStage(commandBuffer, "Backdrop capture");
             recordBackdropBlur(commandBuffer);
-        } 
+        }
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();
         for (uint32_t index : layer.elements) {
             vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
         }
         vkCmdEndRenderPass(commandBuffer);
+        if (detailedGPUProfile) markGPUStage(commandBuffer, "Layer " + std::to_string(i) + " rendering");
     }
 
     prepareSceneForPresentation(commandBuffer);
@@ -396,7 +376,12 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
     if (timestampQueryPool != VK_NULL_HANDLE) {
-        vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
+        if (detailedGPUProfile) {
+            markGPUStage(commandBuffer, "Presentation rendering");
+        }
+        else {
+            vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex + 1);
+        }
     }
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
         throw std::runtime_error("failed to record command buffer!");
@@ -535,6 +520,34 @@ void Application::mainLoop() {
     vkDeviceWaitIdle(device->getDevice());
     double duration = std::chrono::duration<double>(Clock::now() - start).count();
     std::cout << "Average FPS: " << totalFrames / duration << '\n';
+
+    if (detailedGPUProfile) {
+        // READ REMAINING COMPLETED FRAMES
+        uint32_t savedFrame = currentFrame;
+        for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            currentFrame = i;
+            readGPUTimestamps();
+        }
+        currentFrame = savedFrame;
+
+        // PRINT PROFILE
+        if (profileFrameCount > 0) {
+            double totalMs = 0.0;
+            double blurMs = 0.0;
+            std::cout << "\n========== GPU PROFILE ==========\n";
+            std::cout << "Profiled frames: " << profileFrameCount << '\n';
+            for (const auto& [name, sum] : gpuStageTotals) {
+                double average = sum / profileFrameCount;
+                std::cout << name << ": " << average << " ms\n";
+                totalMs += average;
+                if (name.rfind("Blur ", 0) == 0) blurMs += average;
+            }
+            std::cout << "\nTotal blur: " << blurMs << " ms\n";
+            std::cout << "Total GPU: " << totalMs << " ms\n";
+            std::cout << "Blur percentage: " << (totalMs > 0.0 ? 100.0 * blurMs / totalMs : 0.0) << "%\n";
+            std::cout << "=================================\n";
+        }
+    }    
 }
 
 void Application::run() {
@@ -575,10 +588,16 @@ void Application::createTimestampQueryPool() {
         std::cout << "GPU timestamps unsupported\n";
         return;
     }
+    const char* env = std::getenv("UNIFY_PROFILE_GPU");
+    detailedGPUProfile = env && std::strcmp(env, "1") == 0;
+    timestampStride = detailedGPUProfile ? 4 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    if (detailedGPUProfile) {
+        for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
+    }
     VkQueryPoolCreateInfo queryInfo{};
     queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    queryInfo.queryCount = MAX_FRAMES_IN_FLIGHT * 2;
+    queryInfo.queryCount = MAX_FRAMES_IN_FLIGHT * timestampStride;
     if (vkCreateQueryPool(device->getDevice(), &queryInfo, nullptr, &timestampQueryPool) != VK_SUCCESS) {
         throw std::runtime_error("Failed to create timestamp query pool!");
     }
@@ -588,27 +607,46 @@ void Application::createTimestampQueryPool() {
 }
 
 void Application::readGPUTimestamps() {
-    if (timestampQueryPool == VK_NULL_HANDLE)
-        return;
-
-    if (!timestampPending[currentFrame])
-        return;
-
-    uint64_t timestamps[2]{};
-    VkResult result = vkGetQueryPoolResults(device->getDevice(), timestampQueryPool, currentFrame * 2, 2, sizeof(timestamps), timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+    if (timestampQueryPool == VK_NULL_HANDLE || !timestampPending[currentFrame]) return;
+    const auto& labels = gpuStageLabels[currentFrame];
+    uint32_t queryCount = detailedGPUProfile ? static_cast<uint32_t>(labels.size()) + 1 : 2;
+    uint64_t normalTimestamps[2]{};
+    std::vector<uint64_t> detailedTimestamps;
+    if (detailedGPUProfile) detailedTimestamps.resize(queryCount);
+    uint64_t* timestamps = detailedGPUProfile ? detailedTimestamps.data() : normalTimestamps;
+    VkResult result = vkGetQueryPoolResults(device->getDevice(), timestampQueryPool, currentFrame * timestampStride, queryCount, queryCount * sizeof(uint64_t), timestamps, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
     timestampPending[currentFrame] = false;
-    if (result != VK_SUCCESS)
-        return;
+    if (result != VK_SUCCESS) return;
+    auto elapsedMs = [&](uint64_t start, uint64_t end) {
+        uint64_t ticks = end - start;
+        if (timestampValidBits < 64) {
+            uint64_t mask = (uint64_t(1) << timestampValidBits) - 1;
+            ticks &= mask;
+        }
+        return static_cast<double>(ticks) * timestampPeriod / 1e6;
+    };
 
-    uint64_t ticks = timestamps[1] - timestamps[0];
-    if (timestampValidBits < 64) {
-        uint64_t mask = (uint64_t(1) << timestampValidBits) - 1;
-        ticks &= mask;
-    }
-
-    double gpuTimeMs = static_cast<double>(ticks) * timestampPeriod / 1e6;
-    gpuTimeSum += gpuTimeMs;
+    // COMPLETE FRAME TIMING
+    gpuTimeSum += elapsedMs(timestamps[0], timestamps[queryCount - 1]);
     gpuTimeSamples++;
+
+    // INDIVIDUAL STAGE TIMINGS
+    if (detailedGPUProfile) {
+        for (uint32_t i = 0; i < labels.size(); i++) {
+            gpuStageTotals[labels[i]] += elapsedMs(timestamps[i], timestamps[i + 1]);
+        }
+        profileFrameCount++;
+    }
+}
+
+void Application::markGPUStage(VkCommandBuffer commandBuffer, const std::string& label) {
+    if (!detailedGPUProfile || timestampQueryPool == VK_NULL_HANDLE) return;
+    auto& labels = gpuStageLabels[currentFrame];
+    uint32_t offset = static_cast<uint32_t>(labels.size()) + 1;
+    if (offset >= timestampStride) throw std::runtime_error("GPU profiling query capacity exceeded!");
+    uint32_t queryIndex = currentFrame * timestampStride + offset;
+    vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex);
+    labels.push_back(label);
 }
 
 // ================================================
