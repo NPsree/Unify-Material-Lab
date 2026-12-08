@@ -1,5 +1,10 @@
 #include "Common.h"
 
+static bool boundsIntersect(const glm::vec4& A, const glm::vec4& B) {
+    if (A.x >= A.z || A.y >= A.w || B.x >= B.z || B.y >= B.w) return false;
+    return A.x < B.z && A.z > B.x && A.y < B.w && A.w > B.y;
+}
+
 Texture Application::createCompositionImage(VkImageUsageFlags usage) {
     Texture texture{};
     texture.extent = swapChain->getExtent();
@@ -207,4 +212,338 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
     barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
 
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
+}
+
+bool Application::requiresBackdrop(const ElementGPU& element) const {
+    auto requiresSampling = [&](MaterialID id) {
+        return materials[id].type != MaterialType::Metal;
+    };
+
+    if (element.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
+        return requiresSampling(element.surfaceID);
+    }
+
+    const auto& map = matMaps[element.surfaceID];
+
+    return requiresSampling(map.baseMaterial) || requiresSampling(map.patchMaterial);
+}
+
+glm::vec4 Application::getDrawBounds(const ElementGPU& E) const {
+    const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+    const glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
+    const glm::vec2 panelSize = size * resolution * 0.5f;
+    const glm::vec2 position = (E.position * 0.5f + 0.5f) * resolution;
+
+    // PROFILE EXPONENTS
+
+    float ar = panelSize.x / panelSize.y;
+
+    glm::vec2 exponents = 2.0f * E.geometryProfile.x * glm::vec2(ar >= 1.0f ? std::floor(ar) : 1.0f, ar < 1.0f ? std::floor(1.0f / ar) : 1.0f);
+
+    if (E.geometryProfile.y > 0.0f) exponents.x = E.geometryProfile.y;
+    if (E.geometryProfile.z > 0.0f) exponents.y = E.geometryProfile.z;
+
+    glm::vec2 halfExtent = glm::max(panelSize * 0.5f - glm::vec2(E.geometryLens.z), glm::vec2(0.001f));
+
+    // RIPPLE BOUND
+
+    float rippleBound = 0.0f;
+    bool rippleActive = false;
+
+    if (E.rippleTiming.w > 0.0f) {
+        float timeScale = E.rippleTiming.x;
+        float t_m = E.rippleTiming.y;
+        float t_e = E.rippleTiming.z;
+
+        for (const auto& event : E.ripples) {
+            if (event.z < 0.0f) continue;
+
+            float age = std::max(frameUniforms.time - event.z, 0.0f);
+            float td = std::clamp(age * timeScale, 0.0f, t_m);
+
+            float peakAt = event.z + t_m / timeScale;
+            float waveStart = std::max(peakAt, event.w);
+            float tw = event.w >= 0.0f ? std::max((frameUniforms.time - waveStart) * timeScale, 0.0f) : 0.0f;
+
+            if (tw >= t_e) continue;
+
+            float dropMax = E.rippleStrength.z * std::exp(-E.rippleDamping.y * tw * tw);
+            float waveMax = E.rippleStrength.y * (1.0f - std::exp(-E.rippleEnvelope.x * tw)) * std::exp(-E.rippleDamping.x * tw);
+            float timeFactor = 1.0f - std::exp(-E.rippleEnvelope.y * td);
+
+            rippleBound += E.rippleStrength.x * timeFactor * std::pow(dropMax + waveMax, E.rippleStrength.w);
+            rippleActive = true;
+        }
+    }
+
+    // DISTURBANCE BOUND
+
+    auto disturbanceBound = [](const DisturbanceGPU& D) {
+        return D.type != 0u ? std::abs(D.params.x) : 0.0f;
+    };
+
+    float deformationBound = disturbanceBound(E.disturbance);
+
+    // MATERIAL AND MATMAP DEFORMATION
+
+    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
+        deformationBound += disturbanceBound(packDisturbance(materials[E.surfaceID].disturbance));
+    }
+    else {
+        const auto& map = matMaps[E.surfaceID];
+
+        float baseBound = disturbanceBound(packDisturbance(materials[map.baseMaterial].disturbance));
+        float patchBound = disturbanceBound(packDisturbance(materials[map.patchMaterial].disturbance));
+
+        deformationBound += std::max(baseBound, patchBound);
+
+        if (map.emboss.enabled) deformationBound += std::max(map.emboss.e_f, 0.0f);
+    }
+
+    // DRAW PADDING
+
+    float padding = 0.0f;
+
+    if (rippleActive || deformationBound > 0.0f) {
+        constexpr float f = 1.67f;
+
+        float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / f;
+        expansionFactor = std::max(expansionFactor, 1.0f);
+
+        glm::vec2 maxExtent = halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / exponents);
+        glm::vec2 expansion = maxExtent - panelSize * 0.5f;
+
+        padding = std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
+    }
+
+    // CONSERVATIVE PIXEL BOUNDS
+
+    padding += 2.0f;
+
+    glm::vec2 lower = glm::floor(position - glm::vec2(padding));
+    glm::vec2 upper = glm::ceil(position + panelSize + glm::vec2(padding));
+
+    if (!std::isfinite(padding) || exponents.x <= 0.0f || exponents.y <= 0.0f) return glm::vec4(0.0f, 0.0f, resolution.x, resolution.y);
+
+    lower = glm::clamp(lower, glm::vec2(0.0f), resolution);
+    upper = glm::clamp(upper, glm::vec2(0.0f), resolution);
+
+    return glm::vec4(lower, upper);
+}
+
+float Application::getRippleMagnitudeBound(const ElementGPU& E) const {
+    if (E.rippleTiming.w <= 0.0f) return 0.0f;
+
+    const float timeScale = E.rippleTiming.x;
+    const float t_m = E.rippleTiming.y;
+    const float t_e = E.rippleTiming.z;
+    const float n_r = E.rippleStrength.w;
+
+    float bound = 0.0f;
+
+    for (const auto& event : E.ripples) {
+        if (event.z < 0.0f) continue;
+
+        if (timeScale <= 0.0f || t_m < 0.0f || n_r < 1.0f) return std::numeric_limits<float>::infinity();
+
+        float age = std::max(frameUniforms.time - event.z, 0.0f);
+        float td = std::clamp(age * timeScale, 0.0f, t_m);
+
+        float peakAt = event.z + t_m / timeScale;
+        float waveStart = std::max(peakAt, event.w);
+        float tw = event.w >= 0.0f ? std::max((frameUniforms.time - waveStart) * timeScale, 0.0f) : 0.0f;
+
+        if (tw >= t_e + 0.001f) continue;
+
+        if (E.rippleSpatial.z < 0.0f || E.rippleSpatial.w < 0.0f) return std::numeric_limits<float>::infinity();
+
+        float dropMax = std::abs(E.rippleStrength.z * std::exp(-E.rippleDamping.y * tw * tw));
+        float waveMax = std::abs(E.rippleStrength.y * (1.0f - std::exp(-E.rippleEnvelope.x * tw)) * std::exp(-E.rippleDamping.x * tw));
+        float timeFactor = std::abs(1.0f - std::exp(-E.rippleEnvelope.y * td));
+
+        bound += std::abs(E.rippleStrength.x) * timeFactor * std::pow(dropMax + waveMax, n_r);
+    }
+
+    return bound;
+}
+
+glm::vec4 Application::getSampleBounds(const ElementGPU& E) const {
+    const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+    const glm::vec4 fullScreen(0.0f, 0.0f, resolution.x, resolution.y);
+
+    if (!requiresBackdrop(E)) return glm::vec4(0.0f);
+
+    const glm::vec4 drawBounds = getDrawBounds(E);
+
+    // GEOMETRY
+
+    const glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
+    const glm::vec2 panelSize = size * resolution * 0.5f;
+
+    const float lensScale = std::sqrt(panelSize.x * panelSize.y / 150000.0f);
+    const float b = E.geometryLens.x * lensScale;
+    const float n_z = E.geometryLens.y;
+
+    if (!std::isfinite(b) || b <= 0.0f || n_z <= 0.0f) return fullScreen;
+
+    // The Q <= 1.67 bound requires even profile exponents.
+
+    if (E.geometryProfile.y > 0.0f && std::fmod(E.geometryProfile.y, 2.0f) != 0.0f) return fullScreen;
+    if (E.geometryProfile.z > 0.0f && std::fmod(E.geometryProfile.z, 2.0f) != 0.0f) return fullScreen;
+
+    // RIPPLE BOUND
+
+    float R_max = getRippleMagnitudeBound(E);
+
+    if (!std::isfinite(R_max)) return fullScreen;
+
+    // DISTURBANCE BOUNDS
+
+    auto disturbanceBound = [](const DisturbanceGPU& D) {
+        if (D.type == 0u) return glm::vec2(0.0f);
+        return glm::abs(glm::vec2(D.params.x, D.params.y));
+    };
+
+    glm::vec2 D = disturbanceBound(E.disturbance);
+
+    float e_f = 0.0f;
+    float e_o = 0.0f;
+
+    // MATERIAL AND MATMAP BOUNDS
+
+    MaterialID baseMaterial = E.surfaceID;
+    MaterialID patchMaterial = E.surfaceID;
+
+    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+        const auto& map = matMaps[E.surfaceID];
+
+        baseMaterial = map.baseMaterial;
+        patchMaterial = map.patchMaterial;
+
+        if (map.emboss.enabled) {
+            e_f = std::abs(map.emboss.e_f);
+            e_o = std::abs(map.emboss.e_o);
+        }
+    }
+
+    glm::vec2 baseDisturbance = disturbanceBound(packDisturbance(materials[baseMaterial].disturbance));
+    glm::vec2 patchDisturbance = disturbanceBound(packDisturbance(materials[patchMaterial].disturbance));
+
+    D += glm::max(baseDisturbance, patchDisturbance);
+
+    // MAXIMUM SURFACE HEIGHT
+
+    constexpr float f = 1.67f;
+    float F_max = f + std::abs(E.rippleDamping.w) * n_z * R_max + e_f + D.x;
+    float H_max = b * (std::pow(F_max, 1.0f / n_z) + std::abs(E.rippleDamping.z) * R_max + e_o + D.y);
+    if (!std::isfinite(H_max)) return fullScreen;
+
+    // MATERIAL OPTICAL DISPLACEMENT
+
+    auto materialDisplacement = [&](MaterialID id) -> float {
+        const auto& material = materials[id];
+        float mu_max = 1.0f;
+        float gap = 0.0f;
+        if (material.type == MaterialType::Metal) return 0.0f;
+        if (material.type == MaterialType::Glass) {
+            const auto& glass = material.glass;
+
+            float mu380 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (380.0f * 380.0f);
+            float mu750 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (750.0f * 750.0f);
+
+            if (std::min(mu380, mu750) <= 1.0001f) return std::numeric_limits<float>::infinity();
+
+            mu_max = std::max(mu380, mu750);
+            gap = glass.backgroundGap;
+        }
+        else if (material.type == MaterialType::Iridescent) {
+            mu_max = material.iridescent.substrateMu;
+            gap = material.iridescent.backgroundGap;
+        }
+
+        if (!std::isfinite(mu_max) || mu_max <= 1.0001f) return std::numeric_limits<float>::infinity();
+
+        float L_max = H_max + b + std::abs(gap);
+
+        return L_max * std::sqrt(mu_max * mu_max - 1.0f);
+    };
+
+    // MAXIMUM SAMPLING DISPLACEMENT
+
+    float displacement = std::max(materialDisplacement(baseMaterial), materialDisplacement(patchMaterial));
+    if (!std::isfinite(displacement)) return fullScreen;
+
+    // Numerical safety margin and bilinear sampling footprint.
+    float padding = std::ceil(displacement * 1.001f) + 2.0f;
+
+    glm::vec2 lower(drawBounds.x, drawBounds.y);
+    glm::vec2 upper(drawBounds.z, drawBounds.w);
+
+    lower = glm::max(glm::floor(lower - glm::vec2(padding)), glm::vec2(0.0f));
+    upper = glm::min(glm::ceil(upper + glm::vec2(padding)), resolution);
+
+    return glm::vec4(lower, upper);
+}
+
+std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
+    const uint32_t count = static_cast<uint32_t>(EM.count());
+
+    struct ElementBounds {
+        glm::vec4 draw;
+        glm::vec4 sample;
+        bool needsBackdrop;
+    };
+
+    std::vector<ElementBounds> bounds(count);
+    std::vector<uint32_t> layerIndices(count, 0);
+    std::vector<RenderLayer> layers;
+
+    // CALCULATE ELEMENT BOUNDS
+
+    for (uint32_t i = 0; i < count; i++) {
+        const ElementGPU E = EM.gpuData(i);
+
+        bounds[i].draw = getDrawBounds(E);
+        bounds[i].needsBackdrop = requiresBackdrop(E);
+        bounds[i].sample = bounds[i].needsBackdrop ? getSampleBounds(E) : glm::vec4(0.0f);
+    }
+
+    // RESOLVE DEPENDENCIES
+
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t layer = 0;
+
+        const auto& B = bounds[i];
+
+        for (uint32_t j = 0; j < i; j++) {
+            const auto& A = bounds[j];
+
+            // READ AFTER WRITE
+            bool RAW = B.needsBackdrop && boundsIntersect(A.draw, B.sample);
+
+            // WRITE AFTER READ
+            bool WAR = A.needsBackdrop && boundsIntersect(A.sample, B.draw);
+
+            // WRITE AFTER WRITE
+            bool WAW = boundsIntersect(A.draw, B.draw);
+
+            if (RAW) {
+                layer = std::max(layer, layerIndices[j] + 1);
+            }
+            else if (WAR || WAW) {
+                layer = std::max(layer, layerIndices[j]);
+            }
+        }
+
+        layerIndices[i] = layer;
+
+        // ASSIGN ELEMENT TO LAYER
+
+        if (layers.size() <= layer) layers.resize(layer + 1);
+
+        layers[layer].elements.push_back(i);
+        layers[layer].needsBackdrop |= B.needsBackdrop;
+    }
+
+    return layers;
 }

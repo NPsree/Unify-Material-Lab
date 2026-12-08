@@ -303,15 +303,74 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
 
-    // Sequential element composition
+    // const auto layers = buildRenderLayers();
+    // static bool printed = false;
+    // if (!printed) {
+    //     std::cout << "\nComposition layers: " << layers.size() << '\n';
+    //     for (uint32_t i = 0; i < layers.size(); i++) {
+    //         std::cout << "Layer " << i << " | Backdrop: " << layers[i].needsBackdrop << " | Elements: ";
+    //         for (uint32_t index : layers[i].elements) std::cout << index << ' ';
+    //         std::cout << '\n';
+    //     }
+    //     printed = true;
+    // }
+
+    // // Sequential element composition
+    // renderPassInfo.renderPass = sceneLoadRenderPass;
+    // renderPassInfo.clearValueCount = 0;
+    // renderPassInfo.pClearValues = nullptr;
+    // for (const auto& layer : layers) {
+    //     if (layer.needsBackdrop) captureBackdrop(commandBuffer);
+    //     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    //     bindMaterialPipeline();
+    //     for (uint32_t index : layer.elements) {
+    //         vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
+    //     }
+    //     vkCmdEndRenderPass(commandBuffer);
+    // }
+
+    // AUTOMATIC LAYER COMPOSITION
+    static const char* mode = std::getenv("UNIFY_SEQUENTIAL");
+    static const bool sequential = mode && std::strcmp(mode, "1") == 0;
+    std::vector<RenderLayer> layers;
+    if (sequential) {
+        for (uint32_t i = 0; i < EM.count(); i++) {
+            layers.push_back({{i}, true});
+        }
+    }
+    else {
+        layers = buildRenderLayers();
+    }
+
+    // DEBUG INFORMATION
+    static bool printed = false;
+    if (!printed) {
+        uint32_t captures = 0;
+        for (const auto& layer : layers) {
+            if (layer.needsBackdrop) captures++;
+        }
+        std::cout << "\nComposition mode: " << (sequential ? "Sequential" : "Automatic") << '\n';
+        std::cout << "Composition layers: " << layers.size() << '\n';
+        std::cout << "Backdrop captures: " << captures << '\n';
+        for (uint32_t i = 0; i < layers.size(); i++) {
+            std::cout << "Layer " << i << " | Backdrop: " << layers[i].needsBackdrop << " | Elements: ";
+            for (uint32_t index : layers[i].elements) std::cout << index << ' ';
+            std::cout << '\n';
+        }
+        printed = true;
+    }
+
+    // RENDER LAYERS
     renderPassInfo.renderPass = sceneLoadRenderPass;
     renderPassInfo.clearValueCount = 0;
     renderPassInfo.pClearValues = nullptr;
-    for (uint32_t i = 0; i < static_cast<uint32_t>(EM.count()); i++) {
-        captureBackdrop(commandBuffer);
+    for (const auto& layer : layers) {
+        if (layer.needsBackdrop) captureBackdrop(commandBuffer);
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();
-        vkCmdDraw(commandBuffer, 4, 1, 0, i + 1);
+        for (uint32_t index : layer.elements) {
+            vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
+        }
         vkCmdEndRenderPass(commandBuffer);
     }
 

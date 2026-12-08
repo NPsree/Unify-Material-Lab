@@ -54,6 +54,12 @@ private:
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> backdropTextures{};
 
     // Composition resources
+
+    struct RenderLayer {
+        std::vector<uint32_t> elements;
+        bool needsBackdrop = false;
+    };
+
     VkRenderPass sceneRenderPass = VK_NULL_HANDLE;
     VkRenderPass sceneLoadRenderPass = VK_NULL_HANDLE;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> sceneTextures{};
@@ -127,6 +133,11 @@ private:
     void prepareSceneForPresentation(VkCommandBuffer commandBuffer);
     void captureBackdrop(VkCommandBuffer commandBuffer);
     void prepareBackdropForFrame(VkCommandBuffer commandBuffer);
+    bool requiresBackdrop(const ElementGPU& element) const;
+    glm::vec4 getDrawBounds(const ElementGPU& E) const;
+    float getRippleMagnitudeBound(const ElementGPU& E) const;
+    glm::vec4 getSampleBounds(const ElementGPU& E) const;
+    std::vector<RenderLayer> buildRenderLayers() const;
 
     // Material Methods
     void createMaterialBuffer();
