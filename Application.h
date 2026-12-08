@@ -117,6 +117,12 @@ private:
     std::vector<uint64_t> shaderProfileTotals;
     std::vector<uint64_t> shaderProfileCounts;
 
+    // Noise lattice cache
+    VkDeviceSize noiseCacheBytes = 0;
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> noiseCacheBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> noiseCacheMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> noiseCacheMapped{};
+
     // ====================================================================================================================================================//
     // METHODS                                                                                                                                             // 
     // ====================================================================================================================================================//
@@ -201,6 +207,11 @@ private:
     void readShaderProfile(uint32_t frameIndex);
     void printShaderProfile();
     void destroyShaderProfileBuffers();
+
+    // Noise lattice cache methods
+    void createNoiseCache();
+    void updateNoiseCache();
+    void destroyNoiseCache();
 
     void cleanup();
 

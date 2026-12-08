@@ -1,4 +1,4 @@
-Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quintic) {
+Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quintic, int cacheSlot) {
     
     NOISE_BEGIN(0);
     ivec3 cell = ivec3(floor(point));
@@ -8,7 +8,11 @@ Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quin
     NOISE_BEGIN(1);
     vec4 lower;
     vec4 upper;
-    hashCorners3D(cell, seed, lower, upper);
+
+    #ifdef UNIFY_NOISE_CACHE
+        if (!loadCachedCorners(cell, seed, cacheSlot, lower, upper))
+    #endif
+    {hashCorners3D(cell, seed, lower, upper);}
     NOISE_END(1);
 
     NOISE_BEGIN(2);
@@ -19,8 +23,12 @@ Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quin
     return result;
 }
 
+Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient, bool quintic) {
+    return valueNoise3D(point, seed, calculateGradient, quintic, -1);
+}
+
 Function3D valueNoise3D(vec3 point, uint seed, bool calculateGradient) {
-    return valueNoise3D(point, seed, calculateGradient, false);
+    return valueNoise3D(point, seed, calculateGradient, false, -1);
 }
 
 Function3D gradientNoise3D(vec3 point, uint seed, bool calculateGradient) {

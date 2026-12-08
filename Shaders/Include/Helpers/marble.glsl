@@ -1,4 +1,4 @@
-Function marbleWave(vec2 point, float frequency, float turbulence, float speed, uint seed, bool calculateGradient) {
+Function marbleWave(vec2 point, float frequency, float turbulence, float speed, uint seed, bool calculateGradient, bool useCache) {
     const float TAU = 6.28318530718;
 
     float scale = frequency / sqrt(panelSize.x * panelSize.y);
@@ -12,8 +12,8 @@ Function marbleWave(vec2 point, float frequency, float turbulence, float speed, 
     if (turbulence > 0.0) {
         vec3 p = vec3(position * 0.5, frame.time * speed);
 
-        Function3D primary = valueNoise3D(p, seed, calculateGradient);
-        Function3D detail = valueNoise3D(p * vec3(2.1, 2.1, 1.3) + vec3(13.0), seed, calculateGradient);
+        Function3D primary = valueNoise3D(p, seed, calculateGradient, false, useCache ? 0 : -1);
+        Function3D detail = valueNoise3D(p * vec3(2.1, 2.1, 1.3) + vec3(13.0), seed, calculateGradient, false, useCache ? 1 : -1);
 
         float noise = mix(primary.value, detail.value, 0.25);
 
@@ -33,4 +33,8 @@ Function marbleWave(vec2 point, float frequency, float turbulence, float speed, 
     if (calculateGradient) gradient = -sin(phase) * TAU * phaseGradient;
 
     return Function(value, gradient);
+}
+
+Function marbleWave(vec2 point, float frequency, float turbulence, float speed, uint seed, bool calculateGradient) {
+    return marbleWave(point, frequency, turbulence, speed, seed, calculateGradient, false);
 }

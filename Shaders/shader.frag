@@ -36,6 +36,7 @@ layout(set = 0, binding = 12) uniform sampler2D backdrop;
 #include "Include/Material/properties.glsl"
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
+#include "Include/Helpers/noiseCache.glsl"
 #include "Include/Helpers/noise.glsl"
 #include "Include/Helpers/marble.glsl"
 #include "Include/MatMap/matmaps.glsl"

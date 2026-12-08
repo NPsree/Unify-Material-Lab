@@ -24,6 +24,7 @@ void Application::initVulkan() {
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
+    createNoiseCache();
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
@@ -697,11 +698,8 @@ void Application::createDescriptorSetLayout() {
 
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
-    #ifdef UNIFY_SHADER_PROFILE
-        std::array<VkDescriptorSetLayoutBinding, 14> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
-    #else
-        std::array<VkDescriptorSetLayoutBinding, 13> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
-    #endif
+    std::vector<VkDescriptorSetLayoutBinding> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
+    bindings.resize(13);
     for (uint32_t i = 4; i < 8; i++) {
         bindings[i] = backgroundBinding;
         bindings[i].binding = i;
@@ -725,9 +723,17 @@ void Application::createDescriptorSetLayout() {
     bindings[12].binding = 12;
 
     #ifdef UNIFY_SHADER_PROFILE
-        bindings[13] = elementBinding;
-        bindings[13].binding = 13;
-        bindings[13].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutBinding profileBinding = elementBinding;
+        profileBinding.binding = 13;
+        profileBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings.push_back(profileBinding);
+    #endif
+
+    #ifdef UNIFY_NOISE_CACHE
+        VkDescriptorSetLayoutBinding cacheBinding = elementBinding;
+        cacheBinding.binding = 14;
+        cacheBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings.push_back(cacheBinding);
     #endif
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
@@ -746,6 +752,9 @@ void Application::createDescriptorPool() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 4;
     #ifdef UNIFY_SHADER_PROFILE
+        poolSizes[1].descriptorCount += MAX_FRAMES_IN_FLIGHT;
+    #endif
+    #ifdef UNIFY_NOISE_CACHE
         poolSizes[1].descriptorCount += MAX_FRAMES_IN_FLIGHT;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -872,6 +881,22 @@ void Application::createDescriptorSets() {
 
             vkUpdateDescriptorSets(device->getDevice(), 1, &profileWrite, 0, nullptr);
         }
+
+        if (noiseCacheBytes != 0) {
+            VkDescriptorBufferInfo cacheInfo{};
+            cacheInfo.buffer = noiseCacheBuffers[i];
+            cacheInfo.range = noiseCacheBytes;
+
+            VkWriteDescriptorSet cacheWrite{};
+            cacheWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            cacheWrite.dstSet = descriptorSets[i];
+            cacheWrite.dstBinding = 14;
+            cacheWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            cacheWrite.descriptorCount = 1;
+            cacheWrite.pBufferInfo = &cacheInfo;
+
+            vkUpdateDescriptorSets(device->getDevice(), 1, &cacheWrite, 0, nullptr);
+        }
     }
     std::cout << "Descriptor sets: " << descriptorSets.size() << '\n';
 }
@@ -901,6 +926,7 @@ void Application::updateUniformBuffer() {
     frameUniforms.time = animationTime();
     frameUniforms.brightness = 1.0f;
     memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));
+    updateNoiseCache();
 }
 
 void Application::destroyUniformResources() {
@@ -1379,6 +1405,7 @@ void Application::cleanup() {
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
     destroyUniformResources();
     destroyShaderProfileBuffers();
+    destroyNoiseCache();
     destroyBlurTargets();
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);

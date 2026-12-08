@@ -26,6 +26,7 @@ add_executable(unify-material-lab
     VulkanInstance.cpp
     Window.cpp
     ShaderProfile.cpp
+    NoiseCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
@@ -57,6 +58,7 @@ file(MAKE_DIRECTORY "${SHADER_BINARY_DIR}")
 
 option(UNIFY_SHADER_PROFILE "Enable shader clock profiling" OFF)
 option(UNIFY_PROFILE_NOISE "Profile procedural noise functions" OFF)
+option(UNIFY_NOISE_CACHE "Enable experimental noise lattice cache" OFF)
 
 if(UNIFY_SHADER_PROFILE)
     target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHADER_PROFILE=1)
@@ -65,6 +67,11 @@ if(UNIFY_SHADER_PROFILE)
         target_compile_definitions(unify-material-lab PRIVATE UNIFY_PROFILE_NOISE=1)
         list(APPEND SHADER_PROFILE_FLAGS -DUNIFY_PROFILE_NOISE=1)
     endif()
+endif()
+
+if(UNIFY_NOISE_CACHE)
+    target_compile_definitions(unify-material-lab PRIVATE UNIFY_NOISE_CACHE=1)
+    list(APPEND SHADER_PROFILE_FLAGS -DUNIFY_NOISE_CACHE=1)
 endif()
 
 function(compile_shader SOURCE OUTPUT)
