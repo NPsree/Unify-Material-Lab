@@ -26,6 +26,7 @@ void Application::initVulkan() {
     backgroundTexture = loadTexture("Assets/test.jpg");
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
+    createBlurTargets();
     generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
@@ -243,8 +244,10 @@ void Application::destroyRenderFinishedSemaphores() {
 
 void Application::recreateSwapChain() {
     swapChain->recreateSwapChain(window, surface, device);
+    destroyBlurTargets();
     destroySceneTargets();
     createSceneTargets();
+    createBlurTargets();
     updateSceneDescriptors();
     destroyRenderFinishedSemaphores();
     createRenderFinishedSemaphores();
@@ -1279,6 +1282,7 @@ void Application::cleanup() {
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
     destroyUniformResources();
+    destroyBlurTargets();
     destroyBlurPipeline();
     for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);

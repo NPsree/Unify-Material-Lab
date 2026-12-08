@@ -49,6 +49,44 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
     return texture;
 }
 
+void Application::createBlurTargets() {
+    VkExtent2D fullExtent = swapChain->getExtent();
+
+    for (auto& targets : blurTargets) {
+        VkExtent2D extent = fullExtent;
+
+        // DOWNSAMPLE AND OUTPUT TARGETS
+
+        for (uint32_t i = 0; i < 4; i++) {
+            extent.width = std::max(1u, extent.width / 2);
+            extent.height = std::max(1u, extent.height / 2);
+
+            targets.down[i] = createBlurTarget(extent);
+            targets.output[i] = createBlurTarget(fullExtent);
+        }
+
+        // INTERMEDIATE UPSAMPLE TARGETS
+
+        uint32_t tempIndex = 0;
+
+        for (int depth = 1; depth <= 4; depth++) {
+            for (int level = depth - 1; level > 0; level--) {
+                targets.intermediate[tempIndex++] = createBlurTarget(targets.down[level - 1].extent);
+            }
+        }
+    }
+
+    std::cout << "Blur targets: " << blurTargets.size() << " x 14 images | " << fullExtent.width << " x " << fullExtent.height << '\n';
+}
+
+void Application::destroyBlurTargets() {
+    for (auto& targets : blurTargets) {
+        for (auto& texture : targets.down) destroyTexture(texture);
+        for (auto& texture : targets.intermediate) destroyTexture(texture);
+        for (auto& texture : targets.output) destroyTexture(texture);
+    }
+}
+
 void Application::createBlurPipeline() {
     VkDevice logicalDevice = device->getDevice();
 

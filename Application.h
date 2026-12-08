@@ -55,9 +55,14 @@ private:
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
     VkPipeline blurPipeline = VK_NULL_HANDLE;
+    struct BlurTargets {
+        std::array<Texture, 4> down{};
+        std::array<Texture, 6> intermediate{};
+        std::array<Texture, 4> output{};
+    };
+    std::array<BlurTargets, MAX_FRAMES_IN_FLIGHT> blurTargets{};
 
     // Composition resources
-
     struct RenderLayer {
         std::vector<uint32_t> elements;
         bool needsBackdrop = false;
@@ -128,6 +133,8 @@ private:
     void generateBackgroundBlur();
     void createBlurPipeline();
     void destroyBlurPipeline();
+    void createBlurTargets();
+    void destroyBlurTargets();
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);
