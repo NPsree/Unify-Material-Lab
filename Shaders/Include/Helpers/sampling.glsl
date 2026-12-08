@@ -114,54 +114,30 @@ vec4 sampleTex(sampler2D tex, vec2 point) {
     return texture(tex, backgroundUV);
 }
 
-vec4 sampleBlurLevel(int level, vec2 texUV, vec2 dx, vec2 dy) {
+vec4 sampleBlurLevel(int level, vec2 uv) {
     switch (level) {
-        case 0: return textureGrad(source, texUV, dx, dy);
-        case 1: return textureLod(blur1, texUV, 0.0);
-        case 2: return textureLod(blur2, texUV, 0.0);
-        case 3: return textureLod(blur3, texUV, 0.0);
-        default: return textureLod(blur4, texUV, 0.0);
+        case  0: return textureLod(backdrop, uv, 0.0);
+        case  1: return textureLod(blur1,    uv, 0.0);
+        case  2: return textureLod(blur2,    uv, 0.0);
+        case  3: return textureLod(blur3,    uv, 0.0);
+        default: return textureLod(blur4,    uv, 0.0);
     }
-}
-
-vec4 sampleStaticBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
-    vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
-
-    vec2 scale = coverScale();
-    vec2 texUV = (backgroundUV - 0.5) * scale + 0.5;
-
-    float level = clamp(blurLevel, 0.0, 4.0);
-
-    int lower = int(floor(level));
-    float fraction = level - float(lower);
-
-    vec2 dx = vec2(0.0);
-    vec2 dy = vec2(0.0);
-
-    if (lower == 0) {
-        vec2 gradientScale = (sourceRect.zw / panelSize) * scale;
-
-        dx = pointDx * gradientScale;
-        dy = pointDy * gradientScale;
-    }
-
-    vec4 c1 = sampleBlurLevel(lower, texUV, dx, dy);
-
-    if (fraction == 0.0) return c1;
-
-    vec4 c2 = sampleBlurLevel(lower + 1, texUV, dx, dy);
-
-    return mix(c1, c2, fraction);
 }
 
 vec4 sampleBackdrop(vec2 point) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
-
     return textureLod(backdrop, backgroundUV, 0.0);
 }
 
-vec4 sampleBlurred(vec2 point, float blurLevel, vec2 pointDx, vec2 pointDy) {
-    return sampleBackdrop(point);
+vec4 sampleBlurred(vec2 point, float blurLevel) {
+    vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
+    float level       = clamp(blurLevel, 0.0, 4.0);
+    int lower         = int(floor(level));
+    float fraction    = level - float(lower);
+    vec4 c1           = sampleBlurLevel(lower, backgroundUV);
+    if (fraction     == 0.0) return c1;
+    vec4 c2           = sampleBlurLevel(lower + 1, backgroundUV);
+    return mix(c1, c2, fraction);
 }
 
 float blurFromPath(float pathLength) {

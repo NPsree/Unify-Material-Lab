@@ -28,7 +28,6 @@ void Application::initVulkan() {
     createBlurPipeline();
     createBlurTargets();
     createBlurDescriptors();
-    generateBackgroundBlur();
     createDescriptorPool();
     createDescriptorSets();
     updateSceneDescriptors();
@@ -767,8 +766,8 @@ void Application::createDescriptorSets() {
         matMapWrite.pBufferInfo = &matMapInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &matMapWrite, 0, nullptr);
 
-        // Blurred Background Descriptors
-        std::array<Texture*, 6> textures = {&backgroundTexture, &environmentTexture, &blurTextures[0], &blurTextures[1], &blurTextures[2], &blurTextures[3]};
+        // Background and Environment Descriptors
+        std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
         for (uint32_t j = 0; j < textures.size(); j++) {
             VkDescriptorImageInfo imageInfo{};
             imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1291,7 +1290,6 @@ void Application::cleanup() {
     destroyUniformResources();
     destroyBlurTargets();
     destroyBlurPipeline();
-    for (auto& texture : blurTextures) destroyTexture(texture);
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
     destroyElementBuffers();

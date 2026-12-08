@@ -89,12 +89,7 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
 
     vec2 samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
 
-    vec2 sampleDx = vec2(0.0);
-    vec2 sampleDy = vec2(0.0);
-
-    if (blurLevel < 1.0) refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
-
-    vec3 background = sampleBlurred(samplePoint, blurLevel, sampleDx, sampleDy).rgb;
+    vec3 background = sampleBlurred(samplePoint, blurLevel).rgb;
 
     vec3 reflected = reflection * F_C * reflectionStrength;
     vec3 transmitted = background * (1.0 - F_C) * transmissionStrength;

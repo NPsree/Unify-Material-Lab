@@ -50,7 +50,6 @@ private:
     // Media textures
     Texture backgroundTexture;
     Texture environmentTexture; 
-    std::array<Texture, 4> blurTextures{};
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> backdropTextures{};
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
@@ -140,7 +139,6 @@ private:
     Texture loadTexture(const char* path, bool environment = false);
     void destroyTexture(Texture& texture);
     Texture createBlurTarget(VkExtent2D extent);
-    void generateBackgroundBlur();
     void createBlurPipeline();
     void destroyBlurPipeline();
     void createBlurTargets();

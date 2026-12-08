@@ -130,20 +130,32 @@ void Application::updateSceneDescriptors() {
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         VkDescriptorImageInfo imageInfo{};
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        imageInfo.imageView = sceneTextures[i].view;
         imageInfo.sampler = backgroundTexture.sampler;
 
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstSet = descriptorSets[i];
-        write.dstBinding = 11;
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.descriptorCount = 1;
         write.pImageInfo = &imageInfo;
+
+        // SCENE
+        imageInfo.imageView = sceneTextures[i].view;
+        write.dstBinding = 11;
         vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
+
+        // BACKDROP
         imageInfo.imageView = backdropTextures[i].view;
         write.dstBinding = 12;
         vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
+
+        // DYNAMIC BLUR LEVELS
+
+        for (uint32_t level = 0; level < 4; level++) {
+            imageInfo.imageView = blurTargets[i].output[level].view;
+            write.dstBinding = 4 + level;
+            vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
+        }
     }
 }
 
@@ -182,8 +194,12 @@ static VkImageMemoryBarrier compositionBarrier(VkImage image, VkImageLayout oldL
 }
 
 void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
-    VkImageMemoryBarrier barrier = compositionBarrier(backdropTextures[currentFrame].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
-    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    std::array<VkImageMemoryBarrier, 5> barriers{};
+    barriers[0] = compositionBarrier(backdropTextures[currentFrame].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
+    for (uint32_t i = 0; i < 4; i++) {
+        barriers[i + 1] = compositionBarrier(blurTargets[currentFrame].output[i].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
+    }
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
 void Application::captureBackdrop(VkCommandBuffer commandBuffer) {

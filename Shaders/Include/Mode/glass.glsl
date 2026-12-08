@@ -33,12 +33,7 @@ vec3 shadeGlass(SurfaceData S) {
 
         float blurLevel = blurFromPath(pathLength);
 
-        vec2 sampleDx = vec2(0.0);
-        vec2 sampleDy = vec2(0.0);
-
-        if (blurLevel < 1.0) refractedBackgroundGradients(S, I, T, eta, sBg, sampleDx, sampleDy);
-
-        vec4 tex = sampleBlurred(samplePoint, blurLevel, sampleDx, sampleDy);
+        vec4 tex = sampleBlurred(samplePoint, blurLevel);
 
         float trans = transmission(pathLength, spectralMask);
 
