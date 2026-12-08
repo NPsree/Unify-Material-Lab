@@ -355,7 +355,10 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
             static const char* fullBlurEnv = std::getenv("UNIFY_FULL_BLUR");
             static const bool fullBlur = fullBlurEnv && std::strcmp(fullBlurEnv, "1") == 0;
             uint32_t blurMask = fullBlur ? 0b1111u : getRequiredBlurMask(layer);
-            recordBackdropBlur(commandBuffer, blurMask);
+            static const char* fullRegionEnv = std::getenv("UNIFY_FULL_BLUR_REGION");
+            static const bool fullRegion = fullRegionEnv && std::strcmp(fullRegionEnv, "1") == 0;
+            VkRect2D blurRegion = fullRegion ? VkRect2D{{0, 0}, swapChain->getExtent()} : getBlurOutputRegion(layer);
+            recordBackdropBlur(commandBuffer, blurMask, blurRegion);
         }
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();

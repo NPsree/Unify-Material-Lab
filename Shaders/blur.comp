@@ -7,14 +7,21 @@ layout(rgba16f, set = 0, binding = 1) uniform writeonly image2D destination;
 
 layout(push_constant) uniform BlurParameters {
     uint upsample;
+    uint offsetX;
+    uint offsetY;
+    uint width;
+    uint height;
 } params;
 
 void main() {
-    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    uvec2 localPixel = gl_GlobalInvocationID.xy;
+
+    if (localPixel.x >= params.width || localPixel.y >= params.height) return;
+
+    ivec2 pixel = ivec2(localPixel) + ivec2(params.offsetX, params.offsetY);
     ivec2 size = imageSize(destination);
 
-    if (any(greaterThanEqual(pixel, size)))
-        return;
+    if (any(greaterThanEqual(pixel, size))) return;
 
     vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
     vec2 h = 0.5 / vec2(textureSize(source, 0));

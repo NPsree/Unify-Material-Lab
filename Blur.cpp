@@ -137,7 +137,7 @@ void Application::createBlurPipeline() {
     VkPushConstantRange pushRange{};
     pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
     pushRange.offset = 0;
-    pushRange.size = sizeof(uint32_t);
+    pushRange.size = 5 * sizeof(uint32_t);
 
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -314,7 +314,7 @@ void Application::destroyBlurDescriptors() {
     for (auto& targets : blurTargets) targets.passes = {};
 }
 
-void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask) {
+void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
     if (mask == 0u) return;
     const auto& targets = blurTargets[currentFrame];
 
@@ -354,6 +354,18 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
             if ((mask & (1u << (passLevels[index] - 1u))) == 0u) continue;
         }
 
+        // REGION-SPECIFIC DISPATCH
+        bool finalPass = index == 4u || index == 6u || index == 9u || index == 13u;
+        VkRect2D region = {{0, 0}, pass.extent};
+        if (finalPass) region = outputRegion;
+        std::array<uint32_t, 5> params = {
+            pass.upsample,
+            static_cast<uint32_t>(region.offset.x),
+            static_cast<uint32_t>(region.offset.y),
+            region.extent.width,
+            region.extent.height
+        };
+
         // PREPARE DESTINATION IMAGE
         VkImageMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -369,8 +381,8 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
         // EXECUTE BLUR PASS
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurLayout, 0, 1, &pass.descriptorSet, 0, nullptr);
-        vkCmdPushConstants(commandBuffer, blurLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(uint32_t), &pass.upsample);
-        vkCmdDispatch(commandBuffer, (pass.extent.width + 7) / 8, (pass.extent.height + 7) / 8, 1);
+        vkCmdPushConstants(commandBuffer, blurLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(params), params.data());
+        vkCmdDispatch(commandBuffer, (region.extent.width + 7) / 8, (region.extent.height + 7) / 8, 1);
 
         // MAKE RESULT AVAILABLE FOR SAMPLING
         barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;

@@ -151,7 +151,7 @@ private:
     void destroyBlurTargets();
     void createBlurDescriptors();
     void destroyBlurDescriptors();
-    void recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask);
+    void recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
 
     // Composition methods
@@ -166,9 +166,10 @@ private:
     bool requiresBackdrop(const ElementGPU& element) const;
     glm::vec4 getDrawBounds(const ElementGPU& E) const;
     float getRippleMagnitudeBound(const ElementGPU& E) const;
-    glm::vec4 getSampleBounds(const ElementGPU& E) const;
+    glm::vec4 getSampleBounds(const ElementGPU& E, bool includeBlur = true) const;
     std::vector<RenderLayer> buildRenderLayers() const;
     glm::vec2 getBlurFootprint(uint32_t level) const;
+    VkRect2D getBlurOutputRegion(const RenderLayer& layer) const;
 
     // Material Methods
     void createMaterialBuffer();

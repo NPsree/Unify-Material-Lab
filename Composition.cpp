@@ -383,108 +383,80 @@ float Application::getRippleMagnitudeBound(const ElementGPU& E) const {
     return bound;
 }
 
-glm::vec4 Application::getSampleBounds(const ElementGPU& E) const {
+glm::vec4 Application::getSampleBounds(const ElementGPU& E, bool includeBlur) const {
     const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
     const glm::vec4 fullScreen(0.0f, 0.0f, resolution.x, resolution.y);
-
     if (!requiresBackdrop(E)) return glm::vec4(0.0f);
-
     const glm::vec4 drawBounds = getDrawBounds(E);
 
     // GEOMETRY
-
     const glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
     const glm::vec2 panelSize = size * resolution * 0.5f;
-
     const float lensScale = std::sqrt(panelSize.x * panelSize.y / 150000.0f);
     const float b = E.geometryLens.x * lensScale;
     const float n_z = E.geometryLens.y;
-
     if (!std::isfinite(b) || b <= 0.0f || n_z <= 0.0f) return fullScreen;
 
     // The Q <= 1.67 bound requires even profile exponents.
-
     if (E.geometryProfile.y > 0.0f && std::fmod(E.geometryProfile.y, 2.0f) != 0.0f) return fullScreen;
     if (E.geometryProfile.z > 0.0f && std::fmod(E.geometryProfile.z, 2.0f) != 0.0f) return fullScreen;
 
     // RIPPLE BOUND
-
     float R_max = getRippleMagnitudeBound(E);
-
     if (!std::isfinite(R_max)) return fullScreen;
 
     // DISTURBANCE BOUNDS
-
     auto disturbanceBound = [](const DisturbanceGPU& D) {
         if (D.type == 0u) return glm::vec2(0.0f);
         return glm::abs(glm::vec2(D.params.x, D.params.y));
     };
-
     glm::vec2 D = disturbanceBound(E.disturbance);
-
     float e_f = 0.0f;
     float e_o = 0.0f;
 
     // MATERIAL AND MATMAP BOUNDS
-
     MaterialID baseMaterial = E.surfaceID;
     MaterialID patchMaterial = E.surfaceID;
-
     if (E.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
         const auto& map = matMaps[E.surfaceID];
-
         baseMaterial = map.baseMaterial;
         patchMaterial = map.patchMaterial;
-
         if (map.emboss.enabled) {
             e_f = std::abs(map.emboss.e_f);
             e_o = std::abs(map.emboss.e_o);
         }
     }
-
     glm::vec2 baseDisturbance = disturbanceBound(packDisturbance(materials[baseMaterial].disturbance));
     glm::vec2 patchDisturbance = disturbanceBound(packDisturbance(materials[patchMaterial].disturbance));
-
     D += glm::max(baseDisturbance, patchDisturbance);
 
     // MAXIMUM SURFACE HEIGHT
-
     constexpr float f = 1.67f;
     float F_max = f + std::abs(E.rippleDamping.w) * n_z * R_max + e_f + D.x;
     float H_max = b * (std::pow(F_max, 1.0f / n_z) + std::abs(E.rippleDamping.z) * R_max + e_o + D.y);
     if (!std::isfinite(H_max)) return fullScreen;
 
     // MATERIAL OPTICAL DISPLACEMENT AND BLUR
-
     auto materialPadding = [&](MaterialID id) -> glm::vec2 {
         const auto& material = materials[id];
         const float infinity = std::numeric_limits<float>::infinity();
-
         float mu_max = 1.0f;
         float gap = 0.0f;
         float blurLevel = 0.0f;
-
         if (material.type == MaterialType::Metal) return glm::vec2(0.0f);
-
         if (material.type == MaterialType::Glass) {
             const auto& glass = material.glass;
-
             float mu380 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (380.0f * 380.0f);
             float mu750 = glass.refractiveIndex + glass.dispersion * 1000000.0f / (750.0f * 750.0f);
-
             if (std::min(mu380, mu750) <= 1.0001f) return glm::vec2(infinity);
-
             mu_max = std::max(mu380, mu750);
             gap = glass.backgroundGap;
 
             // MAXIMUM PATH-DEPENDENT BLUR
-
             float pathMax = (H_max + b) * mu_max;
             float ratio = pathMax / std::max(2.0f * b, 0.001f);
-
             if (glass.blurPower >= 0.0f && glass.blurStrength >= 0.0f && std::isfinite(glass.blurPower) && std::isfinite(glass.blurStrength)) {
                 blurLevel = glass.blurStrength * std::pow(ratio, glass.blurPower);
-
                 if (!std::isfinite(blurLevel)) blurLevel = 4.0f;
                 else if (blurLevel > 0.0f) blurLevel += 0.001f;
             }
@@ -497,38 +469,27 @@ glm::vec4 Application::getSampleBounds(const ElementGPU& E) const {
             gap = material.iridescent.backgroundGap;
             blurLevel = material.iridescent.blurLevel;
         }
-
         if (!std::isfinite(mu_max) || mu_max <= 1.0001f || !std::isfinite(gap) || !std::isfinite(blurLevel)) return glm::vec2(infinity);
 
         // REFRACTION FOOTPRINT
-
         float L_max = H_max + b + std::abs(gap);
         float displacement = L_max * std::sqrt(mu_max * mu_max - 1.0f);
 
         // BLUR FOOTPRINT
-
         uint32_t level = static_cast<uint32_t>(std::ceil(std::clamp(blurLevel, 0.0f, 4.0f)));
-
-        glm::vec2 blurRadius = getBlurFootprint(level);
-
+        glm::vec2 blurRadius = includeBlur ? getBlurFootprint(level) : glm::vec2(0.0f);
         return glm::vec2(std::ceil(displacement * 1.001f) + 2.0f) + blurRadius;
     };
 
     // COMBINE MATERIAL SAMPLING BOUNDS
-
     glm::vec2 basePadding = materialPadding(baseMaterial);
     glm::vec2 patchPadding = materialPadding(patchMaterial);
-
     if (!std::isfinite(basePadding.x) || !std::isfinite(basePadding.y) || !std::isfinite(patchPadding.x) || !std::isfinite(patchPadding.y)) return fullScreen;
-
     glm::vec2 padding = glm::max(basePadding, patchPadding);
-
     glm::vec2 lower(drawBounds.x, drawBounds.y);
     glm::vec2 upper(drawBounds.z, drawBounds.w);
-
     lower = glm::max(glm::floor(lower - padding), glm::vec2(0.0f));
     upper = glm::min(glm::ceil(upper + padding), resolution);
-
     return glm::vec4(lower, upper);
 }
 
@@ -654,4 +615,27 @@ uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
     }
 
     return mask;
+}
+
+VkRect2D Application::getBlurOutputRegion(const RenderLayer& layer) const {
+    const VkExtent2D extent = swapChain->getExtent();
+    const glm::vec2 resolution(extent.width, extent.height);
+    glm::vec2 lower = resolution;
+    glm::vec2 upper(0.0f);
+    bool found = false;
+    for (uint32_t index : layer.elements) {
+        const ElementGPU E = EM.gpuData(index);
+        if (!requiresBackdrop(E)) continue;
+        glm::vec4 bounds = getSampleBounds(E, false);
+        lower = glm::min(lower, glm::vec2(bounds.x, bounds.y));
+        upper = glm::max(upper, glm::vec2(bounds.z, bounds.w));
+        found = true;
+    }
+    lower = glm::clamp(glm::floor(lower), glm::vec2(0.0f), resolution);
+    upper = glm::clamp(glm::ceil(upper), glm::vec2(0.0f), resolution);
+    if (!found || upper.x <= lower.x || upper.y <= lower.y) return {{0, 0}, extent};
+    VkRect2D region{};
+    region.offset = {static_cast<int32_t>(lower.x), static_cast<int32_t>(lower.y)};
+    region.extent = {static_cast<uint32_t>(upper.x - lower.x), static_cast<uint32_t>(upper.y - lower.y)};
+    return region;
 }
