@@ -440,7 +440,7 @@ void Application::markBackdropDirty(const RenderLayer& layer) {
     }
 }
 
-void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
+bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
     const auto& targets = blurTargets[activeBackdropSlot];
 
     uint32_t passIndex = 0;
@@ -519,7 +519,8 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         copyRegion = intersectBlurRegions(captureRegion, dirtyBackdropRegion);
     }
 
-    if (copyRegion.extent.width > 0 && copyRegion.extent.height > 0) {
+    bool backdropUpdated = copyRegion.extent.width > 0 && copyRegion.extent.height > 0;
+    if (backdropUpdated) {
         captureBackdrop(commandBuffer, copyRegion);
         markGPUStage(commandBuffer, "Backdrop capture");
     }
@@ -556,7 +557,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         validBlurRegions[i] = required;
     }
 
-    if (mask == 0u) return;
+    if (mask == 0u) return backdropUpdated;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
     static const bool fastDownsample = []() {
         const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
@@ -614,4 +615,5 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
         markGPUStage(commandBuffer, passNames[index]);
     }
+    return backdropUpdated;
 }

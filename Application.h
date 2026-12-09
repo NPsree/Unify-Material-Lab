@@ -102,6 +102,7 @@ private:
         std::vector<RenderLayer> layers;
         std::vector<uint8_t> elementData;
         std::vector<uint8_t> animatedElements;
+        std::vector<glm::vec4> drawBounds;
     };
 
     bool temporalBackdropCache = false;
@@ -198,7 +199,7 @@ private:
     void destroyBlurTargets();
     void createBlurDescriptors();
     void destroyBlurDescriptors();
-    void recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
+    bool recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
 
     // Composition methods
