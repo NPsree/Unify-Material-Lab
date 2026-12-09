@@ -161,6 +161,71 @@ void Application::createElementBuffers() {
     std::cout << "Element buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << elementBufferSize << " bytes\n";
 }
 
+void Application::prepareRipples(ElementGPU& E) const {
+    #ifdef UNIFY_CPU_RIPPLES
+        E.preparedRippleInfo = glm::vec4(0.0f);
+        E.preparedRipples.fill(glm::vec4(0.0f));
+        E.preparedRippleFactors.fill(glm::vec2(0.0f));
+
+        if (E.rippleTiming.w <= 0.0f) return;
+
+        glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+        glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
+        glm::vec2 panelSize = size * 0.5f * resolution;
+
+        float lensScale = std::sqrt(panelSize.x * panelSize.y / 150000.0f);
+
+        float amplitude = E.rippleStrength.x;
+        float amp_w = E.rippleStrength.y;
+        float amp_d = E.rippleStrength.z;
+        float n_r = E.rippleStrength.w;
+
+        float v_wave = E.rippleSpatial.x * lensScale;
+        float rate_exp = E.rippleSpatial.y;
+
+        float d_w = E.rippleDamping.x;
+        float d_d = E.rippleDamping.y;
+
+        float timeScale = E.rippleTiming.x;
+        float t_m = E.rippleTiming.y;
+        float t_e = E.rippleTiming.z;
+
+        float onsetRate = E.rippleEnvelope.x;
+        float chargeRate = E.rippleEnvelope.y;
+
+        uint32_t count = 0;
+        float rippleBound = 0.0f;
+
+        for (const auto& event : E.ripples) {
+            if (event.z < 0.0f) continue;
+
+            float age = std::max(frameUniforms.time - event.z, 0.0f);
+            float td = std::clamp(age * timeScale, 0.0f, t_m);
+            float peakAt = event.z + t_m / timeScale;
+            float waveStart = std::max(peakAt, event.w);
+            float tw = event.w >= 0.0f ? std::max((frameUniforms.time - waveStart) * timeScale, 0.0f) : 0.0f;
+
+            if (tw >= t_e) continue;
+
+            glm::vec2 origin = (glm::vec2(event) - 0.5f) * size * resolution * 0.5f;
+
+            float radius = tw > 0.0f ? v_wave * std::pow(tw, rate_exp) : 0.0f;
+            float dropFactor = amp_d * std::exp(-d_d * tw * tw);
+            float waveFactor = tw > 0.0f ? amp_w * (1.0f - std::exp(-onsetRate * tw)) * std::exp(-d_w * tw) : 0.0f;
+            float chargeFactor = amplitude * (1.0f - std::exp(-chargeRate * td));
+
+            E.preparedRipples[count] = glm::vec4(origin, radius, chargeFactor);
+            E.preparedRippleFactors[count] = glm::vec2(dropFactor, waveFactor);
+
+            rippleBound += chargeFactor * std::pow(dropFactor + waveFactor, n_r);
+
+            count++;
+        }
+
+        E.preparedRippleInfo = glm::vec4(float(count), rippleBound, 0.0f, 0.0f);
+    #endif
+}
+
 void Application::updateElementBuffer() {
     if (sizeof(ElementGPU) * EM.count() != elementBufferSize) {
         throw std::runtime_error("Element buffer size has changed!");
@@ -177,6 +242,9 @@ void Application::updateElementBuffer() {
         else {
             throw std::runtime_error("Invalid element surface type!");
         }
+        #ifdef UNIFY_CPU_RIPPLES
+            prepareRipples(data);
+        #endif
         memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
     }
 }
@@ -528,8 +596,8 @@ void Application::drawOffscreenFrame() {
     vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     readGPUTimestamps();
     readShaderProfile(currentFrame);
-    updateElementBuffer();
     updateUniformBuffer();
+    updateElementBuffer();
     vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
     recordCommandBuffer(commandBuffers[currentFrame], currentFrame);
@@ -562,8 +630,8 @@ void Application::drawFrame() {
         throw std::runtime_error("failed to acquire swap chain image!");
     }
 
-    updateElementBuffer();
     updateUniformBuffer();
+    updateElementBuffer();
     vkResetFences(device->getDevice(), 1, &inFlightFences[currentFrame]);
 
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);

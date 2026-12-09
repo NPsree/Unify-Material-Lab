@@ -20,9 +20,22 @@ struct alignas(16) ElementGPU {
     glm::vec4 rippleTiming;
     glm::vec4 rippleEnvelope;
     DisturbanceGPU disturbance;
+
+#ifdef UNIFY_CPU_RIPPLES
+    alignas(16) glm::vec4 preparedRippleInfo;
+    std::array<glm::vec4, 10> preparedRipples;
+    std::array<glm::vec2, 10> preparedRippleFactors;
+#endif
 };
 
+#ifdef UNIFY_CPU_RIPPLES
+static_assert(sizeof(ElementGPU) == 624);
+static_assert(offsetof(ElementGPU, preparedRippleInfo) == 368);
+static_assert(offsetof(ElementGPU, preparedRipples) == 384);
+static_assert(offsetof(ElementGPU, preparedRippleFactors) == 544);
+#else
 static_assert(sizeof(ElementGPU) == 368);
+#endif
 static_assert(offsetof(ElementGPU, position) == 0);
 static_assert(offsetof(ElementGPU, size) == 8);
 static_assert(offsetof(ElementGPU, colour) == 16);

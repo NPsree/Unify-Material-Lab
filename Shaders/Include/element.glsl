@@ -21,6 +21,13 @@ struct ElementGPU {
     vec4 rippleEnvelope;
 
     DisturbanceGPU disturbance;
+
+    #ifdef UNIFY_CPU_RIPPLES
+        vec4 preparedRippleInfo;
+        vec4 preparedRipples[10];
+        vec2 preparedRippleFactors[10];
+    #endif
+
 };
 
 layout(std430, set = 0, binding = 1) readonly buffer ElementBuffer {

@@ -60,16 +60,27 @@ Function rippleEventFast(vec2 point, vec4 eventData, vec2 factors) {
 #endif
 
 Function ripple(vec2 point) {
-    float value    = 0.0;
-    vec2 gradient  = vec2(0.0);
-    for (int i = 0; i < fragRippleCount; i++) {
-        #ifdef UNIFY_FAST_RIPPLES
-            Function R = rippleEventFast(point, fragRipples[i], fragRippleFactors[i]);
-        #else
-            Function R = rippleEvent(point, fragRipples[i]);
-        #endif
-        value     += R.value;
-        gradient  += R.gradient;
+    float value   = 0.0;
+    vec2 gradient = vec2(0.0);
+
+#ifdef UNIFY_CPU_RIPPLES
+    int count     = int(elements[fragElementID].preparedRippleInfo.x);
+#else
+    int count     = fragRippleCount;
+#endif
+
+    for (int i = 0; i < count; i++) {
+#ifdef UNIFY_CPU_RIPPLES
+        Function R = rippleEventFast(point, elements[fragElementID].preparedRipples[i], elements[fragElementID].preparedRippleFactors[i]);
+#elif defined(UNIFY_FAST_RIPPLES)
+        Function R = rippleEventFast(point, fragRipples[i], fragRippleFactors[i]);
+#else
+        Function R = rippleEvent(point, fragRipples[i]);
+#endif
+
+        value    += R.value;
+        gradient += R.gradient;
     }
+
     return Function(value, gradient);
 }

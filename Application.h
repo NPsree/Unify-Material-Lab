@@ -162,6 +162,7 @@ private:
     void copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
     void createElementBuffers();
     void updateElementBuffer();
+    void prepareRipples(ElementGPU& E) const;
     void destroyElementBuffers();
     void createCommandBuffers();
     void createSyncObjects();

@@ -5,7 +5,7 @@
 #extension GL_ARB_shader_clock : require
 #endif
 
-#ifdef UNIFY_FAST_RIPPLES
+#if defined(UNIFY_FAST_RIPPLES) && !defined(UNIFY_CPU_RIPPLES)
 layout(location = 16) flat in vec2 fragRippleFactors[10];
 #endif
 
@@ -16,8 +16,10 @@ layout(location = 1) flat in vec4 fragProfile;
 layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragElementID;
 layout(location = 4) flat in vec4 sourceRect;
+#ifndef UNIFY_CPU_RIPPLES
 layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
+#endif
 
 #include "Include/uniforms.glsl"
 #include "Include/profiler.glsl"
