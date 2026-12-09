@@ -89,6 +89,7 @@ private:
     };
     VkRect2D validBackdropRegion{};
     VkRect2D dirtyBackdropRegion{};
+    std::array<VkRect2D, 14> validBlurRegions{};
 
     VkRenderPass sceneRenderPass = VK_NULL_HANDLE;
     VkRenderPass sceneLoadRenderPass = VK_NULL_HANDLE;

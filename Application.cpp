@@ -351,6 +351,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.pClearValues = nullptr;
     validBackdropRegion = {};
     dirtyBackdropRegion = {};
+    validBlurRegions = {};
     for (uint32_t i = 0; i < layers.size(); i++) {
         const auto& layer = layers[i];
         if (layer.needsBackdrop) {

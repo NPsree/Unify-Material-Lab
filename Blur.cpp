@@ -395,6 +395,27 @@ static VkRect2D intersectBlurRegions(VkRect2D A, VkRect2D B) {
     return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
 }
 
+static VkRect2D getAffectedDestinationRegion(VkRect2D sourceRegion, VkExtent2D sourceExtent, VkExtent2D destinationExtent) {
+    if (sourceRegion.extent.width == 0 || sourceRegion.extent.height == 0) return {};
+
+    double sx = static_cast<double>(destinationExtent.width) / sourceExtent.width;
+    double sy = static_cast<double>(destinationExtent.height) / sourceExtent.height;
+
+    constexpr int32_t halo = 2;
+
+    int32_t x0 = static_cast<int32_t>(std::floor((sourceRegion.offset.x - halo) * sx));
+    int32_t y0 = static_cast<int32_t>(std::floor((sourceRegion.offset.y - halo) * sy));
+    int32_t x1 = static_cast<int32_t>(std::ceil((sourceRegion.offset.x + static_cast<int32_t>(sourceRegion.extent.width) + halo) * sx));
+    int32_t y1 = static_cast<int32_t>(std::ceil((sourceRegion.offset.y + static_cast<int32_t>(sourceRegion.extent.height) + halo) * sy));
+
+    x0 = std::clamp(x0, 0, static_cast<int32_t>(destinationExtent.width));
+    y0 = std::clamp(y0, 0, static_cast<int32_t>(destinationExtent.height));
+    x1 = std::clamp(x1, 0, static_cast<int32_t>(destinationExtent.width));
+    y1 = std::clamp(y1, 0, static_cast<int32_t>(destinationExtent.height));
+
+    return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+}
+
 void Application::markBackdropDirty(const RenderLayer& layer) {
     for (uint32_t index : layer.elements) {
         glm::vec4 bounds = getDrawBounds(EM.gpuData(index));
@@ -496,9 +517,38 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
     validBackdropRegion = captureRegion;
     dirtyBackdropRegion = {};
-    if (mask == 0u) return;
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
 
+    // PARTIAL BLUR REGENERATION
+    static const bool reuseBlur = []() {
+        const char* env = std::getenv("UNIFY_REUSE_BLUR");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+    std::array<VkRect2D, 14> updatedBlurRegions{};
+    std::array<bool, 14> preserveBlurContents{};
+    for (uint32_t i = 0; i < 14; i++) {
+        VkRect2D required = regions[i];
+        if (required.extent.width == 0 || required.extent.height == 0) {
+            validBlurRegions[i] = {};
+            continue;
+        }
+
+        const auto& pass = targets.passes[i];
+        int32_t parent = pass.sourcePass;
+        VkRect2D sourceUpdate = parent < 0 ? copyRegion : updatedBlurRegions[parent];
+        VkExtent2D sourceExtent = parent < 0 ? fullExtent : targets.passes[parent].extent;
+        bool reusable = reuseBlur && containsBlurRegion(validBlurRegions[i], required);
+        VkRect2D update = required;
+        if (reusable) {
+            VkRect2D affected = getAffectedDestinationRegion(sourceUpdate, sourceExtent, pass.extent);
+            update = intersectBlurRegions(required, affected);
+        }
+        preserveBlurContents[i] = reusable;
+        updatedBlurRegions[i] = update;
+        validBlurRegions[i] = required;
+    }
+
+    if (mask == 0u) return
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
     static const bool fastDownsample = []() {
         const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
         return env && std::strcmp(env, "1") == 0;
@@ -518,7 +568,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
         // REGION-SPECIFIC DISPATCH
         bool finalPass = index == 4u || index == 6u || index == 9u || index == 13u;
-        VkRect2D region = regions[index];
+        VkRect2D region = updatedBlurRegions[index];
         if (region.extent.width == 0 || region.extent.height == 0) continue;
         std::array<uint32_t, 5> params = {
             pass.upsample == 0u ? (fastDownsample ? 2u : 0u) : (fastUpsample ? 3u : 1u),
@@ -531,7 +581,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         // PREPARE DESTINATION IMAGE
         VkImageMemoryBarrier barrier{};
         barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.oldLayout = preserveBlurContents[index] ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
