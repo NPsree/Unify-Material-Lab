@@ -9,6 +9,10 @@ static bool compactBlurEnabled() {
     return enabled;
 }
 
+static bool skipBlurIntermediate(VkExtent2D extent, VkExtent2D outputExtent) {
+    return compactBlurEnabled() && extent.width >= outputExtent.width && extent.height >= outputExtent.height;
+}
+
 Texture Application::createBlurTarget(VkExtent2D extent) {
     Texture texture{};
     texture.extent = extent;
@@ -77,11 +81,9 @@ void Application::createBlurTargets() {
         VkExtent2D extent = fullExtent;
 
         // DOWNSAMPLE AND OUTPUT TARGETS
-
         for (uint32_t i = 0; i < 4; i++) {
             extent.width = std::max(1u, extent.width / 2);
             extent.height = std::max(1u, extent.height / 2);
-
             targets.down[i] = createBlurTarget(extent);
             // uint32_t divisor = variableResolution ? (i < 2u ? 4u : 8u) : outputDivisor;
             uint32_t divisor = variableResolution ? ((i + 1) * (i + 1) * 2) : outputDivisor;
@@ -93,17 +95,24 @@ void Application::createBlurTargets() {
         }
 
         // INTERMEDIATE UPSAMPLE TARGETS
-
         uint32_t tempIndex = 0;
-
         for (int depth = 1; depth <= 4; depth++) {
             for (int level = depth - 1; level > 0; level--) {
-                targets.intermediate[tempIndex++] = createBlurTarget(targets.down[level - 1].extent);
+                VkExtent2D extent = targets.down[level - 1].extent;
+                VkExtent2D outputExtent = targets.output[depth - 1].extent;
+                if (!skipBlurIntermediate(extent, outputExtent)) {
+                    targets.intermediate[tempIndex] = createBlurTarget(extent);
+                }
+                tempIndex++;
             }
         }
     }
     std::cout << "Blur output resolution: " << outputExtent.width << " x " << outputExtent.height << '\n';
-    std::cout << "Blur targets: " << blurTargets.size() << " x 14 images | " << fullExtent.width << " x " << fullExtent.height << '\n';
+    uint32_t imageCount = 8;
+    for (const auto& texture : blurTargets[0].intermediate) {
+        if (texture.image != VK_NULL_HANDLE) imageCount++;
+    }
+    std::cout << "Blur targets: " << blurTargets.size() << " x " << imageCount << " images | " << fullExtent.width << " x " << fullExtent.height << '\n';
 }
 
 void Application::destroyBlurTargets() {
@@ -232,7 +241,11 @@ void Application::createBlurDescriptors() {
     VkDevice logicalDevice = device->getDevice();
 
     constexpr uint32_t passCount = 14;
-    constexpr uint32_t setCount = passCount * MAX_FRAMES_IN_FLIGHT;
+    uint32_t activePassCount = 8;
+    for (const auto& texture : blurTargets[0].intermediate) {
+        if (texture.image != VK_NULL_HANDLE) activePassCount++;
+    }
+    uint32_t setCount = activePassCount * MAX_FRAMES_IN_FLIGHT;
 
     std::array<VkDescriptorPoolSize, 2> poolSizes{};
 
@@ -254,24 +267,21 @@ void Application::createBlurDescriptors() {
 
     for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; frame++) {
         auto& targets = blurTargets[frame];
-
-        std::array<VkDescriptorSetLayout, passCount> layouts{};
-        layouts.fill(blurSetLayout);
-
-        std::array<VkDescriptorSet, passCount> sets{};
-
+        std::vector<VkDescriptorSetLayout> layouts(activePassCount, blurSetLayout);
+        std::vector<VkDescriptorSet> sets(activePassCount);
         VkDescriptorSetAllocateInfo allocation{};
         allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         allocation.descriptorPool = blurDescriptorPool;
-        allocation.descriptorSetCount = passCount;
+        allocation.descriptorSetCount = activePassCount;
         allocation.pSetLayouts = layouts.data();
 
         if (vkAllocateDescriptorSets(logicalDevice, &allocation, sets.data()) != VK_SUCCESS) throw std::runtime_error("Failed to allocate blur descriptor sets!");
 
         uint32_t passIndex = 0;
+        uint32_t descriptorIndex = 0;
 
         auto registerPass = [&](const Texture& src, const Texture& dst, uint32_t upsample, int32_t sourcePass) {
-            VkDescriptorSet set = sets[passIndex];
+            VkDescriptorSet set = sets[descriptorIndex++];
 
             VkDescriptorImageInfo srcInfo{};
             srcInfo.sampler = backgroundTexture.sampler;
@@ -311,24 +321,22 @@ void Application::createBlurDescriptors() {
 
         // UPSAMPLE PASSES
         uint32_t tempIndex = 0;
-        const bool compact = compactBlurEnabled();
         for (int depth = 1; depth <= 4; depth++) {
             const Texture* src = &targets.down[depth - 1];
             int32_t parent = depth - 1;
-            VkExtent2D outputExtent = targets.output[depth - 1].extent;
             for (int level = depth - 1; level >= 0; level--) {
                 const Texture* dst = level == 0 ? &targets.output[depth - 1] : &targets.intermediate[tempIndex++];
                 int32_t index = static_cast<int32_t>(passIndex);
-                registerPass(*src, *dst, 1, parent);
-                bool skip = compact && level > 0 && dst->extent.width >= outputExtent.width && dst->extent.height >= outputExtent.height;
-                if (!skip) {
-                    src = dst;
-                    parent = index;
+                if (dst->image == VK_NULL_HANDLE) {
+                    targets.passes[passIndex++] = {};
+                    continue;
                 }
+                registerPass(*src, *dst, 1, parent);
+                src = dst;
+                parent = index;
             }
         }
-
-        if (passIndex != passCount || tempIndex != targets.intermediate.size()) throw std::runtime_error("Invalid blur pass configuration!");
+        if (passIndex != passCount || descriptorIndex != activePassCount || tempIndex != targets.intermediate.size()) throw std::runtime_error("Invalid blur pass configuration!");
     }
 
     std::cout << "Blur descriptor sets: " << setCount << '\n';
