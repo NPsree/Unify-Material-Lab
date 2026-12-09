@@ -436,6 +436,10 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
         return env && std::strcmp(env, "1") == 0;
     }();
+    static const bool fastUpsample = []() {
+        const char* env = std::getenv("UNIFY_BLUR_FAST_UP");
+        return env && std::strcmp(env, "1") == 0;
+    }();
     for (const auto& pass : targets.passes) {
         const uint32_t index = passIndex++;
         if (index < 4u) {
@@ -450,7 +454,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         VkRect2D region = regions[index];
         if (region.extent.width == 0 || region.extent.height == 0) continue;
         std::array<uint32_t, 5> params = {
-            pass.upsample == 0u && fastDownsample ? 2u : pass.upsample,
+            pass.upsample == 0u ? (fastDownsample ? 2u : 0u) : (fastUpsample ? 3u : 1u),
             static_cast<uint32_t>(region.offset.x),
             static_cast<uint32_t>(region.offset.y),
             region.extent.width,

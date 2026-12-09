@@ -33,7 +33,7 @@ void main() {
         return;
     }
 
-    if (params.upsample == 1u) {
+    if (params.upsample == 0u || params.upsample == 2u) {
         // Downsample kernel
 
         colour = textureLod(source, uv, 0.0) * 4.0;
@@ -44,6 +44,19 @@ void main() {
         colour += textureLod(source, uv + vec2( h.x,  h.y), 0.0);
 
         colour /= 8.0;
+    }
+    if (params.upsample == 3u && all(equal(textureSize(source, 0), size))) {
+        vec2 texel = 2.0 * h;
+
+        vec4 colour = textureLod(source, uv, 0.0) * 2.0;
+
+        colour += textureLod(source, uv + vec2( 1.0,  0.2) * texel, 0.0) * 2.5;
+        colour += textureLod(source, uv + vec2(-0.2,  1.0) * texel, 0.0) * 2.5;
+        colour += textureLod(source, uv + vec2(-1.0, -0.2) * texel, 0.0) * 2.5;
+        colour += textureLod(source, uv + vec2( 0.2, -1.0) * texel, 0.0) * 2.5;
+
+        imageStore(destination, pixel, colour / 12.0);
+        return;
     }
     else {
         // Upsample kernel
