@@ -185,7 +185,7 @@ private:
     void destroySceneTargets();
     void updateSceneDescriptors();
     void prepareSceneForPresentation(VkCommandBuffer commandBuffer);
-    void captureBackdrop(VkCommandBuffer commandBuffer);
+    void captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captureRegion);
     void prepareBackdropForFrame(VkCommandBuffer commandBuffer);
     bool requiresBackdrop(const ElementGPU& element) const;
     glm::vec4 getDrawBounds(const ElementGPU& E) const;

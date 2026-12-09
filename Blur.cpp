@@ -376,10 +376,8 @@ static VkRect2D mergeBlurRegions(VkRect2D A, VkRect2D B) {
 }
 
 void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
-    if (mask == 0u) return;
     const auto& targets = blurTargets[currentFrame];
 
-    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
     uint32_t passIndex = 0;
     static constexpr const char* passNames[] = {
         "Blur 01 - Downsample 1",
@@ -431,6 +429,24 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         VkRect2D required = getRequiredSourceRegion(region, targets.passes[i].extent, targets.passes[parent].extent);
         regions[parent] = mergeBlurRegions(regions[parent], required);
     }
+
+    // BACKDROP CAPTURE REGION
+    static const bool regionalCapture = []() {
+        const char* env = std::getenv("UNIFY_REGIONAL_CAPTURE");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+
+    VkRect2D captureRegion = outputRegion;
+    if (regions[0].extent.width > 0 && regions[0].extent.height > 0) {
+        VkRect2D blurSource = getRequiredSourceRegion(regions[0], targets.passes[0].extent, fullExtent);
+        captureRegion = mergeBlurRegions(captureRegion, blurSource);
+    }
+
+    if (!regionalCapture) captureRegion = {{0, 0}, fullExtent};
+    captureBackdrop(commandBuffer, captureRegion);
+    markGPUStage(commandBuffer, "Backdrop capture");
+    if (mask == 0u) return;
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
 
     static const bool fastDownsample = []() {
         const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");

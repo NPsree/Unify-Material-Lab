@@ -202,7 +202,7 @@ void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
-void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
+void Application::captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captureRegion) {
     VkImage scene = sceneTextures[currentFrame].image;
     VkImage backdrop = backdropTextures[currentFrame].image;
 
@@ -214,12 +214,12 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer) {
 
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 
-    VkExtent2D extent = swapChain->getExtent();
-
     VkImageCopy region{};
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.extent = {extent.width, extent.height, 1};
+    region.srcOffset = {captureRegion.offset.x, captureRegion.offset.y, 0};
+    region.dstOffset = region.srcOffset;
+    region.extent = {captureRegion.extent.width, captureRegion.extent.height, 1};
 
     vkCmdCopyImage(commandBuffer, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
@@ -620,7 +620,7 @@ glm::vec2 Application::getBlurFootprint(uint32_t level) const {
     for (uint32_t i = level; i > 0; i--) {
         radius += 2.0f * texelSize[i];
     }
-    
+
     if (level > 0u) {
         const auto& outputExtent = targets.output[level - 1].extent;
         glm::vec2 outputTexelSize = resolution / glm::vec2(outputExtent.width, outputExtent.height);

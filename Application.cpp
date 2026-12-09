@@ -352,8 +352,6 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     for (uint32_t i = 0; i < layers.size(); i++) {
         const auto& layer = layers[i];
         if (layer.needsBackdrop) {
-            captureBackdrop(commandBuffer);
-            markGPUStage(commandBuffer, "Backdrop capture");
             static const char* fullBlurEnv = std::getenv("UNIFY_FULL_BLUR");
             static const bool fullBlur = fullBlurEnv && std::strcmp(fullBlurEnv, "1") == 0;
             uint32_t blurMask = fullBlur ? 0b1111u : getRequiredBlurMask(layer);
