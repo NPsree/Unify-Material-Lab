@@ -51,3 +51,13 @@ void ElementManager::release(int hit, float now) {
 
     pressedElement = -1;
 }
+
+void ElementManager::benchmarkRipple(uint32_t index, glm::vec2 uv, float now) {
+    if (index >= Elements.size()) return;
+    auto& element = Elements[index];
+    bool opened = static_cast<int>(index) == ElementOpen;
+    ElementGPU E = gpuData(index);
+    glm::vec2 point = E.position + uv * element.getSize(opened);
+    uint32_t ripple = element.beginRipple(point.x, point.y, now, opened);
+    element.endRipple(ripple, now);
+}

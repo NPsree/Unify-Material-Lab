@@ -50,9 +50,13 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
 }
 
 uint32_t Element::beginRipple(float x, float y, float now, bool opened) {
+    static const uint32_t rippleLimit = []() -> uint32_t {
+        const char* env = std::getenv("UNIFY_RIPPLE_LIMIT");
+        return env ? static_cast<uint32_t>(std::clamp(std::strtoul(env, nullptr, 10), 1ul, 10ul)) : 10u;
+    }();
     uint32_t index = nextRipple;
     ripples[index] = glm::vec4(getUV(x, y, opened), now, -1.0f);
-    nextRipple     = (nextRipple + 1) % ripples.size();
+    nextRipple     = (nextRipple + 1) % rippleLimit;
     return index;
 }
 

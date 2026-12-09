@@ -622,6 +622,10 @@ void Application::mainLoop() {
     uint64_t totalFrames = 0;
     auto start = Clock::now();
     auto lastReport = start;
+    const char* rippleBenchEnv = std::getenv("UNIFY_RIPPLE_BENCHMARK");
+    bool rippleBenchmark = headless && rippleBenchEnv && std::strcmp(rippleBenchEnv, "1") == 0;
+    float nextRippleAt = animationTime();
+    uint32_t rippleSequence = 0;
     while (headless || !glfwWindowShouldClose(window->getWindow())) {
         if (headless) {
             double duration = std::chrono::duration<double>(Clock::now() - start).count();
@@ -629,6 +633,16 @@ void Application::mainLoop() {
         }
         else {
             glfwPollEvents();
+        }
+        if (rippleBenchmark) {
+            float now = animationTime();
+            while (now >= nextRippleAt) {
+                float x = 0.2f + 0.6f * float(rippleSequence % 7) / 6.0f;
+                float y = 0.2f + 0.6f * float((rippleSequence * 3) % 7) / 6.0f;
+                EM.benchmarkRipple(0, glm::vec2(x, y), nextRippleAt);
+                nextRippleAt += 0.35f;
+                rippleSequence++;
+            }
         }
         drawFrame();
         frames++;

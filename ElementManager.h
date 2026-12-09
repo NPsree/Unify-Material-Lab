@@ -14,6 +14,7 @@ public:
     bool press(float x, float y, float now);
     void moveRipple(float x, float y);
     void release(int hit, float now);
+    void benchmarkRipple(uint32_t index, glm::vec2 uv, float now);
 
 private:
     std::vector<Element> Elements;
