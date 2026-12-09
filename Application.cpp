@@ -622,6 +622,9 @@ void Application::mainLoop() {
     uint64_t totalFrames = 0;
     auto start = Clock::now();
     auto lastReport = start;
+    const char* rippleIntervalEnv = std::getenv("UNIFY_RIPPLE_INTERVAL");
+    float rippleInterval = rippleIntervalEnv ? std::strtof(rippleIntervalEnv, nullptr) : 0.35f;
+    if (!std::isfinite(rippleInterval) || rippleInterval <= 0.0f) rippleInterval = 0.35f;
     const char* rippleBenchEnv = std::getenv("UNIFY_RIPPLE_BENCHMARK");
     bool rippleBenchmark = headless && rippleBenchEnv && std::strcmp(rippleBenchEnv, "1") == 0;
     float nextRippleAt = animationTime();
@@ -640,7 +643,7 @@ void Application::mainLoop() {
                 float x = 0.2f + 0.6f * float(rippleSequence % 7) / 6.0f;
                 float y = 0.2f + 0.6f * float((rippleSequence * 3) % 7) / 6.0f;
                 EM.benchmarkRipple(0, glm::vec2(x, y), nextRippleAt);
-                nextRippleAt += 0.35f;
+                nextRippleAt += rippleInterval;
                 rippleSequence++;
             }
         }

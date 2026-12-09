@@ -1,5 +1,9 @@
 #version 450
 
+#ifdef UNIFY_FAST_RIPPLES
+layout(location = 16) flat out vec2 fragRippleFactors[10];
+#endif
+
 #extension GL_GOOGLE_include_directive : require
 
 #include "Include/uniforms.glsl"
@@ -78,7 +82,19 @@ void main() {
 
         vec2 origin = (eventData.xy - 0.5) * size * frame.resolution * 0.5;
 
-        fragRipples[count++] = vec4(origin, td, tw);
+        #ifdef UNIFY_FAST_RIPPLES
+            float radius = tw > 0.0 ? v_wave * pow(tw, rate_exp) : 0.0;
+            float dropFactor = amp_d * exp(-d_d * tw * tw);
+            float waveFactor = tw > 0.0 ? amp_w * (1.0 - exp(-onsetRate * tw)) * exp(-d_w * tw) : 0.0;
+            float chargeFactor = amplitude * (1.0 - exp(-chargeRate * td));
+
+            fragRipples[count] = vec4(origin, radius, chargeFactor);
+            fragRippleFactors[count] = vec2(dropFactor, waveFactor);
+        #else
+            fragRipples[count] = vec4(origin, td, tw);
+        #endif
+
+        count++;
     }
 
     fragRippleCount = count;

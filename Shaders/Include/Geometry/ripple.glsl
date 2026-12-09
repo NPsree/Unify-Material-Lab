@@ -34,11 +34,40 @@ Function rippleEvent(vec2 point, vec4 eventData) {
     return Function(value, gradient);
 }
 
+#ifdef UNIFY_FAST_RIPPLES
+Function rippleEventFast(vec2 point, vec4 eventData, vec2 factors) {
+    vec2 delta           = point - eventData.xy;
+    float r2             = dot(delta, delta);
+    float D              = factors.x * exp(-c_d * r2);
+    float W              = 0.0;
+    float radialGradient = -2.0 * c_d * D;
+    if (factors.y       != 0.0) {
+        float r          = sqrt(r2);
+        float q          = r - eventData.z;
+        W                = factors.y * exp(-c_w * q * q);
+        radialGradient  += -2.0 * c_w * W * q / max(r, 0.0001);
+    }
+    float super          = W + D;
+    float factor         = eventData.w;
+    if (n_r == 1.0) {
+        return Function(factor * super, factor * radialGradient * delta);
+    }
+    float super_exp1     = powInt(super, uint(n_r - 1));
+    float value          = factor * super_exp1 * super;
+    vec2 gradient        = factor * n_r * super_exp1 * radialGradient * delta;
+    return Function(value, gradient);
+}
+#endif
+
 Function ripple(vec2 point) {
     float value    = 0.0;
     vec2 gradient  = vec2(0.0);
     for (int i = 0; i < fragRippleCount; i++) {
-        Function R = rippleEvent(point, fragRipples[i]);
+        #ifdef UNIFY_FAST_RIPPLES
+            Function R = rippleEventFast(point, fragRipples[i], fragRippleFactors[i]);
+        #else
+            Function R = rippleEvent(point, fragRipples[i]);
+        #endif
         value     += R.value;
         gradient  += R.gradient;
     }

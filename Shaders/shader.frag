@@ -5,6 +5,10 @@
 #extension GL_ARB_shader_clock : require
 #endif
 
+#ifdef UNIFY_FAST_RIPPLES
+layout(location = 16) flat in vec2 fragRippleFactors[10];
+#endif
+
 layout(location = 0) out vec4 fragColor;
 
 layout(location = 0) flat in vec4 fragLens;
