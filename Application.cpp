@@ -20,6 +20,8 @@ void Application::initVulkan() {
         return env && std::strcmp(env, "1") == 0;
     }();
     backdropSlotsPerFrame = independentBackdrops ? std::max(1u, static_cast<uint32_t>(EM.count())) : 1u;
+    const char* temporalEnv = std::getenv("UNIFY_TEMPORAL_BACKDROP");
+    temporalBackdropCache = independentBackdrops && temporalEnv && std::strcmp(temporalEnv, "1") == 0;
     createSceneTargets();
     pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv");
     presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
@@ -351,6 +353,45 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         printed = true;
     }
 
+    // TEMPORAL BACKDROP INVALIDATION
+    auto& previous = backdropHistory[currentFrame];
+    BackdropFrameHistory nextHistory{};
+    std::vector<uint8_t> elementChanged(EM.count(), 1u);
+    bool sourceChanged = true;
+    if (temporalBackdropCache) {
+        nextHistory.valid = true;
+        nextHistory.time = frameUniforms.time;
+        nextHistory.layers = layers;
+        const auto* data = static_cast<const uint8_t*>(elementBuffersMapped[currentFrame]);
+        nextHistory.elementData.assign(data, data + elementBufferSize);
+        nextHistory.animatedElements.resize(EM.count());
+        bool sameLayout = previous.valid && previous.layers.size() == layers.size();
+        if (sameLayout) {
+            for (uint32_t i = 0; i < layers.size(); i++) {
+                if (previous.layers[i].elements != layers[i].elements || previous.layers[i].needsBackdrop != layers[i].needsBackdrop) {
+                    sameLayout = false;
+                    break;
+                }
+            }
+        }
+
+        sourceChanged = !sameLayout;
+        bool comparable = previous.valid && previous.elementData.size() == nextHistory.elementData.size() && previous.animatedElements.size() == EM.count();
+        for (uint32_t i = 0; i < EM.count(); i++) {
+            nextHistory.animatedElements[i] = isBackdropContributorAnimated(EM.gpuData(i));
+            if (!comparable) continue;
+            size_t offset = i * sizeof(ElementGPU);
+            constexpr size_t headSize = offsetof(ElementGPU, surfaceType) + sizeof(uint32_t);
+            constexpr size_t tailOffset = offsetof(ElementGPU, rippleStrength);
+            constexpr size_t tailEnd = offsetof(ElementGPU, disturbance) + offsetof(DisturbanceGPU, seed) + sizeof(uint32_t);
+            bool dataChanged = std::memcmp(previous.elementData.data() + offset, data + offset, headSize) != 0 ||
+                            std::memcmp(previous.elementData.data() + offset + tailOffset, data + offset + tailOffset, tailEnd - tailOffset) != 0;
+            bool timeChanged = previous.time != frameUniforms.time;
+            bool animated = previous.animatedElements[i] || nextHistory.animatedElements[i];
+            elementChanged[i] = dataChanged || (timeChanged && animated);
+        }
+    }
+
     // RENDER LAYERS
     renderPassInfo.renderPass = sceneLoadRenderPass;
     renderPassInfo.clearValueCount = 0;
@@ -360,11 +401,16 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     validBlurRegions = {};
     for (uint32_t i = 0; i < layers.size(); i++) {
         const auto& layer = layers[i];
-        if (backdropSlotsPerFrame > 1) {
+        if (backdropSlotsPerFrame > 1 || temporalBackdropCache) {
             activeBackdropSlot = currentFrame * backdropSlotsPerFrame + i;
             validBackdropRegion = {};
             dirtyBackdropRegion = {};
             validBlurRegions = {};
+            if (temporalBackdropCache && !sourceChanged) {
+                const auto& cache = backdropCacheStates[activeBackdropSlot];
+                validBackdropRegion = cache.validRegion;
+                validBlurRegions = cache.validBlurRegions;
+            }
         }
         if (layer.needsBackdrop) {
             static const char* fullBlurEnv = std::getenv("UNIFY_FULL_BLUR");
@@ -374,6 +420,11 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
             static const bool fullRegion = fullRegionEnv && std::strcmp(fullRegionEnv, "1") == 0;
             VkRect2D blurRegion = fullRegion ? VkRect2D{{0, 0}, swapChain->getExtent()} : getBlurOutputRegion(layer);
             recordBackdropBlur(commandBuffer, blurMask, blurRegion);
+            if (temporalBackdropCache) {
+                auto& cache = backdropCacheStates[activeBackdropSlot];
+                cache.validRegion = validBackdropRegion;
+                cache.validBlurRegions = validBlurRegions;
+            }
         }
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         bindMaterialPipeline();
@@ -383,7 +434,13 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         vkCmdEndRenderPass(commandBuffer);
         if (detailedGPUProfile) markGPUStage(commandBuffer, "Layer " + std::to_string(i) + " rendering");
         markBackdropDirty(layer);
+        if (temporalBackdropCache) {
+            for (uint32_t index : layer.elements) {
+                sourceChanged |= elementChanged[index] != 0u;
+            }
+        }
     }
+    if (temporalBackdropCache) previous = std::move(nextHistory);
 
     prepareSceneForPresentation(commandBuffer);
     renderPassInfo.renderPass = swapChain->getRenderPass();

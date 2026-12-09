@@ -89,6 +89,24 @@ private:
         std::vector<uint32_t> elements;
         bool needsBackdrop = false;
     };
+
+    struct BackdropCacheState {
+        bool initialized = false;
+        VkRect2D validRegion{};
+        std::array<VkRect2D, 14> validBlurRegions{};
+    };
+
+    struct BackdropFrameHistory {
+        bool valid = false;
+        float time = 0.0f;
+        std::vector<RenderLayer> layers;
+        std::vector<uint8_t> elementData;
+        std::vector<uint8_t> animatedElements;
+    };
+
+    bool temporalBackdropCache = false;
+    std::vector<BackdropCacheState> backdropCacheStates;
+    std::array<BackdropFrameHistory, MAX_FRAMES_IN_FLIGHT> backdropHistory{};
     VkRect2D validBackdropRegion{};
     VkRect2D dirtyBackdropRegion{};
     std::array<VkRect2D, 14> validBlurRegions{};
@@ -202,6 +220,7 @@ private:
     glm::vec2 getBlurFootprint(uint32_t level) const;
     VkRect2D getBlurOutputRegion(const RenderLayer& layer) const;
     void markBackdropDirty(const RenderLayer& layer);
+    bool isBackdropContributorAnimated(const ElementGPU& E) const;
 
     // Material Methods
     void createMaterialBuffer();

@@ -97,6 +97,8 @@ void Application::createSceneTargets() {
     VkExtent2D extent = swapChain->getExtent();
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     backdropTextures.resize(MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame);
+    backdropCacheStates.assign(backdropTextures.size(), BackdropCacheState{});
+    backdropHistory = {};
     for (auto& texture : backdropTextures) {
         texture = createCompositionImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
     }
@@ -121,7 +123,6 @@ void Application::destroySceneTargets() {
         vkDestroyFramebuffer(device->getDevice(), sceneFramebuffers[i], nullptr);
         sceneFramebuffers[i] = VK_NULL_HANDLE;
         destroyTexture(sceneTextures[i]);
-        destroyTexture(backdropTextures[i]);
     }
     for (auto& texture : backdropTextures) destroyTexture(texture);
     backdropTextures.clear();
@@ -199,11 +200,15 @@ void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
     std::vector<VkImageMemoryBarrier> barriers;
     for (uint32_t i = 0; i < backdropSlotsPerFrame; i++) {
         uint32_t slot = currentFrame * backdropSlotsPerFrame + i;
+        auto& cache = backdropCacheStates[slot];
+        if (temporalBackdropCache && cache.initialized) continue;
+        cache.initialized = true;
         barriers.push_back(compositionBarrier(backdropTextures[slot].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT));
         for (uint32_t level = 0; level < 4; level++) {
             barriers.push_back(compositionBarrier(blurTargets[slot].output[level].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT));
         }
     }
+    if (barriers.empty()) return;
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
@@ -702,4 +707,45 @@ VkRect2D Application::getBlurOutputRegion(const RenderLayer& layer) const {
     region.offset = {static_cast<int32_t>(lower.x), static_cast<int32_t>(lower.y)};
     region.extent = {static_cast<uint32_t>(upper.x - lower.x), static_cast<uint32_t>(upper.y - lower.y)};
     return region;
+}
+
+bool Application::isBackdropContributorAnimated(const ElementGPU& E) const {
+    // RIPPLE ANIMATION
+    if (E.rippleTiming.w > 0.0f) {
+        float timeScale = E.rippleTiming.x;
+        float t_m = E.rippleTiming.y;
+        float t_e = E.rippleTiming.z;
+        for (const auto& event : E.ripples) {
+            if (event.z < 0.0f) continue;
+            if (event.w < 0.0f || timeScale <= 0.0f) return true;
+            float waveStart = std::max(event.z + t_m / timeScale, event.w);
+            float tw = std::max((frameUniforms.time - waveStart) * timeScale, 0.0f);
+            if (tw < t_e + 0.001f) return true;
+        }
+    }
+
+    // DISTURBANCE ANIMATION
+    auto animatedDisturbance = [](const DisturbanceGPU& D) {
+        return D.type != 0u && D.speed != 0.0f;
+    };
+    if (animatedDisturbance(E.disturbance)) return true;
+    auto animatedMaterial = [&](MaterialID id) {
+        const auto& M = materials[id];
+        if (animatedDisturbance(packDisturbance(M.disturbance))) return true;
+        if (M.type == MaterialType::Iridescent && M.iridescent.film.speed != 0.0f) return true;
+        return false;
+    };
+    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
+        return animatedMaterial(E.surfaceID);
+    }
+
+    // MATMAP ANIMATION
+    const auto& map = matMaps[E.surfaceID];
+    if (animatedMaterial(map.baseMaterial) || animatedMaterial(map.patchMaterial)) return true;
+    switch (map.type) {
+        case MatMapType::Cow: return map.cow.speed != 0.0f;
+        case MatMapType::Ladybug: return map.ladybug.speed != 0.0f;
+        case MatMapType::Marble: return map.marble.speed != 0.0f;
+        default: return true;
+    }
 }
