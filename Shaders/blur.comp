@@ -45,7 +45,8 @@ void main() {
 
         colour /= 8.0;
     }
-    if (params.upsample == 3u && all(equal(textureSize(source, 0), size))) {
+
+    else if (params.upsample == 3u && all(equal(textureSize(source, 0), size))) {
         vec2 texel = 2.0 * h;
 
         vec4 colour = textureLod(source, uv, 0.0) * 2.0;

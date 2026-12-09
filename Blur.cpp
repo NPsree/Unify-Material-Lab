@@ -547,7 +547,7 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         validBlurRegions[i] = required;
     }
 
-    if (mask == 0u) return
+    if (mask == 0u) return;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
     static const bool fastDownsample = []() {
         const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
