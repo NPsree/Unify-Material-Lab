@@ -349,6 +349,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     renderPassInfo.renderPass = sceneLoadRenderPass;
     renderPassInfo.clearValueCount = 0;
     renderPassInfo.pClearValues = nullptr;
+    validBackdropRegion = {};
+    dirtyBackdropRegion = {};
     for (uint32_t i = 0; i < layers.size(); i++) {
         const auto& layer = layers[i];
         if (layer.needsBackdrop) {
@@ -367,6 +369,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         }
         vkCmdEndRenderPass(commandBuffer);
         if (detailedGPUProfile) markGPUStage(commandBuffer, "Layer " + std::to_string(i) + " rendering");
+        markBackdropDirty(layer);
     }
 
     prepareSceneForPresentation(commandBuffer);

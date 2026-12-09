@@ -87,6 +87,8 @@ private:
         std::vector<uint32_t> elements;
         bool needsBackdrop = false;
     };
+    VkRect2D validBackdropRegion{};
+    VkRect2D dirtyBackdropRegion{};
 
     VkRenderPass sceneRenderPass = VK_NULL_HANDLE;
     VkRenderPass sceneLoadRenderPass = VK_NULL_HANDLE;
@@ -196,6 +198,7 @@ private:
     std::vector<RenderLayer> buildRenderLayers() const;
     glm::vec2 getBlurFootprint(uint32_t level) const;
     VkRect2D getBlurOutputRegion(const RenderLayer& layer) const;
+    void markBackdropDirty(const RenderLayer& layer);
 
     // Material Methods
     void createMaterialBuffer();

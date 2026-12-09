@@ -375,6 +375,41 @@ static VkRect2D mergeBlurRegions(VkRect2D A, VkRect2D B) {
     return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
 }
 
+static bool containsBlurRegion(VkRect2D A, VkRect2D B) {
+    if (A.extent.width == 0 || A.extent.height == 0) return false;
+
+    return A.offset.x <= B.offset.x && A.offset.y <= B.offset.y &&
+           A.offset.x + static_cast<int32_t>(A.extent.width) >= B.offset.x + static_cast<int32_t>(B.extent.width) &&
+           A.offset.y + static_cast<int32_t>(A.extent.height) >= B.offset.y + static_cast<int32_t>(B.extent.height);
+}
+
+static VkRect2D intersectBlurRegions(VkRect2D A, VkRect2D B) {
+    int32_t x0 = std::max(A.offset.x, B.offset.x);
+    int32_t y0 = std::max(A.offset.y, B.offset.y);
+
+    int32_t x1 = std::min(A.offset.x + static_cast<int32_t>(A.extent.width), B.offset.x + static_cast<int32_t>(B.extent.width));
+    int32_t y1 = std::min(A.offset.y + static_cast<int32_t>(A.extent.height), B.offset.y + static_cast<int32_t>(B.extent.height));
+
+    if (x1 <= x0 || y1 <= y0) return {};
+
+    return {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+}
+
+void Application::markBackdropDirty(const RenderLayer& layer) {
+    for (uint32_t index : layer.elements) {
+        glm::vec4 bounds = getDrawBounds(EM.gpuData(index));
+
+        if (bounds.z <= bounds.x || bounds.w <= bounds.y) continue;
+
+        VkRect2D region = {
+            {static_cast<int32_t>(bounds.x), static_cast<int32_t>(bounds.y)},
+            {static_cast<uint32_t>(bounds.z - bounds.x), static_cast<uint32_t>(bounds.w - bounds.y)}
+        };
+
+        dirtyBackdropRegion = mergeBlurRegions(dirtyBackdropRegion, region);
+    }
+}
+
 void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
     const auto& targets = blurTargets[currentFrame];
 
@@ -443,8 +478,24 @@ void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     }
 
     if (!regionalCapture) captureRegion = {{0, 0}, fullExtent};
-    captureBackdrop(commandBuffer, captureRegion);
-    markGPUStage(commandBuffer, "Backdrop capture");
+    static const bool reuseBackdrop = []() {
+        const char* env = std::getenv("UNIFY_REUSE_BACKDROP");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+
+    VkRect2D copyRegion = captureRegion;
+
+    if (reuseBackdrop && containsBlurRegion(validBackdropRegion, captureRegion)) {
+        copyRegion = intersectBlurRegions(captureRegion, dirtyBackdropRegion);
+    }
+
+    if (copyRegion.extent.width > 0 && copyRegion.extent.height > 0) {
+        captureBackdrop(commandBuffer, copyRegion);
+        markGPUStage(commandBuffer, "Backdrop capture");
+    }
+
+    validBackdropRegion = captureRegion;
+    dirtyBackdropRegion = {};
     if (mask == 0u) return;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
 
