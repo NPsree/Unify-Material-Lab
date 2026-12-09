@@ -95,12 +95,13 @@ void Application::createSceneRenderPass() {
 
 void Application::createSceneTargets() {
     VkExtent2D extent = swapChain->getExtent();
-
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-
+    backdropTextures.resize(MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame);
+    for (auto& texture : backdropTextures) {
+        texture = createCompositionImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+    }
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
         sceneTextures[i] = createCompositionImage(usage);
-        backdropTextures[i] = createCompositionImage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
         VkFramebufferCreateInfo framebufferInfo{};
         framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         framebufferInfo.renderPass = sceneRenderPass;
@@ -109,10 +110,8 @@ void Application::createSceneTargets() {
         framebufferInfo.width = extent.width;
         framebufferInfo.height = extent.height;
         framebufferInfo.layers = 1;
-
         if (vkCreateFramebuffer(device->getDevice(), &framebufferInfo, nullptr, &sceneFramebuffers[i]) != VK_SUCCESS) throw std::runtime_error("Failed to create scene framebuffer!");
     }
-
     std::cout << "Scene targets: " << sceneTextures.size() << " x " << extent.width << " x " << extent.height << '\n';
     std::cout << "Backdrop targets: " << backdropTextures.size() << " x " << extent.width << " x " << extent.height << '\n';
 }
@@ -124,10 +123,13 @@ void Application::destroySceneTargets() {
         destroyTexture(sceneTextures[i]);
         destroyTexture(backdropTextures[i]);
     }
+    for (auto& texture : backdropTextures) destroyTexture(texture);
+    backdropTextures.clear();
 }
 
 void Application::updateSceneDescriptors() {
-    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+    for (uint32_t i = 0; i < backdropTextures.size(); i++) {
+        uint32_t frame = i / backdropSlotsPerFrame;
         VkDescriptorImageInfo imageInfo{};
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         imageInfo.sampler = backgroundTexture.sampler;
@@ -140,7 +142,7 @@ void Application::updateSceneDescriptors() {
         write.pImageInfo = &imageInfo;
 
         // SCENE
-        imageInfo.imageView = sceneTextures[i].view;
+        imageInfo.imageView = sceneTextures[frame].view;
         write.dstBinding = 11;
         vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
 
@@ -194,26 +196,28 @@ static VkImageMemoryBarrier compositionBarrier(VkImage image, VkImageLayout oldL
 }
 
 void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
-    std::array<VkImageMemoryBarrier, 5> barriers{};
-    barriers[0] = compositionBarrier(backdropTextures[currentFrame].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
-    for (uint32_t i = 0; i < 4; i++) {
-        barriers[i + 1] = compositionBarrier(blurTargets[currentFrame].output[i].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT);
+    std::vector<VkImageMemoryBarrier> barriers;
+    for (uint32_t i = 0; i < backdropSlotsPerFrame; i++) {
+        uint32_t slot = currentFrame * backdropSlotsPerFrame + i;
+        barriers.push_back(compositionBarrier(backdropTextures[slot].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT));
+        for (uint32_t level = 0; level < 4; level++) {
+            barriers.push_back(compositionBarrier(blurTargets[slot].output[level].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT));
+        }
     }
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
 void Application::captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captureRegion) {
     VkImage scene = sceneTextures[currentFrame].image;
-    VkImage backdrop = backdropTextures[currentFrame].image;
+    VkImage backdrop = backdropTextures[activeBackdropSlot].image;
 
+    // Barrier
     std::array<VkImageMemoryBarrier, 2> barriers{};
-
     barriers[0] = compositionBarrier(scene, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-
     barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 
+    // Image Copy
     VkImageCopy region{};
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -221,12 +225,10 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captur
     region.dstOffset = region.srcOffset;
     region.extent = {captureRegion.extent.width, captureRegion.extent.height, 1};
 
+    // Record Command Image Copy
     vkCmdCopyImage(commandBuffer, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
     barriers[0] = compositionBarrier(scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
-
     barriers[1] = compositionBarrier(backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
-
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(barriers.size()), barriers.data());
 }
 
@@ -602,7 +604,7 @@ std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
 glm::vec2 Application::getBlurFootprint(uint32_t level) const {
     level = std::min(level, 4u);
     const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
-    const auto& targets = blurTargets[currentFrame];
+    const auto& targets = blurTargets[0];
     std::array<glm::vec2, 5> texelSize{};
     texelSize[0] = glm::vec2(1.0f);
     for (uint32_t i = 1; i <= level; i++) {

@@ -31,6 +31,8 @@ private:
     std::vector<VkSemaphore> renderFinishedSemaphores;
     std::vector<VkFence> inFlightFences;
     uint32_t currentFrame = 0;
+    uint32_t backdropSlotsPerFrame = 1;
+    uint32_t activeBackdropSlot = 0;
     bool framebufferResized = false;
 
     // GPU Timestamp members for GPU Profiling
@@ -60,7 +62,7 @@ private:
     // Media textures
     Texture backgroundTexture;
     Texture environmentTexture; 
-    std::array<Texture, MAX_FRAMES_IN_FLIGHT> backdropTextures{};
+    std::vector<Texture> backdropTextures;
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
     VkPipeline blurPipeline = VK_NULL_HANDLE;
@@ -79,7 +81,7 @@ private:
         std::array<Texture, 4> output{};
         std::array<BlurPass, 14> passes{};
     };
-    std::array<BlurTargets, MAX_FRAMES_IN_FLIGHT> blurTargets{};
+    std::vector<BlurTargets> blurTargets;
     VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
     // Composition resources

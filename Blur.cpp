@@ -63,6 +63,7 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
 }
 
 void Application::createBlurTargets() {
+    blurTargets.resize(MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame);
     VkExtent2D fullExtent = swapChain->getExtent();
     static const bool variableResolution = []() {
         const char* env = std::getenv("UNIFY_BLUR_VARIABLE_RES");
@@ -245,7 +246,7 @@ void Application::createBlurDescriptors() {
     for (const auto& texture : blurTargets[0].intermediate) {
         if (texture.image != VK_NULL_HANDLE) activePassCount++;
     }
-    uint32_t setCount = activePassCount * MAX_FRAMES_IN_FLIGHT;
+    uint32_t setCount = activePassCount * static_cast<uint32_t>(blurTargets.size());
 
     std::array<VkDescriptorPoolSize, 2> poolSizes{};
 
@@ -265,7 +266,7 @@ void Application::createBlurDescriptors() {
 
     // DESCRIPTOR SETS PER FRAME
 
-    for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; frame++) {
+    for (uint32_t frame = 0; frame < blurTargets.size(); frame++) {
         auto& targets = blurTargets[frame];
         std::vector<VkDescriptorSetLayout> layouts(activePassCount, blurSetLayout);
         std::vector<VkDescriptorSet> sets(activePassCount);
@@ -440,7 +441,7 @@ void Application::markBackdropDirty(const RenderLayer& layer) {
 }
 
 void Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
-    const auto& targets = blurTargets[currentFrame];
+    const auto& targets = blurTargets[activeBackdropSlot];
 
     uint32_t passIndex = 0;
     static constexpr const char* passNames[] = {

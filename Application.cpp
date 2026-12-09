@@ -15,6 +15,11 @@ void Application::initVulkan() {
     createDescriptorSetLayout();
     swapChain->createFramebuffers(device);
     createSceneRenderPass();
+    static const bool independentBackdrops = []() {
+        const char* env = std::getenv("UNIFY_INDEPENDENT_BACKDROPS");
+        return env && std::strcmp(env, "1") == 0;
+    }();
+    backdropSlotsPerFrame = independentBackdrops ? std::max(1u, static_cast<uint32_t>(EM.count())) : 1u;
     createSceneTargets();
     pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv");
     presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
@@ -297,11 +302,12 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     scissor.offset = {0, 0};
     scissor.extent = swapChain->getExtent();
 
+    activeBackdropSlot = currentFrame * backdropSlotsPerFrame;
     auto bindMaterialPipeline = [&]() {
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getGraphicsPipeline());
         vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
         vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
     prepareBackdropForFrame(commandBuffer);
@@ -354,6 +360,12 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     validBlurRegions = {};
     for (uint32_t i = 0; i < layers.size(); i++) {
         const auto& layer = layers[i];
+        if (backdropSlotsPerFrame > 1) {
+            activeBackdropSlot = currentFrame * backdropSlotsPerFrame + i;
+            validBackdropRegion = {};
+            dirtyBackdropRegion = {};
+            validBlurRegions = {};
+        }
         if (layer.needsBackdrop) {
             static const char* fullBlurEnv = std::getenv("UNIFY_FULL_BLUR");
             static const bool fullBlur = fullBlurEnv && std::strcmp(fullBlurEnv, "1") == 0;
@@ -382,7 +394,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getGraphicsPipeline());
     vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
     vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame], 0, nullptr);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, presentationPipeline->getPipelineLayout(), 0, 1, &descriptorSets[currentFrame * backdropSlotsPerFrame], 0, nullptr);
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
     if (timestampQueryPool != VK_NULL_HANDLE) {
@@ -748,43 +760,48 @@ void Application::createDescriptorSetLayout() {
 }
 
 void Application::createDescriptorPool() {
+    uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+    poolSizes[0].descriptorCount = setCount;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT * 4;
+    poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
-        poolSizes[1].descriptorCount += MAX_FRAMES_IN_FLIGHT;
+        poolSizes[1].descriptorCount += setCount;
     #endif
     #ifdef UNIFY_NOISE_CACHE
-        poolSizes[1].descriptorCount += MAX_FRAMES_IN_FLIGHT;
+        poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT * 8;
+    poolSizes[2].descriptorCount = setCount * 8;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
-    poolInfo.pPoolSizes = poolSizes.data();    poolInfo.maxSets = MAX_FRAMES_IN_FLIGHT;
+    poolInfo.pPoolSizes = poolSizes.data();    poolInfo.maxSets = setCount;
     if (vkCreateDescriptorPool(device->getDevice(), &poolInfo, nullptr, &descriptorPool) != VK_SUCCESS) {
         throw std::runtime_error("Failed to create descriptor pool!");
     }
 }
 
 void Application::createDescriptorSets() {
-    std::vector<VkDescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, descriptorSetLayout);
+    uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
+    std::vector<VkDescriptorSetLayout> layouts(setCount, descriptorSetLayout);
+
     VkDescriptorSetAllocateInfo allocInfo{};
     allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocInfo.descriptorPool = descriptorPool;
-    allocInfo.descriptorSetCount = MAX_FRAMES_IN_FLIGHT;
+    allocInfo.descriptorSetCount = setCount;
     allocInfo.pSetLayouts = layouts.data();
-    descriptorSets.resize(MAX_FRAMES_IN_FLIGHT);
+    descriptorSets.resize(setCount);
     if (vkAllocateDescriptorSets(device->getDevice(), &allocInfo, descriptorSets.data()) != VK_SUCCESS) {
         throw std::runtime_error("Failed to allocate descriptor sets!");
     }
-    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+    for (size_t i = 0; i < setCount; i++) {
+        size_t frame = i / backdropSlotsPerFrame;
+
         // Frame Descriptors
         VkDescriptorBufferInfo bufferInfo{};
-        bufferInfo.buffer = uniformBuffers[i];
+        bufferInfo.buffer = uniformBuffers[frame];
         bufferInfo.offset = 0;
         bufferInfo.range = sizeof(FrameUniforms);
         VkWriteDescriptorSet descriptorWrite{};
@@ -799,7 +816,7 @@ void Application::createDescriptorSets() {
         
         // Element Descriptors
         VkDescriptorBufferInfo elementInfo{};
-        elementInfo.buffer = elementBuffers[i];
+        elementInfo.buffer = elementBuffers[frame];
         elementInfo.offset = 0;
         elementInfo.range = elementBufferSize;
         VkWriteDescriptorSet elementWrite{};
@@ -870,7 +887,7 @@ void Application::createDescriptorSets() {
         // Shader Profiling Descriptors
         if (shaderProfileBytes != 0) {
             VkDescriptorBufferInfo profileInfo{};
-            profileInfo.buffer = shaderProfileBuffers[i];
+            profileInfo.buffer = shaderProfileBuffers[frame];
             profileInfo.range = shaderProfileBytes;
 
             VkWriteDescriptorSet profileWrite{};
@@ -886,7 +903,7 @@ void Application::createDescriptorSets() {
 
         if (noiseCacheBytes != 0) {
             VkDescriptorBufferInfo cacheInfo{};
-            cacheInfo.buffer = noiseCacheBuffers[i];
+            cacheInfo.buffer = noiseCacheBuffers[frame];
             cacheInfo.range = noiseCacheBytes;
 
             VkWriteDescriptorSet cacheWrite{};
