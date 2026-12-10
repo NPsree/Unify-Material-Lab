@@ -61,6 +61,7 @@ option(UNIFY_PROFILE_NOISE "Profile procedural noise functions" OFF)
 option(UNIFY_NOISE_CACHE "Enable experimental noise lattice cache" OFF)
 option(UNIFY_FAST_RIPPLES "Enable precomputed ripple coefficients" OFF)
 option(UNIFY_CPU_RIPPLES "Enable CPU-precomputed ripple coefficients" OFF)
+option(UNIFY_RIPPLE_UBO "Read prepared ripple coefficients from UBO" OFF)
 
 if(UNIFY_SHADER_PROFILE)
     target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHADER_PROFILE=1)
@@ -81,6 +82,15 @@ if(UNIFY_CPU_RIPPLES)
     set(RIPPLE_FLAGS -DUNIFY_CPU_RIPPLES=1 -DUNIFY_FAST_RIPPLES=1)
 elseif(UNIFY_FAST_RIPPLES)
     set(RIPPLE_FLAGS -DUNIFY_FAST_RIPPLES=1)
+endif()
+
+if(UNIFY_RIPPLE_UBO)
+    if(NOT UNIFY_CPU_RIPPLES)
+        message(FATAL_ERROR "UNIFY_RIPPLE_UBO requires UNIFY_CPU_RIPPLES")
+    endif()
+
+    target_compile_definitions(unify-material-lab PRIVATE UNIFY_RIPPLE_UBO=1)
+    list(APPEND RIPPLE_FLAGS -DUNIFY_RIPPLE_UBO=1)
 endif()
 
 function(compile_shader SOURCE OUTPUT)

@@ -245,6 +245,18 @@ void Application::updateElementBuffer() {
         #ifdef UNIFY_CPU_RIPPLES
             prepareRipples(data);
         #endif
+        #ifdef UNIFY_RIPPLE_UBO
+            PreparedRippleUniform prepared{};
+            prepared.info = data.preparedRippleInfo;
+            prepared.parameters = data.preparedRipples;
+
+            for (uint32_t j = 0; j < 10; j++) {
+                prepared.factors[j] = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
+            }
+
+            auto* uniformDst = static_cast<char*>(uniformBuffersMapped[currentFrame]);
+            memcpy(uniformDst + sizeof(FrameUniforms) + i * sizeof(PreparedRippleUniform), &prepared, sizeof(PreparedRippleUniform));
+        #endif
         memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
     }
 }
@@ -988,7 +1000,7 @@ void Application::createDescriptorSets() {
         VkDescriptorBufferInfo bufferInfo{};
         bufferInfo.buffer = uniformBuffers[frame];
         bufferInfo.offset = 0;
-        bufferInfo.range = sizeof(FrameUniforms);
+        bufferInfo.range = FRAME_UNIFORM_BUFFER_SIZE;
         VkWriteDescriptorSet descriptorWrite{};
         descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         descriptorWrite.dstSet = descriptorSets[i];
@@ -1110,7 +1122,10 @@ void Application::createDescriptorSets() {
 // ================================================
 
 void Application::createUniformBuffers() {
-    VkDeviceSize bufferSize = sizeof(FrameUniforms);
+    #ifdef UNIFY_RIPPLE_UBO
+        if (EM.count() > MAX_RIPPLE_UBO_ELEMENTS) throw std::runtime_error("Ripple UBO element capacity exceeded!");
+    #endif
+    VkDeviceSize bufferSize = FRAME_UNIFORM_BUFFER_SIZE;
     uniformBuffers.resize(MAX_FRAMES_IN_FLIGHT);
     uniformBuffersMemory.resize(MAX_FRAMES_IN_FLIGHT);
     uniformBuffersMapped.resize(MAX_FRAMES_IN_FLIGHT);
