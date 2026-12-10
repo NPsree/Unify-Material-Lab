@@ -367,3 +367,4 @@ build/
 /build/
 /build-*/
 *.spv
+*.csv

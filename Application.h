@@ -47,6 +47,23 @@ private:
     std::array<std::vector<std::string>, MAX_FRAMES_IN_FLIGHT> gpuStageLabels{};
     std::map<std::string, double> gpuStageTotals;
     uint64_t profileFrameCount = 0;
+    struct BlurPassWorkload {
+        uint64_t dispatches = 0;
+        uint64_t pixels = 0;
+        uint64_t workgroups = 0;
+        uint64_t skipped = 0;
+    };
+
+    struct GPUWorkload {
+        uint64_t captureRequests = 0;
+        uint64_t captures = 0;
+        uint64_t capturePixels = 0;
+
+        std::array<BlurPassWorkload, 14> blur{};
+    };
+
+    std::array<GPUWorkload, MAX_FRAMES_IN_FLIGHT> frameWorkloads{};
+    GPUWorkload workloadTotals{};
 
     // Descriptor resources
     VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
@@ -183,6 +200,7 @@ private:
     void createTimestampQueryPool();
     void readGPUTimestamps();
     void markGPUStage(VkCommandBuffer commandBuffer, const std::string& label);
+    void printWorkloadProfile() const;
 
     // Descriptor Methods
     void createDescriptorSetLayout();

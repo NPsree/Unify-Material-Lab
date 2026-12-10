@@ -370,6 +370,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     uint32_t queryIndex = currentFrame * timestampStride;
     if (timestampQueryPool != VK_NULL_HANDLE) {
         gpuStageLabels[currentFrame].clear();
+        if (detailedGPUProfile) frameWorkloads[currentFrame] = {};
         vkCmdResetQueryPool(commandBuffer, timestampQueryPool, queryIndex, timestampStride);
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestampQueryPool, queryIndex);
     }
@@ -754,6 +755,7 @@ void Application::mainLoop() {
                 std::cout << " | GPU: " << avgGPUTime << " ms";
             }
             std::cout << '\n';
+            printWorkloadProfile();
             gpuTimeSum = 0.0;
             gpuTimeSamples = 0;
             frames = 0;
@@ -882,6 +884,16 @@ void Application::readGPUTimestamps() {
         for (uint32_t i = 0; i < labels.size(); i++) {
             gpuStageTotals[labels[i]] += elapsedMs(timestamps[i], timestamps[i + 1]);
         }
+        const auto& workload = frameWorkloads[currentFrame];
+        workloadTotals.captureRequests += workload.captureRequests;
+        workloadTotals.captures += workload.captures;
+        workloadTotals.capturePixels += workload.capturePixels;
+        for (uint32_t i = 0; i < 14; i++) {
+            workloadTotals.blur[i].dispatches += workload.blur[i].dispatches;
+            workloadTotals.blur[i].pixels += workload.blur[i].pixels;
+            workloadTotals.blur[i].workgroups += workload.blur[i].workgroups;
+            workloadTotals.blur[i].skipped += workload.blur[i].skipped;
+        }
         profileFrameCount++;
     }
 }
@@ -894,6 +906,56 @@ void Application::markGPUStage(VkCommandBuffer commandBuffer, const std::string&
     uint32_t queryIndex = currentFrame * timestampStride + offset;
     vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestampQueryPool, queryIndex);
     labels.push_back(label);
+}
+
+void Application::printWorkloadProfile() const {
+    if (profileFrameCount == 0) return;
+
+    double frames = double(profileFrameCount);
+
+    uint64_t totalDispatches = 0;
+    uint64_t totalPixels = 0;
+    uint64_t totalWorkgroups = 0;
+    uint64_t totalSkipped = 0;
+
+    std::cout << "\n========== GPU WORKLOAD ==========\n";
+
+    std::cout << "Capture requests/frame: " << workloadTotals.captureRequests / frames << '\n';
+    std::cout << "Actual captures/frame: " << workloadTotals.captures / frames << '\n';
+    std::cout << "Capture pixels/frame: " << workloadTotals.capturePixels / frames << '\n';
+
+    double reuse = workloadTotals.captureRequests > 0 ? 100.0 * (1.0 - double(workloadTotals.captures) / workloadTotals.captureRequests) : 0.0;
+
+    std::cout << "Capture skip rate: " << reuse << "%\n\n";
+
+    for (uint32_t i = 0; i < 14; i++) {
+        const auto& pass = workloadTotals.blur[i];
+
+        totalDispatches += pass.dispatches;
+        totalPixels += pass.pixels;
+        totalWorkgroups += pass.workgroups;
+        totalSkipped += pass.skipped;
+
+        if (pass.dispatches == 0 && pass.skipped == 0) continue;
+
+        std::cout << "Blur " << i + 1
+                  << " | Dispatches/frame: " << pass.dispatches / frames
+                  << " | Pixels/frame: " << pass.pixels / frames
+                  << " | Groups/frame: " << pass.workgroups / frames
+                  << " | Skipped/frame: " << pass.skipped / frames
+                  << '\n';
+    }
+
+    std::cout << "\nTotal dispatches/frame: " << totalDispatches / frames << '\n';
+    std::cout << "Total blur pixels/frame: " << totalPixels / frames << '\n';
+    std::cout << "Total workgroups/frame: " << totalWorkgroups / frames << '\n';
+    std::cout << "Total invocations/frame: " << totalWorkgroups * 64.0 / frames << '\n';
+    std::cout << "Skipped blur passes/frame: " << totalSkipped / frames << '\n';
+
+    double efficiency = totalWorkgroups > 0 ? 100.0 * double(totalPixels) / (totalWorkgroups * 64.0) : 0.0;
+
+    std::cout << "Useful invocation ratio: " << efficiency << "%\n";
+    std::cout << "==================================\n";
 }
 
 // ================================================

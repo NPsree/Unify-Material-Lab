@@ -520,6 +520,16 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     }
 
     bool backdropUpdated = copyRegion.extent.width > 0 && copyRegion.extent.height > 0;
+    if (detailedGPUProfile) {
+        auto& workload = frameWorkloads[currentFrame];
+
+        workload.captureRequests++;
+
+        if (backdropUpdated) {
+            workload.captures++;
+            workload.capturePixels += uint64_t(copyRegion.extent.width) * copyRegion.extent.height;
+        }
+    }
     if (backdropUpdated) {
         captureBackdrop(commandBuffer, copyRegion);
         markGPUStage(commandBuffer, "Backdrop capture");
@@ -551,6 +561,9 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         if (reusable) {
             VkRect2D affected = getAffectedDestinationRegion(sourceUpdate, sourceExtent, pass.extent);
             update = intersectBlurRegions(required, affected);
+        }
+        if (detailedGPUProfile && reusable && (update.extent.width == 0 || update.extent.height == 0)) {
+            frameWorkloads[currentFrame].blur[i].skipped++;
         }
         preserveBlurContents[i] = reusable;
         updatedBlurRegions[i] = update;
@@ -604,7 +617,15 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         // EXECUTE BLUR PASS
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurLayout, 0, 1, &pass.descriptorSet, 0, nullptr);
         vkCmdPushConstants(commandBuffer, blurLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(params), params.data());
-        vkCmdDispatch(commandBuffer, (region.extent.width + 7) / 8, (region.extent.height + 7) / 8, 1);
+        uint32_t groupsX = (region.extent.width + 7) / 8;
+        uint32_t groupsY = (region.extent.height + 7) / 8;
+        vkCmdDispatch(commandBuffer, groupsX, groupsY, 1);
+        if (detailedGPUProfile) {
+            auto& workload = frameWorkloads[currentFrame].blur[index];
+            workload.dispatches++;
+            workload.pixels += uint64_t(region.extent.width) * region.extent.height;
+            workload.workgroups += uint64_t(groupsX) * groupsY;
+        }
 
         // MAKE RESULT AVAILABLE FOR SAMPLING
         barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
