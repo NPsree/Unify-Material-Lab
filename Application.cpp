@@ -232,6 +232,13 @@ void Application::updateElementBuffer() {
     }
     auto* dst = static_cast<char*>(elementBuffersMapped[currentFrame]);
     #ifdef UNIFY_COMPACT_RIPPLES
+        static const uint32_t admissionCapacity = []() {
+            const char* env = std::getenv("UNIFY_RIPPLE_POOL_TEST_LIMIT");
+            return env ? static_cast<uint32_t>(std::clamp(std::atoi(env), 0, static_cast<int>(MAX_ACTIVE_RIPPLES))) : MAX_ACTIVE_RIPPLES;
+        }();
+
+        static bool reportedOverflow = false;
+
         uint32_t ripplePoolOffset = 0;
         auto* poolDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
     #endif
@@ -252,7 +259,7 @@ void Application::updateElementBuffer() {
         #ifdef UNIFY_COMPACT_RIPPLES
             uint32_t count = static_cast<uint32_t>(data.preparedRippleInfo.x);
 
-            if (ripplePoolOffset + count <= MAX_ACTIVE_RIPPLES) {
+            if (ripplePoolOffset + count <= admissionCapacity) {
                 data.preparedRippleInfo.z = float(ripplePoolOffset);
 
                 for (uint32_t j = 0; j < count; j++) {
@@ -267,6 +274,10 @@ void Application::updateElementBuffer() {
             }
             else {
                 data.preparedRippleInfo.z = float(MAX_ACTIVE_RIPPLES);
+                if (!reportedOverflow) {
+                    std::cout << "Ripple pool overflow | Element: " << i << " | Active: " << count << " | Capacity: " << admissionCapacity << '\n';
+                    reportedOverflow = true;
+                }
             }
         #endif
         #ifdef UNIFY_RIPPLE_UBO
