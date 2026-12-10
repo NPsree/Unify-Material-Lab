@@ -1,5 +1,16 @@
 #pragma once
 
+struct alignas(16) SpectralSampleGPU {
+    glm::vec4 weight;
+    glm::vec4 optics;
+};
+
+static_assert(sizeof(SpectralSampleGPU) == 32);
+static_assert(offsetof(SpectralSampleGPU, optics) == 16);
+
+inline constexpr uint32_t MAX_SPECTRAL_SAMPLES = 512;
+inline constexpr size_t SPECTRAL_POOL_SIZE = MAX_SPECTRAL_SAMPLES * sizeof(SpectralSampleGPU);
+
 inline float asymmetricGaussian(float lambda, float centre, float left, float right) {
     float t = (lambda - centre) * (lambda < centre ? left : right);
     return std::exp(-0.5f * t * t);
@@ -68,4 +79,50 @@ inline std::vector<glm::vec4> computeSpectralWeights(int samples) {
     }
 
     return weights;
+}
+
+inline glm::vec3 wavelengthToRGB(float nm) {
+    if (nm < 380.0f || nm > 750.0f) return glm::vec3(0.0f);
+    if (nm < 440.0f) return glm::vec3((440.0f - nm) / 60.0f, 0.0f, 1.0f);
+    if (nm < 490.0f) return glm::vec3(0.0f, (nm - 440.0f) / 50.0f, 1.0f);
+    if (nm < 510.0f) return glm::vec3(0.0f, 1.0f, (510.0f - nm) / 20.0f);
+    if (nm < 580.0f) return glm::vec3((nm - 510.0f) / 70.0f, 1.0f, 0.0f);
+    if (nm < 645.0f) return glm::vec3(1.0f, (645.0f - nm) / 65.0f, 0.0f);
+
+    return glm::vec3(1.0f, 0.0f, 0.0f);
+}
+
+inline std::vector<SpectralSampleGPU> computeGlassSpectralSamples(int samples, float mu, float dispersion, glm::vec4 tintParams) {
+    samples = std::max(samples, 2);
+
+    std::vector<SpectralSampleGPU> result;
+    result.reserve(samples);
+
+    float stepSize = (750.0f - 380.0f) / float(samples - 1);
+    glm::vec3 tint = glm::clamp(glm::vec3(tintParams), glm::vec3(0.0f), glm::vec3(1.0f));
+    float strength = std::max(tintParams.w, 0.0f);
+
+    glm::vec3 weightSum(0.0f);
+
+    for (int i = 0; i < samples; i++) {
+        float lambda = 380.0f + float(i) * stepSize;
+        glm::vec3 weight = wavelengthToRGB(lambda);
+
+        float mu_a = mu + dispersion * 1000000.0f / (lambda * lambda);
+        float eta = 1.0f / mu_a;
+
+        float maskSum = std::max(glm::dot(weight, glm::vec3(1.0f)), 0.00001f);
+        float absorption = strength * (1.0f - glm::dot(tint, weight) / maskSum);
+
+        result.push_back({glm::vec4(weight, lambda), glm::vec4(eta, absorption, 0.0f, 0.0f)});
+        weightSum += weight;
+    }
+
+    glm::vec3 normalisation = glm::max(weightSum, glm::vec3(0.00001f));
+
+    for (auto& sample : result) {
+        sample.weight = glm::vec4(glm::vec3(sample.weight) / normalisation, sample.weight.w);
+    }
+
+    return result;
 }

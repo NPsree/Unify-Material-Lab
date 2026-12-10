@@ -1,24 +1,23 @@
-vec3 shadeGlass(SurfaceData S) {
+vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = S.normal;
 
-    int samples = max(colours, 2);
-    float step_size = (750.0 - 380.0) / float(samples - 1);
+    uint samples = material.info.y;
+    uint offset = material.info.w;
 
     vec3 rgbSum = vec3(0.0);
-    vec3 weightSum = vec3(0.0);
 
     float bgZ = -b - backgroundGap;
     float exitZ = -b;
 
-    for (int i = 0; i < samples; i++) {
-        float lambda = 380.0 + float(i) * step_size;
+    for (uint i = 0u; i < samples; i++) {
+        SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
 
-        vec3 spectralMask = wavelengthToRGB(lambda);
+        vec3 spectralWeight = sampleData.weight.rgb;
+        float eta = sampleData.optics.x;
+        float absorption = sampleData.optics.y;
 
-        float mu_a = mu_lambda(lambda);
-        float eta = 1.0 / mu_a;
         vec3 T = refract(I, N, eta);
 
         float sExit = (exitZ - P0.z) / T.z;
@@ -32,16 +31,11 @@ vec3 shadeGlass(SurfaceData S) {
         vec2 samplePoint = Pbg.xy + panelSize * 0.5;
 
         float blurLevel = blurFromPath(pathLength);
-
         vec4 tex = sampleBlurred(samplePoint, blurLevel);
+        float trans = transmission(pathLength, absorption);
 
-        float trans = transmission(pathLength, spectralMask);
-
-        rgbSum += tex.rgb * spectralMask * trans;
-        weightSum += spectralMask;
+        rgbSum += tex.rgb * spectralWeight * trans;
     }
-
-    vec3 rgb = rgbSum / max(weightSum, vec3(0.00001));
 
     vec3 reflection = environmentStrength * sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
@@ -51,5 +45,5 @@ vec3 shadeGlass(SurfaceData S) {
     float cosTheta = clamp(dot(-I, N), 0.0, 1.0);
     float F_C = F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
 
-    return mix(rgb, reflection, F_C);
+    return mix(rgbSum, reflection, F_C);
 }

@@ -38,6 +38,7 @@ layout(set = 0, binding = 12) uniform sampler2D backdrop;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
+#include "Include/Material/spectral.glsl"
 #include "Include/parameters.glsl"
 #include "Include/types.glsl"
 #include "Include/Geometry/rippleProperties.glsl"

@@ -6,7 +6,7 @@ vec3 shadeMaterial(uint materialID, SurfaceData S) {
     switch (material.info.x) {
         case MATERIAL_GLASS:
             loadGlassProperties(material);
-            return shadeGlass(S);
+            return shadeGlass(S, material);
 
         case MATERIAL_METAL:
             loadMetalProperties(material);

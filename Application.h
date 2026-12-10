@@ -142,6 +142,8 @@ private:
     VkBuffer spectralBuffer = VK_NULL_HANDLE;
     VkDeviceMemory spectralBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize spectralBufferSize = 0;
+    VkBuffer spectralPoolBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory spectralPoolMemory = VK_NULL_HANDLE;
 
     // Matrial properties
     std::vector<MaterialProperties> materials{MaterialProperties{}};

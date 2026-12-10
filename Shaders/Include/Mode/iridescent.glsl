@@ -1,13 +1,9 @@
-layout(std430, set = 0, binding = 10) readonly buffer SpectralBuffer {
-    vec4 spectralWeights[];
-};
-
 vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples, uint offset) {
 
     vec3 rgbSum = vec3(0.0);
 
     for (int i = 0; i < samples; i++) {
-        vec4 weight = spectralWeights[offset + uint(i)];
+        vec4 weight = loadSpectralSample(offset + uint(i)).weight;
 
         float F = thinFilmReflectance(cosI, weight.w, filmMu, substrateMu, thicknessNm);
 

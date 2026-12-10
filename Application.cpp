@@ -963,6 +963,7 @@ void Application::printWorkloadProfile() const {
 // ================================================
 
 void Application::createDescriptorSetLayout() {
+    // Uniform Descriptor Binding
     VkDescriptorSetLayoutBinding uniformBinding{};
     uniformBinding.binding = 0;
     uniformBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -970,18 +971,21 @@ void Application::createDescriptorSetLayout() {
     uniformBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     uniformBinding.pImmutableSamplers = nullptr;
 
+    // Element Descriptor Binding
     VkDescriptorSetLayoutBinding elementBinding{};
     elementBinding.binding = 1;
     elementBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     elementBinding.descriptorCount = 1;
     elementBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    // Background Descriptor Binding
     VkDescriptorSetLayoutBinding backgroundBinding{};
     backgroundBinding.binding = 2;
     backgroundBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     backgroundBinding.descriptorCount = 1;
     backgroundBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    // Environment Descriptor Binding
     VkDescriptorSetLayoutBinding environmentBinding = backgroundBinding;
     environmentBinding.binding = 3;
     std::vector<VkDescriptorSetLayoutBinding> bindings = {uniformBinding, elementBinding, backgroundBinding, environmentBinding};
@@ -1022,10 +1026,17 @@ void Application::createDescriptorSetLayout() {
         bindings.push_back(cacheBinding);
     #endif
 
+    // Ripple Pool Binding
     VkDescriptorSetLayoutBinding ripplePoolBinding = uniformBinding;
     ripplePoolBinding.binding = 15;
     ripplePoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings.push_back(ripplePoolBinding);
+
+    // Spectral Pool Binding
+    VkDescriptorSetLayoutBinding spectralPoolBinding = uniformBinding;
+    spectralPoolBinding.binding = 16;
+    spectralPoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings.push_back(spectralPoolBinding);
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -1040,7 +1051,7 @@ void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = setCount * 2;
+    poolSizes[0].descriptorCount = setCount * 3;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
@@ -1139,6 +1150,16 @@ void Application::createDescriptorSets() {
         spectralWrite.dstBinding = 10;
         spectralWrite.pBufferInfo = &spectralInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &spectralWrite, 0, nullptr);
+
+        // Spectral Pool Descriptors
+        VkDescriptorBufferInfo spectralPoolInfo{};
+        spectralPoolInfo.buffer = spectralPoolBuffer;
+        spectralPoolInfo.offset = 0;
+        spectralPoolInfo.range = SPECTRAL_POOL_SIZE;
+        VkWriteDescriptorSet spectralPoolWrite = descriptorWrite;
+        spectralPoolWrite.dstBinding = 16;
+        spectralPoolWrite.pBufferInfo = &spectralPoolInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &spectralPoolWrite, 0, nullptr);
 
         // MatMap Descriptors
         VkDescriptorBufferInfo matMapInfo{};
@@ -1530,7 +1551,24 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
 
 void Application::createMaterialBuffer() {
     std::vector<MaterialGPU> gpuMaterials;
-    std::vector<glm::vec4> spectralWeights;
+    std::vector<SpectralSampleGPU> spectralWeights;
+    std::vector<SpectralSampleGPU> spectralPool;
+    spectralPool.reserve(MAX_SPECTRAL_SAMPLES);
+    const char* forceSSBOEnv = std::getenv("UNIFY_SPECTRAL_SSBO");
+    bool forceSSBO = forceSSBOEnv && std::strcmp(forceSSBOEnv, "1") == 0;
+
+    // Spectral Samples Allocation Lambda
+    auto allocateSpectralSamples = [&](const std::vector<SpectralSampleGPU>& samples) -> uint32_t {
+        if (!forceSSBO && spectralPool.size() + samples.size() <= MAX_SPECTRAL_SAMPLES) {
+            uint32_t offset = static_cast<uint32_t>(spectralPool.size());
+            spectralPool.insert(spectralPool.end(), samples.begin(), samples.end());
+            return offset;
+        }
+        uint32_t offset = MAX_SPECTRAL_SAMPLES + static_cast<uint32_t>(spectralWeights.size());
+        spectralWeights.insert(spectralWeights.end(), samples.begin(), samples.end());
+        return offset;
+    };
+
     gpuMaterials.reserve(materials.size());
     for (const auto& material : materials) {
         MaterialGPU data{};
@@ -1550,24 +1588,32 @@ void Application::createMaterialBuffer() {
         data.metalOptics = glm::vec4(metal.refractiveIndex, metal.dispersion, 0.0f, 0.0f);
         data.metalReflectance = glm::vec4(metal.reflectance[0], metal.reflectance[1], metal.reflectance[2], 0.0f);
 
+        if (material.type == MaterialType::Glass) {
+            auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
+            data.info.y = static_cast<uint32_t>(samples.size());
+            data.info.w = allocateSpectralSamples(samples);
+        }
+
         if (material.type == MaterialType::Iridescent) {
             const auto& ir = material.iridescent;
             const auto& film = ir.film;
 
             data.info.y = static_cast<uint32_t>(ir.spectralSamples);
             data.info.z = film.seed;
-            data.info.w = static_cast<uint32_t>(spectralWeights.size());
             auto weights = computeSpectralWeights(ir.spectralSamples);
-            spectralWeights.insert(spectralWeights.end(), weights.begin(), weights.end());
+            std::vector<SpectralSampleGPU> samples;
+            samples.reserve(weights.size());
+            for (const auto& weight : weights) {
+                samples.push_back({weight, glm::vec4(0.0f)});
+            }
+            data.info.w = allocateSpectralSamples(samples);
             data.surface.y = ir.reflectionStrength;
             data.surface.z = ir.blurLevel;
 
             data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
             data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
         }
-
         data.disturbance = packDisturbance(material.disturbance);
-
         gpuMaterials.push_back(data);
     }
     materialBufferSize = sizeof(MaterialGPU) * gpuMaterials.size();
@@ -1580,29 +1626,52 @@ void Application::createMaterialBuffer() {
     vkUnmapMemory(device->getDevice(), materialBufferMemory);
     std::cout << "Material buffer: " << materials.size() << " materials | " << materialBufferSize << " bytes\n";
 
-    if (spectralWeights.empty()) spectralWeights.emplace_back(0.0f);
-    spectralBufferSize = sizeof(glm::vec4) * spectralWeights.size();
+    // SPECTRAL UBO
+    createBuffer(SPECTRAL_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, spectralPoolBuffer, spectralPoolMemory);
+    void* poolMapped = nullptr;
+    if (vkMapMemory(device->getDevice(), spectralPoolMemory, 0, SPECTRAL_POOL_SIZE, 0, &poolMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map spectral pool!");
+    memset(poolMapped, 0, SPECTRAL_POOL_SIZE);
+    if (!spectralPool.empty()) {
+        memcpy(poolMapped, spectralPool.data(), spectralPool.size() * sizeof(SpectralSampleGPU));
+    }
+    vkUnmapMemory(device->getDevice(), spectralPoolMemory);
+    std::cout << "Spectral UBO: " << spectralPool.size() << " / " << MAX_SPECTRAL_SAMPLES << " samples\n";
+
+    // SPECTRAL SSBO
+    size_t overflowCount = spectralWeights.size();
+    if (spectralWeights.empty()) {
+        spectralWeights.push_back({glm::vec4(0.0f), glm::vec4(0.0f)});
+    }
+    spectralBufferSize = sizeof(SpectralSampleGPU) * spectralWeights.size();
     createBuffer(spectralBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, spectralBuffer, spectralBufferMemory);
     void* spectralMapped = nullptr;
     if (vkMapMemory(device->getDevice(), spectralBufferMemory, 0, spectralBufferSize, 0, &spectralMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map spectral buffer!");
     memcpy(spectralMapped, spectralWeights.data(), spectralBufferSize);
     vkUnmapMemory(device->getDevice(), spectralBufferMemory);
-    std::cout << "Spectral buffer: " << spectralWeights.size() << " samples | " << spectralBufferSize << " bytes\n";
+    std::cout << "Spectral SSBO: " << overflowCount << " overflow samples | " << spectralBufferSize << " bytes\n";
 
 }
 
 void Application::destroyMaterialBuffer() {
+    // Material Buffer Destruction
     vkDestroyBuffer(device->getDevice(), materialBuffer, nullptr);
     vkFreeMemory(device->getDevice(), materialBufferMemory, nullptr);
     materialBuffer = VK_NULL_HANDLE;
     materialBufferMemory = VK_NULL_HANDLE;
     materialBufferSize = 0;
 
+    // Spectral Buffer Destruction
     vkDestroyBuffer(device->getDevice(), spectralBuffer, nullptr);
     vkFreeMemory(device->getDevice(), spectralBufferMemory, nullptr);
     spectralBuffer = VK_NULL_HANDLE;
     spectralBufferMemory = VK_NULL_HANDLE;
     spectralBufferSize = 0;
+
+    // Spectral Pool UBO Destruction
+    vkDestroyBuffer(device->getDevice(), spectralPoolBuffer, nullptr);
+    vkFreeMemory(device->getDevice(), spectralPoolMemory, nullptr);
+    spectralPoolBuffer = VK_NULL_HANDLE;
+    spectralPoolMemory = VK_NULL_HANDLE;
 }
 
 // ================================================
