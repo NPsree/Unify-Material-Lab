@@ -28,3 +28,17 @@ inline constexpr size_t FRAME_UNIFORM_BUFFER_SIZE = sizeof(FrameUniforms) + MAX_
 #else
 inline constexpr size_t FRAME_UNIFORM_BUFFER_SIZE = sizeof(FrameUniforms);
 #endif
+
+#ifdef UNIFY_COMPACT_RIPPLES
+inline constexpr uint32_t MAX_ACTIVE_RIPPLES = 512;
+
+struct alignas(16) PreparedRippleEvent {
+    glm::vec4 parameters;
+    glm::vec4 factors;
+};
+
+static_assert(sizeof(PreparedRippleEvent) == 32);
+static_assert(offsetof(PreparedRippleEvent, factors) == 16);
+
+inline constexpr size_t RIPPLE_POOL_SIZE = MAX_ACTIVE_RIPPLES * sizeof(PreparedRippleEvent);
+#endif

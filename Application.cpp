@@ -231,6 +231,10 @@ void Application::updateElementBuffer() {
         throw std::runtime_error("Element buffer size has changed!");
     }
     auto* dst = static_cast<char*>(elementBuffersMapped[currentFrame]);
+    #ifdef UNIFY_COMPACT_RIPPLES
+        uint32_t ripplePoolOffset = 0;
+        auto* poolDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
+    #endif
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
         if (data.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
@@ -245,6 +249,26 @@ void Application::updateElementBuffer() {
         #ifdef UNIFY_CPU_RIPPLES
             prepareRipples(data);
         #endif
+        #ifdef UNIFY_COMPACT_RIPPLES
+            uint32_t count = static_cast<uint32_t>(data.preparedRippleInfo.x);
+
+            if (ripplePoolOffset + count <= MAX_ACTIVE_RIPPLES) {
+                data.preparedRippleInfo.z = float(ripplePoolOffset);
+
+                for (uint32_t j = 0; j < count; j++) {
+                    PreparedRippleEvent event{};
+                    event.parameters = data.preparedRipples[j];
+                    event.factors = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
+
+                    memcpy(poolDst + ripplePoolOffset * sizeof(PreparedRippleEvent), &event, sizeof(PreparedRippleEvent));
+
+                    ripplePoolOffset++;
+                }
+            }
+            else {
+                data.preparedRippleInfo.z = float(MAX_ACTIVE_RIPPLES);
+            }
+        #endif
         #ifdef UNIFY_RIPPLE_UBO
             PreparedRippleUniform prepared{};
             prepared.info = data.preparedRippleInfo;
@@ -257,7 +281,18 @@ void Application::updateElementBuffer() {
             auto* uniformDst = static_cast<char*>(uniformBuffersMapped[currentFrame]);
             memcpy(uniformDst + sizeof(FrameUniforms) + i * sizeof(PreparedRippleUniform), &prepared, sizeof(PreparedRippleUniform));
         #endif
-        memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
+        #ifdef UNIFY_COMPACT_RIPPLES
+            auto* elementDst = dst + i * sizeof(ElementGPU);
+
+            memcpy(elementDst, &data, offsetof(ElementGPU, preparedRipples));
+
+            if (data.preparedRippleInfo.z >= float(MAX_ACTIVE_RIPPLES) && count > 0) {
+                memcpy(elementDst + offsetof(ElementGPU, preparedRipples), data.preparedRipples.data(), count * sizeof(glm::vec4));
+                memcpy(elementDst + offsetof(ElementGPU, preparedRippleFactors), data.preparedRippleFactors.data(), count * sizeof(glm::vec2));
+            }
+        #else
+            memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
+        #endif
     }
 }
 
@@ -947,6 +982,13 @@ void Application::createDescriptorSetLayout() {
         bindings.push_back(cacheBinding);
     #endif
 
+    #ifdef UNIFY_COMPACT_RIPPLES
+        VkDescriptorSetLayoutBinding ripplePoolBinding = uniformBinding;
+        ripplePoolBinding.binding = 15;
+        ripplePoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings.push_back(ripplePoolBinding);
+    #endif
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -961,6 +1003,9 @@ void Application::createDescriptorPool() {
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = setCount;
+    #ifdef UNIFY_COMPACT_RIPPLES
+        poolSizes[0].descriptorCount += setCount;
+    #endif
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
@@ -1011,6 +1056,20 @@ void Application::createDescriptorSets() {
         descriptorWrite.pBufferInfo = &bufferInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &descriptorWrite, 0, nullptr);
         
+        #ifdef UNIFY_COMPACT_RIPPLES
+            // Compact Ripple Pool Descriptors
+            VkDescriptorBufferInfo ripplePoolInfo{};
+            ripplePoolInfo.buffer = ripplePoolBuffers[frame];
+            ripplePoolInfo.offset = 0;
+            ripplePoolInfo.range = RIPPLE_POOL_SIZE;
+
+            VkWriteDescriptorSet ripplePoolWrite = descriptorWrite;
+            ripplePoolWrite.dstBinding = 15;
+            ripplePoolWrite.pBufferInfo = &ripplePoolInfo;
+
+            vkUpdateDescriptorSets(device->getDevice(), 1, &ripplePoolWrite, 0, nullptr);
+        #endif
+
         // Element Descriptors
         VkDescriptorBufferInfo elementInfo{};
         elementInfo.buffer = elementBuffers[frame];
@@ -1136,6 +1195,17 @@ void Application::createUniformBuffers() {
         }
     }
     std::cout << "Uniform buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << bufferSize << " bytes\n";
+    #ifdef UNIFY_COMPACT_RIPPLES
+        for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            createBuffer(RIPPLE_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, ripplePoolBuffers[i], ripplePoolMemory[i]);
+
+            if (vkMapMemory(device->getDevice(), ripplePoolMemory[i], 0, RIPPLE_POOL_SIZE, 0, &ripplePoolMapped[i]) != VK_SUCCESS) {
+                throw std::runtime_error("Failed to map ripple pool!");
+            }
+        }
+
+        std::cout << "Ripple pools: " << MAX_FRAMES_IN_FLIGHT << " x " << RIPPLE_POOL_SIZE << " bytes\n";
+    #endif
 }
 
 void Application::updateUniformBuffer() {
@@ -1158,6 +1228,13 @@ void Application::destroyUniformResources() {
         vkDestroyBuffer(logicalDevice, uniformBuffers[i], nullptr);
         vkFreeMemory(logicalDevice, uniformBuffersMemory[i], nullptr);
     }
+    #ifdef UNIFY_COMPACT_RIPPLES
+        for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+            vkUnmapMemory(logicalDevice, ripplePoolMemory[i]);
+            vkDestroyBuffer(logicalDevice, ripplePoolBuffers[i], nullptr);
+            vkFreeMemory(logicalDevice, ripplePoolMemory[i], nullptr);
+        }
+    #endif
     vkDestroyDescriptorSetLayout(logicalDevice, descriptorSetLayout, nullptr);
 }
 

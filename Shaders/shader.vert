@@ -26,6 +26,9 @@ layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out vec4 fragRipples[10];
 layout(location = 15) flat out int fragRippleCount;
 #endif
+#ifdef UNIFY_COMPACT_RIPPLES
+layout(location = 5) flat out uvec2 fragRippleRange;
+#endif
 
 void main() {
     vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
@@ -47,10 +50,17 @@ void main() {
             }
             fragRippleCount = 0;
         #endif
+        #ifdef UNIFY_COMPACT_RIPPLES
+            fragRippleRange = uvec2(0u);
+        #endif
         return;
     }
 
     ElementGPU E = elements[gl_InstanceIndex - 1];
+
+    #ifdef UNIFY_COMPACT_RIPPLES
+        fragRippleRange = uvec2(E.preparedRippleInfo.z, E.preparedRippleInfo.x);
+    #endif
 
     vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
     fragRect = vec4(E.position * 0.5 + 0.5, size * 0.5);

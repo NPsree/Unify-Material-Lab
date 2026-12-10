@@ -63,6 +63,30 @@ Function ripple(vec2 point) {
     float value = 0.0;
     vec2 gradient = vec2(0.0);
 
+#ifdef UNIFY_COMPACT_RIPPLES
+    uint offset = fragRippleRange.x;
+    uint count = fragRippleRange.y;
+
+    if (offset < 512u) {
+        for (uint i = 0u; i < count; i++) {
+            uint index = offset + i;
+
+            Function R = rippleEventFast(point, ripplePool.events[index].parameters, ripplePool.events[index].factors.xy);
+
+            value += R.value;
+            gradient += R.gradient;
+        }
+    }
+    else {
+        for (uint i = 0u; i < count; i++) {
+            Function R = rippleEventFast(point, elements[fragElementID].preparedRipples[i], elements[fragElementID].preparedRippleFactors[i]);
+
+            value += R.value;
+            gradient += R.gradient;
+        }
+    }
+#else
+
 #if defined(UNIFY_RIPPLE_UBO)
     int count = int(frame.preparedRipples[fragElementID].info.x);
 #elif defined(UNIFY_CPU_RIPPLES)
@@ -85,6 +109,7 @@ Function ripple(vec2 point) {
         value += R.value;
         gradient += R.gradient;
     }
+#endif
 
     return Function(value, gradient);
 }

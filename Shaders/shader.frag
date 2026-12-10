@@ -20,6 +20,20 @@ layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in vec4 fragRipples[10];
 layout(location = 15) flat in int fragRippleCount;
 #endif
+#ifdef UNIFY_COMPACT_RIPPLES
+layout(location = 5) flat in uvec2 fragRippleRange;
+#endif
+
+#ifdef UNIFY_COMPACT_RIPPLES
+struct PreparedRippleEvent {
+    vec4 parameters;
+    vec4 factors;
+};
+
+layout(std140, set = 0, binding = 15) uniform RipplePool {
+    PreparedRippleEvent events[512];
+} ripplePool;
+#endif
 
 #include "Include/uniforms.glsl"
 #include "Include/profiler.glsl"
