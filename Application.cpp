@@ -755,7 +755,6 @@ void Application::mainLoop() {
                 std::cout << " | GPU: " << avgGPUTime << " ms";
             }
             std::cout << '\n';
-            printWorkloadProfile();
             gpuTimeSum = 0.0;
             gpuTimeSamples = 0;
             frames = 0;
@@ -796,6 +795,7 @@ void Application::mainLoop() {
             std::cout << "Blur percentage: " << (totalMs > 0.0 ? 100.0 * blurMs / totalMs : 0.0) << "%\n";
             std::cout << "=================================\n";
         }
+        printWorkloadProfile();
     }    
 }
 
