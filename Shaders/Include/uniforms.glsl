@@ -11,10 +11,6 @@ layout(std140, set = 0, binding = 0) uniform FrameUniforms {
     float time;
     float brightness;
     uint testFlags;
-
-#ifdef UNIFY_RIPPLE_UBO
-    PreparedRippleUniform preparedRipples[32];
-#endif
 } frame;
 
 const uint TEST_NO_EMBOSS = 1u;

@@ -58,11 +58,10 @@ private:
     std::vector<VkDeviceMemory> uniformBuffersMemory;
     std::vector<void*> uniformBuffersMapped;
     FrameUniforms frameUniforms{};
-    #ifdef UNIFY_COMPACT_RIPPLES
-        std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> ripplePoolBuffers{};
-        std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> ripplePoolMemory{};
-        std::array<void*, MAX_FRAMES_IN_FLIGHT> ripplePoolMapped{};
-    #endif
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> ripplePoolBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> ripplePoolMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> ripplePoolMapped{};
+
 
     // Media textures
     Texture backgroundTexture;

@@ -22,11 +22,9 @@ struct ElementGPU {
 
     DisturbanceGPU disturbance;
 
-    #ifdef UNIFY_CPU_RIPPLES
-        vec4 preparedRippleInfo;
-        vec4 preparedRipples[10];
-        vec2 preparedRippleFactors[10];
-    #endif
+    vec4 preparedRippleInfo;
+    vec4 preparedRipples[10];
+    vec2 preparedRippleFactors[10];
 
 };
 

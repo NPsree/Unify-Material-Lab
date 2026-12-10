@@ -162,68 +162,68 @@ void Application::createElementBuffers() {
 }
 
 void Application::prepareRipples(ElementGPU& E) const {
-    #ifdef UNIFY_CPU_RIPPLES
-        E.preparedRippleInfo = glm::vec4(0.0f);
-        E.preparedRipples.fill(glm::vec4(0.0f));
-        E.preparedRippleFactors.fill(glm::vec2(0.0f));
+    E.preparedRippleInfo = glm::vec4(0.0f);
+    E.preparedRipples.fill(glm::vec4(0.0f));
+    E.preparedRippleFactors.fill(glm::vec2(0.0f));
 
-        if (E.rippleTiming.w <= 0.0f) return;
+    if (E.rippleTiming.w <= 0.0f) return;
 
-        glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
-        glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
-        glm::vec2 panelSize = size * 0.5f * resolution;
+    glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+    glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
+    glm::vec2 panelSize = size * 0.5f * resolution;
 
-        float lensScale = std::sqrt(panelSize.x * panelSize.y / 150000.0f);
+    float lensScale = std::sqrt(panelSize.x * panelSize.y / 150000.0f);
 
-        float amplitude = E.rippleStrength.x;
-        float amp_w = E.rippleStrength.y;
-        float amp_d = E.rippleStrength.z;
-        float n_r = E.rippleStrength.w;
+    float amplitude = E.rippleStrength.x;
+    float amp_w = E.rippleStrength.y;
+    float amp_d = E.rippleStrength.z;
+    float n_r = E.rippleStrength.w;
 
-        float v_wave = E.rippleSpatial.x * lensScale;
-        float rate_exp = E.rippleSpatial.y;
+    float v_wave = E.rippleSpatial.x * lensScale;
+    float rate_exp = E.rippleSpatial.y;
 
-        float d_w = E.rippleDamping.x;
-        float d_d = E.rippleDamping.y;
+    float d_w = E.rippleDamping.x;
+    float d_d = E.rippleDamping.y;
 
-        float timeScale = E.rippleTiming.x;
-        float t_m = E.rippleTiming.y;
-        float t_e = E.rippleTiming.z;
+    float timeScale = E.rippleTiming.x;
+    float t_m = E.rippleTiming.y;
+    float t_e = E.rippleTiming.z;
 
-        float onsetRate = E.rippleEnvelope.x;
-        float chargeRate = E.rippleEnvelope.y;
+    float onsetRate = E.rippleEnvelope.x;
+    float chargeRate = E.rippleEnvelope.y;
 
-        uint32_t count = 0;
-        float rippleBound = 0.0f;
+    uint32_t count = 0;
+    float rippleBound = 0.0f;
 
-        for (const auto& event : E.ripples) {
-            if (event.z < 0.0f) continue;
+    for (const auto& event : E.ripples) {
+        if (event.z < 0.0f) continue;
 
-            float age = std::max(frameUniforms.time - event.z, 0.0f);
-            float td = std::clamp(age * timeScale, 0.0f, t_m);
-            float peakAt = event.z + t_m / timeScale;
-            float waveStart = std::max(peakAt, event.w);
-            float tw = event.w >= 0.0f ? std::max((frameUniforms.time - waveStart) * timeScale, 0.0f) : 0.0f;
+        float age = std::max(frameUniforms.time - event.z, 0.0f);
+        float td = std::clamp(age * timeScale, 0.0f, t_m);
+        float peakAt = event.z + t_m / timeScale;
+        float waveStart = std::max(peakAt, event.w);
+        float tw = event.w >= 0.0f ? std::max((frameUniforms.time - waveStart) * timeScale, 0.0f) : 0.0f;
 
-            if (tw >= t_e) continue;
+        if (tw >= t_e) continue;
 
-            glm::vec2 origin = (glm::vec2(event) - 0.5f) * size * resolution * 0.5f;
+        glm::vec2 origin = (glm::vec2(event) - 0.5f) * size * resolution * 0.5f;
 
-            float radius = tw > 0.0f ? v_wave * std::pow(tw, rate_exp) : 0.0f;
-            float dropFactor = amp_d * std::exp(-d_d * tw * tw);
-            float waveFactor = tw > 0.0f ? amp_w * (1.0f - std::exp(-onsetRate * tw)) * std::exp(-d_w * tw) : 0.0f;
-            float chargeFactor = amplitude * (1.0f - std::exp(-chargeRate * td));
+        float radius = tw > 0.0f ? v_wave * std::pow(tw, rate_exp) : 0.0f;
+        // JELLY
+        // float dropFactor = amp_d * std::sin(6.0f * tw * tw) * std::exp(-0.1f * d_d * tw * tw);
+        float dropFactor = amp_d * std::exp(-d_d * tw * tw);
+        float waveFactor = tw > 0.0f ? amp_w * (1.0f - std::exp(-onsetRate * tw)) * std::exp(-d_w * tw) : 0.0f;
+        float chargeFactor = amplitude * (1.0f - std::exp(-chargeRate * td));
 
-            E.preparedRipples[count] = glm::vec4(origin, radius, chargeFactor);
-            E.preparedRippleFactors[count] = glm::vec2(dropFactor, waveFactor);
+        E.preparedRipples[count] = glm::vec4(origin, radius, chargeFactor);
+        E.preparedRippleFactors[count] = glm::vec2(dropFactor, waveFactor);
 
-            rippleBound += chargeFactor * std::pow(dropFactor + waveFactor, n_r);
+        rippleBound += chargeFactor * std::pow(dropFactor + waveFactor, n_r);
 
-            count++;
-        }
+        count++;
+    }
 
-        E.preparedRippleInfo = glm::vec4(float(count), rippleBound, 0.0f, 0.0f);
-    #endif
+    E.preparedRippleInfo = glm::vec4(float(count), rippleBound, 0.0f, 0.0f);
 }
 
 void Application::updateElementBuffer() {
@@ -231,17 +231,9 @@ void Application::updateElementBuffer() {
         throw std::runtime_error("Element buffer size has changed!");
     }
     auto* dst = static_cast<char*>(elementBuffersMapped[currentFrame]);
-    #ifdef UNIFY_COMPACT_RIPPLES
-        static const uint32_t admissionCapacity = []() {
-            const char* env = std::getenv("UNIFY_RIPPLE_POOL_TEST_LIMIT");
-            return env ? static_cast<uint32_t>(std::clamp(std::atoi(env), 0, static_cast<int>(MAX_ACTIVE_RIPPLES))) : MAX_ACTIVE_RIPPLES;
-        }();
-
-        static bool reportedOverflow = false;
-
-        uint32_t ripplePoolOffset = 0;
-        auto* poolDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
-    #endif
+    auto* poolDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
+    uint32_t ripplePoolOffset = 0;
+    static bool reportedOverflow = false;
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
         if (data.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
@@ -253,57 +245,32 @@ void Application::updateElementBuffer() {
         else {
             throw std::runtime_error("Invalid element surface type!");
         }
-        #ifdef UNIFY_CPU_RIPPLES
-            prepareRipples(data);
-        #endif
-        #ifdef UNIFY_COMPACT_RIPPLES
-            uint32_t count = static_cast<uint32_t>(data.preparedRippleInfo.x);
-
-            if (ripplePoolOffset + count <= admissionCapacity) {
-                data.preparedRippleInfo.z = float(ripplePoolOffset);
-
-                for (uint32_t j = 0; j < count; j++) {
-                    PreparedRippleEvent event{};
-                    event.parameters = data.preparedRipples[j];
-                    event.factors = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
-
-                    memcpy(poolDst + ripplePoolOffset * sizeof(PreparedRippleEvent), &event, sizeof(PreparedRippleEvent));
-
-                    ripplePoolOffset++;
-                }
+        prepareRipples(data);
+        uint32_t count = static_cast<uint32_t>(data.preparedRippleInfo.x);
+        if (ripplePoolOffset + count <= MAX_ACTIVE_RIPPLES) {
+            data.preparedRippleInfo.z = float(ripplePoolOffset);
+            for (uint32_t j = 0; j < count; j++) {
+                PreparedRippleEvent event{};
+                event.parameters = data.preparedRipples[j];
+                event.factors = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
+                memcpy(poolDst + ripplePoolOffset * sizeof(PreparedRippleEvent), &event, sizeof(PreparedRippleEvent));
+                ripplePoolOffset++;
             }
-            else {
-                data.preparedRippleInfo.z = float(MAX_ACTIVE_RIPPLES);
-                if (!reportedOverflow) {
-                    std::cout << "Ripple pool overflow | Element: " << i << " | Active: " << count << " | Capacity: " << admissionCapacity << '\n';
-                    reportedOverflow = true;
-                }
+        }
+        else {
+            data.preparedRippleInfo.z = float(MAX_ACTIVE_RIPPLES);
+            if (!reportedOverflow) {
+                std::cout << "Ripple pool overflow | Element: " << i << " | Active: " << count << '\n';
+                reportedOverflow = true;
             }
-        #endif
-        #ifdef UNIFY_RIPPLE_UBO
-            PreparedRippleUniform prepared{};
-            prepared.info = data.preparedRippleInfo;
-            prepared.parameters = data.preparedRipples;
+        }
 
-            for (uint32_t j = 0; j < 10; j++) {
-                prepared.factors[j] = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
-            }
-
-            auto* uniformDst = static_cast<char*>(uniformBuffersMapped[currentFrame]);
-            memcpy(uniformDst + sizeof(FrameUniforms) + i * sizeof(PreparedRippleUniform), &prepared, sizeof(PreparedRippleUniform));
-        #endif
-        #ifdef UNIFY_COMPACT_RIPPLES
-            auto* elementDst = dst + i * sizeof(ElementGPU);
-
-            memcpy(elementDst, &data, offsetof(ElementGPU, preparedRipples));
-
-            if (data.preparedRippleInfo.z >= float(MAX_ACTIVE_RIPPLES) && count > 0) {
-                memcpy(elementDst + offsetof(ElementGPU, preparedRipples), data.preparedRipples.data(), count * sizeof(glm::vec4));
-                memcpy(elementDst + offsetof(ElementGPU, preparedRippleFactors), data.preparedRippleFactors.data(), count * sizeof(glm::vec2));
-            }
-        #else
-            memcpy(dst + i * sizeof(ElementGPU), &data, sizeof(ElementGPU));
-        #endif
+        auto* elementDst = dst + i * sizeof(ElementGPU);
+        memcpy(elementDst, &data, offsetof(ElementGPU, preparedRipples));
+        if (data.preparedRippleInfo.z >= float(MAX_ACTIVE_RIPPLES) && count > 0) {
+            memcpy(elementDst + offsetof(ElementGPU, preparedRipples), data.preparedRipples.data(), count * sizeof(glm::vec4));
+            memcpy(elementDst + offsetof(ElementGPU, preparedRippleFactors), data.preparedRippleFactors.data(), count * sizeof(glm::vec2));
+        }
     }
 }
 
@@ -993,12 +960,10 @@ void Application::createDescriptorSetLayout() {
         bindings.push_back(cacheBinding);
     #endif
 
-    #ifdef UNIFY_COMPACT_RIPPLES
-        VkDescriptorSetLayoutBinding ripplePoolBinding = uniformBinding;
-        ripplePoolBinding.binding = 15;
-        ripplePoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        bindings.push_back(ripplePoolBinding);
-    #endif
+    VkDescriptorSetLayoutBinding ripplePoolBinding = uniformBinding;
+    ripplePoolBinding.binding = 15;
+    ripplePoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings.push_back(ripplePoolBinding);
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -1013,10 +978,7 @@ void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = setCount;
-    #ifdef UNIFY_COMPACT_RIPPLES
-        poolSizes[0].descriptorCount += setCount;
-    #endif
+    poolSizes[0].descriptorCount = setCount * 2;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
@@ -1056,7 +1018,7 @@ void Application::createDescriptorSets() {
         VkDescriptorBufferInfo bufferInfo{};
         bufferInfo.buffer = uniformBuffers[frame];
         bufferInfo.offset = 0;
-        bufferInfo.range = FRAME_UNIFORM_BUFFER_SIZE;
+        bufferInfo.range = sizeof(FrameUniforms);
         VkWriteDescriptorSet descriptorWrite{};
         descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         descriptorWrite.dstSet = descriptorSets[i];
@@ -1067,19 +1029,15 @@ void Application::createDescriptorSets() {
         descriptorWrite.pBufferInfo = &bufferInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &descriptorWrite, 0, nullptr);
         
-        #ifdef UNIFY_COMPACT_RIPPLES
-            // Compact Ripple Pool Descriptors
-            VkDescriptorBufferInfo ripplePoolInfo{};
-            ripplePoolInfo.buffer = ripplePoolBuffers[frame];
-            ripplePoolInfo.offset = 0;
-            ripplePoolInfo.range = RIPPLE_POOL_SIZE;
-
-            VkWriteDescriptorSet ripplePoolWrite = descriptorWrite;
-            ripplePoolWrite.dstBinding = 15;
-            ripplePoolWrite.pBufferInfo = &ripplePoolInfo;
-
-            vkUpdateDescriptorSets(device->getDevice(), 1, &ripplePoolWrite, 0, nullptr);
-        #endif
+        // Compact Ripple Pool Descriptors
+        VkDescriptorBufferInfo ripplePoolInfo{};
+        ripplePoolInfo.buffer = ripplePoolBuffers[frame];
+        ripplePoolInfo.offset = 0;
+        ripplePoolInfo.range = RIPPLE_POOL_SIZE;
+        VkWriteDescriptorSet ripplePoolWrite = descriptorWrite;
+        ripplePoolWrite.dstBinding = 15;
+        ripplePoolWrite.pBufferInfo = &ripplePoolInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &ripplePoolWrite, 0, nullptr);
 
         // Element Descriptors
         VkDescriptorBufferInfo elementInfo{};
@@ -1192,10 +1150,7 @@ void Application::createDescriptorSets() {
 // ================================================
 
 void Application::createUniformBuffers() {
-    #ifdef UNIFY_RIPPLE_UBO
-        if (EM.count() > MAX_RIPPLE_UBO_ELEMENTS) throw std::runtime_error("Ripple UBO element capacity exceeded!");
-    #endif
-    VkDeviceSize bufferSize = FRAME_UNIFORM_BUFFER_SIZE;
+    VkDeviceSize bufferSize = sizeof(FrameUniforms);
     uniformBuffers.resize(MAX_FRAMES_IN_FLIGHT);
     uniformBuffersMemory.resize(MAX_FRAMES_IN_FLIGHT);
     uniformBuffersMapped.resize(MAX_FRAMES_IN_FLIGHT);
@@ -1206,17 +1161,16 @@ void Application::createUniformBuffers() {
         }
     }
     std::cout << "Uniform buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << bufferSize << " bytes\n";
-    #ifdef UNIFY_COMPACT_RIPPLES
-        for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-            createBuffer(RIPPLE_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, ripplePoolBuffers[i], ripplePoolMemory[i]);
-
-            if (vkMapMemory(device->getDevice(), ripplePoolMemory[i], 0, RIPPLE_POOL_SIZE, 0, &ripplePoolMapped[i]) != VK_SUCCESS) {
-                throw std::runtime_error("Failed to map ripple pool!");
-            }
+    
+    // Ripple Pool UBO Creation
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        createBuffer(RIPPLE_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, ripplePoolBuffers[i], ripplePoolMemory[i]);
+        if (vkMapMemory(device->getDevice(), ripplePoolMemory[i], 0, RIPPLE_POOL_SIZE, 0, &ripplePoolMapped[i]) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to map ripple pool!");
         }
+    }
 
-        std::cout << "Ripple pools: " << MAX_FRAMES_IN_FLIGHT << " x " << RIPPLE_POOL_SIZE << " bytes\n";
-    #endif
+    std::cout << "Ripple pools: " << MAX_FRAMES_IN_FLIGHT << " x " << RIPPLE_POOL_SIZE << " bytes\n";
 }
 
 void Application::updateUniformBuffer() {
@@ -1239,13 +1193,13 @@ void Application::destroyUniformResources() {
         vkDestroyBuffer(logicalDevice, uniformBuffers[i], nullptr);
         vkFreeMemory(logicalDevice, uniformBuffersMemory[i], nullptr);
     }
-    #ifdef UNIFY_COMPACT_RIPPLES
-        for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-            vkUnmapMemory(logicalDevice, ripplePoolMemory[i]);
-            vkDestroyBuffer(logicalDevice, ripplePoolBuffers[i], nullptr);
-            vkFreeMemory(logicalDevice, ripplePoolMemory[i], nullptr);
-        }
-    #endif
+
+    // Ripple Pool UBO Destruction
+    for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
+        vkUnmapMemory(logicalDevice, ripplePoolMemory[i]);
+        vkDestroyBuffer(logicalDevice, ripplePoolBuffers[i], nullptr);
+        vkFreeMemory(logicalDevice, ripplePoolMemory[i], nullptr);
+    }
     vkDestroyDescriptorSetLayout(logicalDevice, descriptorSetLayout, nullptr);
 }
 

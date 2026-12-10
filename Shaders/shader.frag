@@ -5,10 +5,6 @@
 #extension GL_ARB_shader_clock : require
 #endif
 
-#if defined(UNIFY_FAST_RIPPLES) && !defined(UNIFY_CPU_RIPPLES)
-layout(location = 16) flat in vec2 fragRippleFactors[10];
-#endif
-
 layout(location = 0) out vec4 fragColor;
 
 layout(location = 0) flat in vec4 fragLens;
@@ -16,15 +12,8 @@ layout(location = 1) flat in vec4 fragProfile;
 layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragElementID;
 layout(location = 4) flat in vec4 sourceRect;
-#ifndef UNIFY_CPU_RIPPLES
-layout(location = 5) flat in vec4 fragRipples[10];
-layout(location = 15) flat in int fragRippleCount;
-#endif
-#ifdef UNIFY_COMPACT_RIPPLES
 layout(location = 5) flat in uvec2 fragRippleRange;
-#endif
 
-#ifdef UNIFY_COMPACT_RIPPLES
 struct PreparedRippleEvent {
     vec4 parameters;
     vec4 factors;
@@ -33,7 +22,6 @@ struct PreparedRippleEvent {
 layout(std140, set = 0, binding = 15) uniform RipplePool {
     PreparedRippleEvent events[512];
 } ripplePool;
-#endif
 
 #include "Include/uniforms.glsl"
 #include "Include/profiler.glsl"
