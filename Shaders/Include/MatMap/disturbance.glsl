@@ -1,9 +1,9 @@
 DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
-    DisturbanceGPU A = materials[M.baseMaterial].disturbance;
+    DisturbanceGPU A = loadMaterialDisturbance(M.baseMaterial);
 
     if (M.baseMaterial == M.patchMaterial) return evaluateDisturbance(point, A);
 
-    DisturbanceGPU B = materials[M.patchMaterial].disturbance;
+    DisturbanceGPU B = loadMaterialDisturbance(M.patchMaterial);
 
     if (!disturbanceActive(A) && !disturbanceActive(B)) return evaluateDisturbance(point, A);
 

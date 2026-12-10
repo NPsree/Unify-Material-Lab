@@ -22,3 +22,8 @@ static_assert(offsetof(MaterialGPU, metalReflectance) == 80);
 static_assert(offsetof(MaterialGPU, iridescentOptics) == 96);
 static_assert(offsetof(MaterialGPU, iridescentFilm) == 112);
 static_assert(offsetof(MaterialGPU, disturbance) == 128);
+
+inline constexpr uint32_t MAX_MATERIALS = 102;
+inline constexpr size_t MATERIAL_POOL_SIZE = MAX_MATERIALS * sizeof(MaterialGPU);
+
+static_assert(MATERIAL_POOL_SIZE <= 16384);

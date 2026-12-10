@@ -23,7 +23,18 @@ void Application::initVulkan() {
     const char* temporalEnv = std::getenv("UNIFY_TEMPORAL_BACKDROP");
     temporalBackdropCache = independentBackdrops && temporalEnv && std::strcmp(temporalEnv, "1") == 0;
     createSceneTargets();
-    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv");
+    const char* materialLimitEnv = std::getenv("UNIFY_MATERIAL_UBO_LIMIT");
+    materialPoolCapacity = materialLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(materialLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATERIALS))) : MAX_MATERIALS;
+    VkSpecializationMapEntry materialCapacityEntry{};
+    materialCapacityEntry.constantID = 0;
+    materialCapacityEntry.offset = 0;
+    materialCapacityEntry.size = sizeof(uint32_t);
+    VkSpecializationInfo materialSpecialization{};
+    materialSpecialization.mapEntryCount = 1;
+    materialSpecialization.pMapEntries = &materialCapacityEntry;
+    materialSpecialization.dataSize = sizeof(uint32_t);
+    materialSpecialization.pData = &materialPoolCapacity;
+    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &materialSpecialization);
     presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
     createCommandPool();
     createElementBuffers();
@@ -1038,6 +1049,11 @@ void Application::createDescriptorSetLayout() {
     spectralPoolBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings.push_back(spectralPoolBinding);
 
+    // Material Pool Binding
+    VkDescriptorSetLayoutBinding materialPoolBinding = uniformBinding;
+    materialPoolBinding.binding = 17;
+    bindings.push_back(materialPoolBinding);
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -1051,7 +1067,7 @@ void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = setCount * 3;
+    poolSizes[0].descriptorCount = setCount * 4;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
@@ -1140,6 +1156,16 @@ void Application::createDescriptorSets() {
         materialWrite.descriptorCount = 1;
         materialWrite.pBufferInfo = &materialInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &materialWrite, 0, nullptr);
+
+        // Material Pool Descriptors
+        VkDescriptorBufferInfo materialPoolInfo{};
+        materialPoolInfo.buffer = materialPoolBuffer;
+        materialPoolInfo.offset = 0;
+        materialPoolInfo.range = MATERIAL_POOL_SIZE;
+        VkWriteDescriptorSet materialPoolWrite = descriptorWrite;
+        materialPoolWrite.dstBinding = 17;
+        materialPoolWrite.pBufferInfo = &materialPoolInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &materialPoolWrite, 0, nullptr);
 
         // Spectral Descriptors
         VkDescriptorBufferInfo spectralInfo{};
@@ -1616,15 +1642,34 @@ void Application::createMaterialBuffer() {
         data.disturbance = packDisturbance(material.disturbance);
         gpuMaterials.push_back(data);
     }
-    materialBufferSize = sizeof(MaterialGPU) * gpuMaterials.size();
-    createBuffer(materialBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, materialBuffer, materialBufferMemory);
-    void* mapped = nullptr;
-    if (vkMapMemory(device->getDevice(), materialBufferMemory, 0, materialBufferSize, 0, &mapped) != VK_SUCCESS) {
-        throw std::runtime_error("Failed to map material buffer!");
+    size_t poolCount = std::min<size_t>(gpuMaterials.size(), materialPoolCapacity);
+    size_t overflowCount = gpuMaterials.size() - poolCount;
+
+    // MATERIAL UBO
+    createBuffer(MATERIAL_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, materialPoolBuffer, materialPoolMemory);
+    void* materialPoolMapped = nullptr;
+    if (vkMapMemory(device->getDevice(), materialPoolMemory, 0, MATERIAL_POOL_SIZE, 0, &materialPoolMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map material pool!");
+    memset(materialPoolMapped, 0, MATERIAL_POOL_SIZE);
+    if (poolCount > 0) {
+        memcpy(materialPoolMapped, gpuMaterials.data(), poolCount * sizeof(MaterialGPU));
     }
-    memcpy(mapped, gpuMaterials.data(), materialBufferSize);
+    vkUnmapMemory(device->getDevice(), materialPoolMemory);
+
+    // MATERIAL SSBO
+    materialBufferSize = std::max<size_t>(overflowCount, 1) * sizeof(MaterialGPU);
+    createBuffer(materialBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, materialBuffer, materialBufferMemory);
+    void* materialMapped = nullptr;
+    if (vkMapMemory(device->getDevice(), materialBufferMemory, 0, materialBufferSize, 0, &materialMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map material overflow buffer!");
+    if (overflowCount > 0) {
+        memcpy(materialMapped, gpuMaterials.data() + poolCount, overflowCount * sizeof(MaterialGPU));
+    }
+    else {
+        memset(materialMapped, 0, materialBufferSize);
+    }
     vkUnmapMemory(device->getDevice(), materialBufferMemory);
-    std::cout << "Material buffer: " << materials.size() << " materials | " << materialBufferSize << " bytes\n";
+
+    std::cout << "Material UBO: " << poolCount << " / " << materialPoolCapacity << " materials | " << MATERIAL_POOL_SIZE << " bytes\n";
+    std::cout << "Material SSBO: " << overflowCount << " overflow materials | " << materialBufferSize << " bytes\n";
 
     // SPECTRAL UBO
     createBuffer(SPECTRAL_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, spectralPoolBuffer, spectralPoolMemory);
@@ -1638,7 +1683,7 @@ void Application::createMaterialBuffer() {
     std::cout << "Spectral UBO: " << spectralPool.size() << " / " << MAX_SPECTRAL_SAMPLES << " samples\n";
 
     // SPECTRAL SSBO
-    size_t overflowCount = spectralWeights.size();
+    size_t spectralOverflowCount = spectralWeights.size();
     if (spectralWeights.empty()) {
         spectralWeights.push_back({glm::vec4(0.0f), glm::vec4(0.0f)});
     }
@@ -1648,7 +1693,7 @@ void Application::createMaterialBuffer() {
     if (vkMapMemory(device->getDevice(), spectralBufferMemory, 0, spectralBufferSize, 0, &spectralMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map spectral buffer!");
     memcpy(spectralMapped, spectralWeights.data(), spectralBufferSize);
     vkUnmapMemory(device->getDevice(), spectralBufferMemory);
-    std::cout << "Spectral SSBO: " << overflowCount << " overflow samples | " << spectralBufferSize << " bytes\n";
+    std::cout << "Spectral SSBO: " << spectralOverflowCount << " overflow samples | " << spectralBufferSize << " bytes\n";
 
 }
 
@@ -1659,6 +1704,12 @@ void Application::destroyMaterialBuffer() {
     materialBuffer = VK_NULL_HANDLE;
     materialBufferMemory = VK_NULL_HANDLE;
     materialBufferSize = 0;
+
+    // Material Pool UBO Destruction
+    vkDestroyBuffer(device->getDevice(), materialPoolBuffer, nullptr);
+    vkFreeMemory(device->getDevice(), materialPoolMemory, nullptr);
+    materialPoolBuffer = VK_NULL_HANDLE;
+    materialPoolMemory = VK_NULL_HANDLE;
 
     // Spectral Buffer Destruction
     vkDestroyBuffer(device->getDevice(), spectralBuffer, nullptr);

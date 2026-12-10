@@ -61,16 +61,15 @@ void main() {
 
     float disturbanceBound = disturbanceUpperBound(E.disturbance);
     if (E.surfaceType == SURFACE_MATERIAL) {
-        disturbanceBound += disturbanceUpperBound(materials[E.surfaceID].disturbance);
+        disturbanceBound += disturbanceUpperBound(loadMaterialDisturbance(E.surfaceID));
     }
     else if (E.surfaceType == SURFACE_MATMAP) {
         MatMapGPU map = matMaps[E.surfaceID];
-        float baseBound = disturbanceUpperBound(materials[map.info.y].disturbance);
-        float patchBound = disturbanceUpperBound(materials[map.info.z].disturbance);
+        float baseBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.y));
+        float patchBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.z));
         disturbanceBound += max(baseBound, patchBound);
     }
     float deformationBound = embossBound + disturbanceBound;
-
     float drawPadding = count > 0 || deformationBound > 0.0 ? requiredDrawPadding(panelSize, exponents, halfExtent, E.geometryLens.y, rippleBound, deformationBound) : 0.0;
     vec2 padding = vec2(drawPadding) * 2.0 / frame.resolution;
     vec2 drawPosition = E.position - padding;

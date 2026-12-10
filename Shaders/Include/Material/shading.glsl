@@ -1,5 +1,5 @@
 vec3 shadeMaterial(uint materialID, SurfaceData S) {
-    MaterialGPU material = materials[materialID];
+    MaterialGPU material = loadMaterial(materialID);
 
     loadSurfaceProperties(material);
 

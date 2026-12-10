@@ -28,8 +28,7 @@ VkShaderModule GraphicsPipeline::createShaderModule(const std::vector<char>& cod
 }
 
 
-GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDescriptorSetLayout descriptorSetLayout, const char* vertexPath, const char* fragmentPath, bool blending) {
-
+GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDescriptorSetLayout descriptorSetLayout, const char* vertexPath, const char* fragmentPath, bool blending, const VkSpecializationInfo* specialization) {
     auto vertShaderCode = readFile(vertexPath);
     auto fragShaderCode = readFile(fragmentPath);
     VkShaderModule vertShaderModule = createShaderModule(vertShaderCode, device);
@@ -46,6 +45,9 @@ GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDe
     fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     fragShaderStageInfo.module = fragShaderModule;
     fragShaderStageInfo.pName = "main";
+
+    vertShaderStageInfo.pSpecializationInfo = specialization;
+    fragShaderStageInfo.pSpecializationInfo = specialization;
 
     VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
     VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
