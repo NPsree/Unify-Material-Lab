@@ -37,3 +37,26 @@ Function rippleEvent(vec2 point, vec4 eventData, vec2 factors) {
     vec2 gradient        = factor * n_r * super_exp1 * radialGradient * delta;
     return Function(value, gradient);
 }
+
+Function ripple(vec2 point) {
+    float value        = 0.0;
+    vec2 gradient      = vec2(0.0);
+    uint offset        = fragRippleRange.x;
+    uint count         = fragRippleRange.y;
+    if (offset < 512u) {
+        for (uint i = 0u; i < count; i++) {
+            uint index = offset + i;
+            Function R = rippleEvent(point, ripplePool.events[index].parameters, ripplePool.events[index].factors.xy);
+            value     += R.value;
+            gradient  += R.gradient;
+        }
+    }
+    else {
+        for (uint i = 0u; i < count; i++) {
+            Function R = rippleEvent(point, elements[fragElementID].preparedRipples[i], elements[fragElementID].preparedRippleFactors[i]);
+            value     += R.value;
+            gradient  += R.gradient;
+        }
+    }
+    return Function(value, gradient);
+}
