@@ -3,7 +3,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = S.normal;
 
-    uint samples = material.info.y;
+    uint samples = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
     uint offset = material.info.w;
 
     vec3 rgbSum = vec3(0.0);

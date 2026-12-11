@@ -33,11 +33,31 @@ void Application::initVulkan() {
     matMapPoolCapacity   = matMapLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(matMapLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_MATMAPS)))         : MAX_MATMAPS;
     elementPoolCapacity  = elementLimitEnv  ? static_cast<uint32_t>(std::min(std::strtoul(elementLimitEnv , nullptr, 10), static_cast<unsigned long>(MAX_POOLED_ELEMENTS))) : MAX_POOLED_ELEMENTS;
     ripplePoolCapacity   = rippleLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(rippleLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_ACTIVE_RIPPLES)))  : MAX_ACTIVE_RIPPLES;
-    std::array<uint32_t, 3> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity};
-    std::array<VkSpecializationMapEntry, 3> capacityEntries = {{
+    uint32_t glassSamples = 0u;
+    const char* spectralSpecEnv = std::getenv("UNIFY_SPECTRAL_SPECIALIZE");
+    bool specializeSpectral = spectralSpecEnv && std::strcmp(spectralSpecEnv, "1") == 0;
+    if (specializeSpectral) {
+        for (const auto& material : materials) {
+            if (material.type != MaterialType::Glass) continue;
+            uint32_t count = static_cast<uint32_t>(std::max(material.glass.spectralSamples, 2));
+            if (glassSamples == 0u) {
+                glassSamples = count;
+            }
+            else if (glassSamples != count) {
+                glassSamples = 0u;
+                break;
+            }
+        }
+    }
+    std::cout << "Glass spectral specialisation: ";
+    if (glassSamples > 0u) std::cout << glassSamples << " samples\n";
+    else std::cout << "Dynamic\n";
+    std::array<uint32_t, 4> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples};
+    std::array<VkSpecializationMapEntry, 4> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
-        {2, 2 * sizeof(uint32_t), sizeof(uint32_t)}
+        {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
+        {3, 3 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
     VkSpecializationInfo poolSpecialization{};
     poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());

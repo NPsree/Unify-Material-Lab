@@ -1,5 +1,5 @@
 const uint MAX_SPECTRAL_SAMPLES = 512u;
-
+layout(constant_id = 3) const uint GLASS_SPECTRAL_SAMPLES = 0u;
 struct SpectralSampleGPU {
     vec4 weight;
     vec4 optics;
