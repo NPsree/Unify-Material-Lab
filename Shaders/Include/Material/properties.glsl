@@ -1,5 +1,5 @@
 void loadSurfaceProperties(MaterialGPU material) {
-    roughness = material.surface.x;
+    environmentSpread = material.surface.x;
     environmentStrength = material.surface.y;
 }
 

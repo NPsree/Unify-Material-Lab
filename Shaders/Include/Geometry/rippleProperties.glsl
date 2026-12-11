@@ -1,28 +1,24 @@
-void loadRippleProperties(vec4 strength, vec4 spatial, vec4 damping) {
-    amplitude = strength.x;
-    amp_w = strength.y;
-    amp_d = strength.z;
-    n_r = strength.w;
+void loadRippleProperties(vec4 spatial, vec4 derived) {
+    c_w = spatial.x;
+    c_d = spatial.y;
 
-    v_wave = spatial.x * lensScale;
-    rate_exp = spatial.y;
+    c_wGradient = spatial.z;
+    c_dGradient = spatial.w;
 
-    c_w = spatial.z / (lensScale * lensScale);
-    c_d = spatial.w / (lensScale * lensScale);
+    n_r = derived.x;
+    rippleExponent = uint(derived.y);
 
-    d_w = damping.x;
-    d_d = damping.y;
-
-    c_o = damping.z;
-    c_f = damping.w;
+    c_o = derived.z;
+    c_f = derived.w;
 }
 
 void loadElementRippleProperties(uint id) {
     if (id < ELEMENT_POOL_CAPACITY) {
-        loadRippleProperties(elementPool.elements[id].rippleStrength, elementPool.elements[id].rippleSpatial, elementPool.elements[id].rippleDamping);
+        loadRippleProperties(elementPool.elements[id].rippleSpatial, elementPool.elements[id].rippleDerived);
     }
     else {
         uint index = id - ELEMENT_POOL_CAPACITY;
-        loadRippleProperties(elementOverflow[index].rippleStrength, elementOverflow[index].rippleSpatial, elementOverflow[index].rippleDamping);
+
+        loadRippleProperties(elementOverflow[index].rippleSpatial, elementOverflow[index].rippleDerived);
     }
 }

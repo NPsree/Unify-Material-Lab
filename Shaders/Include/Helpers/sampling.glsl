@@ -155,8 +155,6 @@ vec2 environmentUV(vec3 direction) {
 }
 
 vec3 sampleEnvironment(vec2 uv, vec2 dx, vec2 dy) {
-    float spread = exp2(roughness * 6.0);
-
-    return textureGrad(environmentMap, uv, dx * spread, dy * spread).rgb;
+    return textureGrad(environmentMap, uv, dx * environmentSpread, dy * environmentSpread).rgb;
 }
 

@@ -17,7 +17,7 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
         case MATMAP_COW:
             if (testEnabled(TEST_CHEAP_PATTERN)) {
                 vec2 p = (uv - 0.5) * panelSize;
-                vec2 q = p * map.pattern.x / sqrt(panelSize.x * panelSize.y);
+                vec2 q = p * (map.pattern.x * invPanelLength);
 
                 float value = 0.5 + 0.5 * cos(q.x * 6.28318530718) * cos(q.y * 6.28318530718);
 

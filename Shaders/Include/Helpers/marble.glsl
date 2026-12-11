@@ -1,8 +1,7 @@
 Function marbleWave(vec2 point, float frequency, float turbulence, float speed, uint seed, bool calculateGradient, bool useCache) {
     const float TAU = 6.28318530718;
 
-    float scale = frequency / sqrt(panelSize.x * panelSize.y);
-
+    float scale = frequency * invPanelLength;
     vec2 position = point * scale;
     vec2 direction = vec2(0.8, 0.6);
 

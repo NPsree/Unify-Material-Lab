@@ -1,6 +1,7 @@
 // Element geometry
 vec2 panelSize;
-float lensScale;
+float invPanelLength;
+float invBlurLength;
 
 const float qt_Opacity = 1.0;
 float edgeBlendWidth;
@@ -18,12 +19,9 @@ float blurPower;
 const float blurScale = 1.0;
 
 // Lens profile
-float n_x;
-float n_y;
-float n_z;
+uvec2 shapeExponent;
+vec2 shapeGradientScale;
 
-float a;
-float g;
 float b;
 vec4 geometryInverse;
 
@@ -35,25 +33,17 @@ const float l = -1.7 * c;
 const float f = 1.67;
 
 // Ripples
-float amplitude;
-float amp_w;
-float amp_d;
-
-float v_wave;
-float rate_exp;
-
 float c_w;
 float c_d;
 
-float d_w;
-float d_d;
+float c_wGradient;
+float c_dGradient;
 
 float n_r;
-float c_o;
-float c_f;
+uint rippleExponent;
 
-float onsetRate;
-float chargeRate;
+float c_o; // Scaled constant for Offset function
+float c_f; // Scaled constant for Field function
 
 #define clockTime frame.time
 
@@ -67,6 +57,6 @@ float t_power;
 
 // Ambience
 float environmentStrength;
-float roughness;
+float environmentSpread;
 
 #define p_r vec2(x_r, y_r)

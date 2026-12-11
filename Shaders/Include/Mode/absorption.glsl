@@ -6,7 +6,6 @@ void render_abs() {
     Function R_data = ripple(p);
     Function F = field(p, R_data);
     Function H = height(F, R_data);
-    Function R = ripple(p / a);
 
     float z0 = H.value;
     float q = F.value;

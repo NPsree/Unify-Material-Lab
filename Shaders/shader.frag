@@ -88,15 +88,12 @@ void main() {
 
     panelSize = sourceRect.zw * frame.resolution;
 
-    a = fragLens.x;
-    g = fragLens.y;
+    shapeGradientScale = fragLens.xy;
     b = fragLens.z;
-    n_z = fragLens.w;
-
-    n_x = fragProfile.x;
-    n_y = fragProfile.y;
+    invBlurLength = fragLens.w;
+    shapeExponent = uvec2(fragProfile.xy);
     edgeBlendWidth = fragProfile.z;
-    lensScale = fragProfile.w;
+    invPanelLength = fragProfile.w;
     geometryInverse = fragGeometryInverse;
     loadElementRippleProperties(fragElementID);
     PROFILE_INIT();

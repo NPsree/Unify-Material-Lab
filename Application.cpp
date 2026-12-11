@@ -329,22 +329,31 @@ void Application::updateElementBuffer() {
         glm::vec2 axes = G.halfExtent / glm::pow(glm::vec2(GEOMETRY_F), glm::vec2(1.0f) / G.exponents);
         float drawPadding = getDrawPadding(data, G, data.preparedRippleInfo.y, count > 0);
         glm::vec2 padding = glm::vec2(drawPadding) * 2.0f / resolution;
+        float lensScale2 = G.lensScale * G.lensScale;
+        float c_w = data.rippleSpatial.z / lensScale2;
+        float c_d = data.rippleSpatial.w / lensScale2;
+        float n_r = data.rippleStrength.w;
+        float c_o = G.thickness * data.rippleDamping.z;
+        float c_f = data.geometryLens.y * data.rippleDamping.w;
+        float invA = 1.0f / axes.x;
+        float invG = 1.0f / axes.y;
+        float invNz = 1.0f / data.geometryLens.y;
+        float invAbsorptionLength = 1.0f / (1.3f * G.thickness);
+        float invBlurLength = 1.0f / std::max(2.0f * G.thickness, 0.001f);
+        float invPanelLength = 1.0f / std::sqrt(G.panelSize.x * G.panelSize.y);
 
         // ElementRenderGPU Assignment
         ElementRenderGPU render{};
-
         render.rect = glm::vec4(data.position, G.size);
         render.drawRect = glm::vec4(data.position - padding, G.size + 2.0f * padding);
-        render.geometryLens = glm::vec4(axes, G.thickness, data.geometryLens.y);
-        render.geometryProfile = glm::vec4(G.exponents, data.geometryLens.w, G.lensScale);
+        render.geometryLens = glm::vec4(-G.exponents.x * invA, -G.exponents.y * invG, G.thickness, invBlurLength);
+        render.geometryProfile = glm::vec4(G.exponents - glm::vec2(1.0f), data.geometryLens.w, invPanelLength);
         render.surface = glm::uvec2(data.surfaceID, data.surfaceType);
         render.rippleRange = glm::uvec2(offset, count);
-        render.rippleStrength = data.rippleStrength;
-        render.rippleSpatial = data.rippleSpatial;
-        render.rippleDamping = data.rippleDamping;
-        render.geometryInverse = glm::vec4(1.0f / axes.x, 1.0f / axes.y, 1.0f / data.geometryLens.y, 1.0f / (1.3f * G.thickness));
+        render.rippleSpatial = glm::vec4(c_w, c_d, -2.0f * c_w, -2.0f * c_d);
+        render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
+        render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
         render.disturbance = data.disturbance;
-
         if (i < elementPoolCapacity) {
             memcpy(elementPoolDst + i * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
         }
@@ -1757,7 +1766,7 @@ void Application::createMaterialBuffer() {
         data.glassRefraction = glm::vec4(glass.refractiveIndex, glass.dispersion, glass.backgroundGap, glass.absorptionPower);
         data.glassTint = glm::vec4(glass.tint[0], glass.tint[1], glass.tint[2], glass.absorptionStrength);
 
-        data.surface = glm::vec4(material.roughness, reflectionStrength, glass.blurStrength, glass.blurPower);
+        data.surface = glm::vec4(std::exp2(material.roughness * 6.0f), reflectionStrength, glass.blurStrength, glass.blurPower);
 
         if (material.type == MaterialType::Metal) {
             computeMetalCoefficients(metal, data.opticalA, data.opticalB);

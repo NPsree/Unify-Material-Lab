@@ -8,19 +8,18 @@ struct ElementRenderGPU {
     uvec2 surface;
     uvec2 rippleRange;
 
-    vec4 rippleStrength;
     vec4 rippleSpatial;
-    vec4 rippleDamping;
+    vec4 rippleDerived;
 
     vec4 geometryInverse;
 
     DisturbanceGPU disturbance;
 };
 
-layout(constant_id = 2) const uint ELEMENT_POOL_CAPACITY = 93u;
+layout(constant_id = 2) const uint ELEMENT_POOL_CAPACITY = 102u;
 
 layout(std140, set = 0, binding = 19) uniform ElementPool {
-    ElementRenderGPU elements[93];
+    ElementRenderGPU elements[102];
 } elementPool;
 
 layout(std430, set = 0, binding = 1) readonly buffer ElementBuffer {

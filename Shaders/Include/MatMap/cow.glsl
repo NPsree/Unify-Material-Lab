@@ -5,7 +5,7 @@ Function cowField(vec2 uv, MatMapGPU map, bool calculateGradient) {
     float speed = map.pattern.w;
     uint seed = map.info.w;
 
-    float scale = frequency / sqrt(panelSize.x * panelSize.y);
+    float scale = frequency * invPanelLength;
     vec2 position = (uv - 0.5) * panelSize;
 
     vec3 point = vec3(position * scale, frame.time * speed);

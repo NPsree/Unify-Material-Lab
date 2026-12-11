@@ -4,11 +4,8 @@ struct RadialFunction {
 };
 
 RadialFunction drop(float r2, float factor) {
-    float coefficient    = c_d;
-    // JELLY
-    // float coefficient = 0.1 * c_d;
-    float value          = factor * exp(-coefficient * r2);
-    float gradient       = -2.0 * coefficient * value;
+    float value    = factor * exp(-c_d * r2);
+    float gradient = c_dGradient * value;
     return RadialFunction(value, gradient);
 }
 
@@ -17,7 +14,7 @@ RadialFunction wave(float r2, float radius, float factor) {
     float r        = sqrt(r2);
     float q        = r - radius;
     float value    = factor * exp(-c_w * q * q);
-    float gradient = -2.0 * c_w * value * q / max(r, 0.0001);
+    float gradient = c_wGradient * value * q / max(r, 0.0001);
     return RadialFunction(value, gradient);
 }
 
@@ -32,7 +29,7 @@ Function rippleEvent(vec2 point, vec4 eventData, vec2 factors) {
     if (n_r == 1.0) {
         return Function(factor * super, factor * radialGradient * delta);
     }
-    float super_exp1     = powInt(super, uint(n_r - 1));
+    float super_exp1     = powInt(super, rippleExponent);
     float value          = factor * super_exp1 * super;
     vec2 gradient        = factor * n_r * super_exp1 * radialGradient * delta;
     return Function(value, gradient);
