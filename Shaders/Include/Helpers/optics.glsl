@@ -51,8 +51,8 @@ float transmission(float pathLength, vec3 spectralMask) {
     return exp(-absorption * pow(pathLength / (1.3 * b), t_power));
 }
 
-float transmission(float pathLength, float absorption) {
-    return exp(-absorption * pow(pathLength / (1.3 * b), t_power));
+float transmission(float pathLength, float absorption, float invReferenceLength) {
+    return exp(-absorption * pow(pathLength / invReferenceLength, t_power));
 }
 
 vec2 fresnelAmplitude(float mu_i, float mu_j, float cosI, float cosJ) {

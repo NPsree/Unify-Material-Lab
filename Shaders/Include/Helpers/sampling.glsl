@@ -140,16 +140,11 @@ vec4 sampleBlurred(vec2 point, float blurLevel) {
     return mix(c1, c2, fraction);
 }
 
-float blurFromPath(float pathLength) {
+float blurFromPath(float pathLength, float invReferenceLength) {
     if (blurStrength == 0.0) return 0.0;
     if (blurPower == 0.0) return clamp(blurStrength, 0.0, 4.0);
-    
-    float referenceLength = max(2.0 * b, 0.001);
-
-    float ratio = max(pathLength / referenceLength, 0.0);
-
+    float ratio = max(pathLength * invReferenceLength, 0.0);
     float level = blurStrength * pow(ratio, blurPower);
-
     return clamp(level, 0.0, 4.0);
 }
 

@@ -1758,6 +1758,7 @@ void Application::createMaterialBuffer() {
             computeMetalCoefficients(metal, data.opticalA, data.opticalB);
         }
         if (material.type == MaterialType::Glass) {
+            data.opticalA.x = computeGlassFresnel(glass);
             auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
             data.info.y = static_cast<uint32_t>(samples.size());
             data.info.w = allocateSpectralSamples(samples);

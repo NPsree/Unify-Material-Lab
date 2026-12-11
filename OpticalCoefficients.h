@@ -37,3 +37,8 @@ inline glm::vec4 computeThinFilmCoefficients(const IridescentProperties& ir) {
 
     return glm::vec4(invFilmMu2, invSubstrateMu2, eta, phaseCoefficient);
 }
+
+inline float computeGlassFresnel(const GlassProperties& glass) {
+    float F0 = (glass.refractiveIndex - 1.0f) / (glass.refractiveIndex + 1.0f);
+    return F0 * F0;
+}
