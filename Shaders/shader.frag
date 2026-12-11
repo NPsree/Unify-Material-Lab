@@ -23,6 +23,10 @@ layout(std140, set = 0, binding = 15) uniform RipplePool {
     PreparedRippleEvent events[512];
 } ripplePool;
 
+layout(std430, set = 0, binding = 20) readonly buffer RippleOverflowBuffer {
+    PreparedRippleEvent events[];
+} rippleOverflow;
+
 #include "Include/uniforms.glsl"
 #include "Include/profiler.glsl"
 #include "Include/Disturbance/properties.glsl"
@@ -92,7 +96,7 @@ void main() {
     n_y = fragProfile.y;
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
-    loadRippleProperties(elements[fragElementID].rippleStrength, elements[fragElementID].rippleSpatial, elements[fragElementID].rippleDamping, elements[fragElementID].rippleEnvelope);
+    loadElementRippleProperties(fragElementID);
     PROFILE_INIT();
 
     PROFILE_BEGIN(0);

@@ -17,3 +17,13 @@ void loadRippleProperties(vec4 strength, vec4 spatial, vec4 damping, vec4 envelo
     onsetRate = envelope.x;
     chargeRate = envelope.y;
 }
+
+void loadElementRippleProperties(uint id) {
+    if (id < ELEMENT_POOL_CAPACITY) {
+        loadRippleProperties(elementPool.elements[id].rippleStrength, elementPool.elements[id].rippleSpatial, elementPool.elements[id].rippleDamping, elementPool.elements[id].rippleEnvelope);
+    }
+    else {
+        uint index = id - ELEMENT_POOL_CAPACITY;
+        loadRippleProperties(elementOverflow[index].rippleStrength, elementOverflow[index].rippleSpatial, elementOverflow[index].rippleDamping, elementOverflow[index].rippleEnvelope);
+    }
+}

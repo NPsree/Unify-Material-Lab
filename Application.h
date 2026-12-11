@@ -35,6 +35,18 @@ private:
     uint32_t activeBackdropSlot = 0;
     bool framebufferResized = false;
 
+    // Element Pool Buffer Members
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> elementPoolBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> elementPoolMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> elementPoolMapped{};
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> rippleOverflowBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> rippleOverflowMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> rippleOverflowMapped{};
+    VkDeviceSize rippleOverflowBufferSize = 0;
+    size_t elementRenderCount = 0;
+    uint32_t elementPoolCapacity = MAX_POOLED_ELEMENTS;
+    uint32_t ripplePoolCapacity = MAX_ACTIVE_RIPPLES;
+
     // GPU Timestamp members for GPU Profiling
     VkQueryPool timestampQueryPool = VK_NULL_HANDLE;
     double timestampPeriod = 0.0;

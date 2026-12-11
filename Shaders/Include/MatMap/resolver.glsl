@@ -1,6 +1,7 @@
 MatMapSample resolveSurface(uint elementID, vec2 uv) {
-    uint surfaceID = elements[elementID].surfaceID;
-    uint surfaceType = elements[elementID].surfaceType;
+    uvec2 surface = loadElementSurface(elementID);
+    uint surfaceID = surface.x;
+    uint surfaceType = surface.y;
 
     if (surfaceType == SURFACE_MATERIAL) return MatMapSample(surfaceID, surfaceID, Function(0.0, vec2(0.0)), 0.0, 0.0, vec4(0.0));
 

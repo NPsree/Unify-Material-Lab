@@ -1,33 +1,49 @@
-struct ElementGPU {
+struct ElementRenderGPU {
     vec2 position;
     vec2 size;
-    vec4 colour;
 
     vec2 scale;
-    uint hovered;
     uint opened;
+    float rippleBound;
 
-    vec4 ripples[10];
     vec4 geometryLens;
     vec4 geometryProfile;
 
-    uint surfaceID;
-    uint surfaceType;
+    uvec2 surface;
+    uvec2 rippleRange;
 
     vec4 rippleStrength;
     vec4 rippleSpatial;
     vec4 rippleDamping;
-    vec4 rippleTiming;
     vec4 rippleEnvelope;
 
     DisturbanceGPU disturbance;
-
-    vec4 preparedRippleInfo;
-    vec4 preparedRipples[10];
-    vec2 preparedRippleFactors[10];
-
 };
+
+layout(constant_id = 2) const uint ELEMENT_POOL_CAPACITY = 93u;
+
+layout(std140, set = 0, binding = 19) uniform ElementPool {
+    ElementRenderGPU elements[93];
+} elementPool;
 
 layout(std430, set = 0, binding = 1) readonly buffer ElementBuffer {
-    ElementGPU elements[];
+    ElementRenderGPU elementOverflow[];
 };
+
+ElementRenderGPU loadElement(uint id) {
+    if (id < ELEMENT_POOL_CAPACITY) return elementPool.elements[id];
+
+    return elementOverflow[id - ELEMENT_POOL_CAPACITY];
+}
+
+uvec2 loadElementSurface(uint id) {
+    if (id < ELEMENT_POOL_CAPACITY) return elementPool.elements[id].surface;
+
+    return elementOverflow[id - ELEMENT_POOL_CAPACITY].surface;
+}
+
+DisturbanceGPU loadElementDisturbance(uint id) {
+    if (id < ELEMENT_POOL_CAPACITY) return elementPool.elements[id].disturbance;
+
+    return elementOverflow[id - ELEMENT_POOL_CAPACITY].disturbance;
+}

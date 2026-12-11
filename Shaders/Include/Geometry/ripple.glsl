@@ -52,10 +52,12 @@ Function ripple(vec2 point) {
         }
     }
     else {
+        uint base = offset - 512u;
         for (uint i = 0u; i < count; i++) {
-            Function R = rippleEvent(point, elements[fragElementID].preparedRipples[i], elements[fragElementID].preparedRippleFactors[i]);
-            value     += R.value;
-            gradient  += R.gradient;
+            uint index = base + i;
+            Function R = rippleEvent(point, rippleOverflow.events[index].parameters, rippleOverflow.events[index].factors.xy);
+            value += R.value;
+            gradient += R.gradient;
         }
     }
     return Function(value, gradient);

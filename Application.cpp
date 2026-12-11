@@ -27,12 +27,17 @@ void Application::initVulkan() {
     // Pool Capacity Configuration and Specialisation
     const char* materialLimitEnv = std::getenv("UNIFY_MATERIAL_UBO_LIMIT");
     const char* matMapLimitEnv = std::getenv("UNIFY_MATMAP_UBO_LIMIT");
-    materialPoolCapacity = materialLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(materialLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATERIALS))) : MAX_MATERIALS;
-    matMapPoolCapacity = matMapLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(matMapLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATMAPS))) : MAX_MATMAPS;
-    std::array<uint32_t, 2> capacities = {materialPoolCapacity, matMapPoolCapacity};
-    std::array<VkSpecializationMapEntry, 2> capacityEntries = {{
+    const char* elementLimitEnv = std::getenv("UNIFY_ELEMENT_UBO_LIMIT");
+    const char* rippleLimitEnv = std::getenv("UNIFY_RIPPLE_UBO_LIMIT");
+    materialPoolCapacity = materialLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(materialLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATERIALS)))       : MAX_MATERIALS;
+    matMapPoolCapacity   = matMapLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(matMapLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_MATMAPS)))         : MAX_MATMAPS;
+    elementPoolCapacity  = elementLimitEnv  ? static_cast<uint32_t>(std::min(std::strtoul(elementLimitEnv , nullptr, 10), static_cast<unsigned long>(MAX_POOLED_ELEMENTS))) : MAX_POOLED_ELEMENTS;
+    ripplePoolCapacity   = rippleLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(rippleLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_ACTIVE_RIPPLES)))  : MAX_ACTIVE_RIPPLES;
+    std::array<uint32_t, 3> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity};
+    std::array<VkSpecializationMapEntry, 3> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
-        {1, sizeof(uint32_t), sizeof(uint32_t)}
+        {1, sizeof(uint32_t), sizeof(uint32_t)},
+        {2, 2 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
     VkSpecializationInfo poolSpecialization{};
     poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());
@@ -163,20 +168,44 @@ void Application::copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSiz
 // ================================================
 
 void Application::createElementBuffers() {
-    elementBufferSize = sizeof(ElementGPU) * EM.count();
-    if (elementBufferSize == 0) {
-        throw std::runtime_error("No element data!");
-    }
+    elementRenderCount = EM.count();
+    if (elementRenderCount == 0) throw std::runtime_error("No element data!");
+    if (elementRenderCount > (std::numeric_limits<uint32_t>::max() - MAX_ACTIVE_RIPPLES) / 10u) throw std::runtime_error("Too many element ripple records!");
+
+    size_t poolCount = std::min<size_t>(elementRenderCount, elementPoolCapacity);
+    size_t overflowCount = elementRenderCount - poolCount;
+
+    elementBufferSize = std::max<size_t>(overflowCount, 1) * sizeof(ElementRenderGPU);
+
+    size_t maximumRippleCount = elementRenderCount * 10;
+    size_t maximumOverflowCount = maximumRippleCount > ripplePoolCapacity ? maximumRippleCount : 0;
+
+    rippleOverflowBufferSize = std::max<size_t>(maximumOverflowCount, 1) * sizeof(PreparedRippleEvent);
+
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+
+    if (elementBufferSize > properties.limits.maxStorageBufferRange || rippleOverflowBufferSize > properties.limits.maxStorageBufferRange) throw std::runtime_error("Element storage buffer range exceeded!");
+
     elementBuffers.resize(MAX_FRAMES_IN_FLIGHT);
     elementBuffersMemory.resize(MAX_FRAMES_IN_FLIGHT);
     elementBuffersMapped.resize(MAX_FRAMES_IN_FLIGHT);
+
+    auto createMappedBuffer = [&](VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory, void*& mapped) {
+        createBuffer(size, usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer, memory);
+        if (vkMapMemory(device->getDevice(), memory, 0, size, 0, &mapped) != VK_SUCCESS) throw std::runtime_error("Failed to map element resource!");
+        memset(mapped, 0, size);
+    };
+
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-        createBuffer(elementBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, elementBuffers[i], elementBuffersMemory[i]);
-        if (vkMapMemory(device->getDevice(), elementBuffersMemory[i], 0, elementBufferSize, 0, &elementBuffersMapped[i]) != VK_SUCCESS) {
-            throw std::runtime_error("Failed to map element buffer!");
-        }
+        createMappedBuffer(ELEMENT_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, elementPoolBuffers[i], elementPoolMemory[i], elementPoolMapped[i]);
+        createMappedBuffer(elementBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, elementBuffers[i], elementBuffersMemory[i], elementBuffersMapped[i]);
+        createMappedBuffer(rippleOverflowBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, rippleOverflowBuffers[i], rippleOverflowMemory[i], rippleOverflowMapped[i]);
     }
-    std::cout << "Element buffers: " << MAX_FRAMES_IN_FLIGHT << " x " << elementBufferSize << " bytes\n";
+
+    std::cout << "Element UBO: " << poolCount << " / " << elementPoolCapacity << " elements | " << ELEMENT_POOL_SIZE << " bytes/frame\n";
+    std::cout << "Element SSBO: " << overflowCount << " overflow elements | " << elementBufferSize << " bytes/frame\n";
+    std::cout << "Ripple overflow SSBO: " << rippleOverflowBufferSize << " bytes/frame\n";
 }
 
 void Application::prepareRipples(ElementGPU& E) const {
@@ -245,15 +274,22 @@ void Application::prepareRipples(ElementGPU& E) const {
 }
 
 void Application::updateElementBuffer() {
-    if (sizeof(ElementGPU) * EM.count() != elementBufferSize) {
-        throw std::runtime_error("Element buffer size has changed!");
-    }
-    auto* dst = static_cast<char*>(elementBuffersMapped[currentFrame]);
-    auto* poolDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
+    if (EM.count() != elementRenderCount) throw std::runtime_error("Element count has changed!");
+
+    auto* elementDst = static_cast<char*>(elementBuffersMapped[currentFrame]);
+    auto* elementPoolDst = static_cast<char*>(elementPoolMapped[currentFrame]);
+
+    auto* rippleDst = static_cast<char*>(ripplePoolMapped[currentFrame]);
+    auto* rippleOverflowDst = static_cast<char*>(rippleOverflowMapped[currentFrame]);
+
     uint32_t ripplePoolOffset = 0;
+    uint32_t rippleOverflowOffset = 0;
+
     static bool reportedOverflow = false;
+
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
+
         if (data.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
             if (data.surfaceID >= materials.size()) throw std::runtime_error("Element references an invalid material!");
         }
@@ -263,45 +299,79 @@ void Application::updateElementBuffer() {
         else {
             throw std::runtime_error("Invalid element surface type!");
         }
+
         prepareRipples(data);
+
         uint32_t count = static_cast<uint32_t>(data.preparedRippleInfo.x);
-        if (ripplePoolOffset + count <= MAX_ACTIVE_RIPPLES) {
-            data.preparedRippleInfo.z = float(ripplePoolOffset);
-            for (uint32_t j = 0; j < count; j++) {
-                PreparedRippleEvent event{};
-                event.parameters = data.preparedRipples[j];
-                event.factors = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
-                memcpy(poolDst + ripplePoolOffset * sizeof(PreparedRippleEvent), &event, sizeof(PreparedRippleEvent));
-                ripplePoolOffset++;
-            }
-        }
-        else {
-            data.preparedRippleInfo.z = float(MAX_ACTIVE_RIPPLES);
-            if (!reportedOverflow) {
-                std::cout << "Ripple pool overflow | Element: " << i << " | Active: " << count << '\n';
-                reportedOverflow = true;
-            }
+        bool useRipplePool = ripplePoolOffset + count <= ripplePoolCapacity;
+
+        uint32_t& cursor = useRipplePool ? ripplePoolOffset : rippleOverflowOffset;
+        char* eventDst = useRipplePool ? rippleDst : rippleOverflowDst;
+
+        uint32_t offset = count == 0 ? 0u : (useRipplePool ? cursor : MAX_ACTIVE_RIPPLES + cursor);
+
+        for (uint32_t j = 0; j < count; j++) {
+            PreparedRippleEvent event{};
+            event.parameters = data.preparedRipples[j];
+            event.factors = glm::vec4(data.preparedRippleFactors[j], 0.0f, 0.0f);
+            memcpy(eventDst + cursor * sizeof(PreparedRippleEvent), &event, sizeof(PreparedRippleEvent));
+            cursor++;
         }
 
-        auto* elementDst = dst + i * sizeof(ElementGPU);
-        memcpy(elementDst, &data, offsetof(ElementGPU, preparedRipples));
-        if (data.preparedRippleInfo.z >= float(MAX_ACTIVE_RIPPLES) && count > 0) {
-            memcpy(elementDst + offsetof(ElementGPU, preparedRipples), data.preparedRipples.data(), count * sizeof(glm::vec4));
-            memcpy(elementDst + offsetof(ElementGPU, preparedRippleFactors), data.preparedRippleFactors.data(), count * sizeof(glm::vec2));
+        if (!useRipplePool && !reportedOverflow) {
+            std::cout << "Ripple pool overflow | Element: " << i << " | Active: " << count << '\n';
+            reportedOverflow = true;
+        }
+
+        ElementRenderGPU render{};
+
+        render.position        = data.position;
+        render.size            = data.size;
+        render.scale           = data.scale;
+        render.opened          = data.opened;
+        render.rippleBound     = data.preparedRippleInfo.y;
+        render.geometryLens    = data.geometryLens;
+        render.geometryProfile = data.geometryProfile;
+        render.surface         = glm::uvec2(data.surfaceID, data.surfaceType);
+        render.rippleRange     = glm::uvec2(offset, count);
+        render.rippleStrength  = data.rippleStrength;
+        render.rippleSpatial   = data.rippleSpatial;
+        render.rippleDamping   = data.rippleDamping;
+        render.rippleEnvelope  = data.rippleEnvelope;
+        render.disturbance     = data.disturbance;
+
+        if (i < elementPoolCapacity) {
+            memcpy(elementPoolDst + i * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
+        }
+        else {
+            memcpy(elementDst + (i - elementPoolCapacity) * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
         }
     }
 }
 
 void Application::destroyElementBuffers() {
+    auto destroyMappedBuffer = [&](VkBuffer& buffer, VkDeviceMemory& memory, void*& mapped) {
+        if (mapped) vkUnmapMemory(device->getDevice(), memory);
+        vkDestroyBuffer(device->getDevice(), buffer, nullptr);
+        vkFreeMemory(device->getDevice(), memory, nullptr);
+        buffer = VK_NULL_HANDLE;
+        memory = VK_NULL_HANDLE;
+        mapped = nullptr;
+    };
+
     for (size_t i = 0; i < elementBuffers.size(); i++) {
-        vkUnmapMemory(device->getDevice(), elementBuffersMemory[i]);
-        vkDestroyBuffer(device->getDevice(), elementBuffers[i], nullptr);
-        vkFreeMemory(device->getDevice(), elementBuffersMemory[i], nullptr);
+        destroyMappedBuffer(elementBuffers[i],        elementBuffersMemory[i], elementBuffersMapped[i]);
+        destroyMappedBuffer(elementPoolBuffers[i],    elementPoolMemory[i],    elementPoolMapped[i]);
+        destroyMappedBuffer(rippleOverflowBuffers[i], rippleOverflowMemory[i], rippleOverflowMapped[i]);
     }
+
     elementBuffers.clear();
     elementBuffersMemory.clear();
     elementBuffersMapped.clear();
+
     elementBufferSize = 0;
+    rippleOverflowBufferSize = 0;
+    elementRenderCount = 0;
 }
 
 void Application::createCommandBuffers() {
@@ -478,8 +548,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         nextHistory.valid = true;
         nextHistory.time = frameUniforms.time;
         nextHistory.layers = layers;
-        const auto* data = static_cast<const uint8_t*>(elementBuffersMapped[currentFrame]);
-        nextHistory.elementData.assign(data, data + elementBufferSize);
+        nextHistory.elementData.resize(EM.count() * sizeof(ElementGPU));
         nextHistory.animatedElements.resize(EM.count());
         nextHistory.drawBounds.resize(EM.count());
         bool sameLayout = previous.valid && previous.layers.size() == layers.size();
@@ -495,15 +564,22 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         sourceChanged = !sameLayout;
         bool comparable = previous.valid && previous.elementData.size() == nextHistory.elementData.size() && previous.animatedElements.size() == EM.count();
         for (uint32_t i = 0; i < EM.count(); i++) {
-            nextHistory.animatedElements[i] = isBackdropContributorAnimated(EM.gpuData(i));
-            nextHistory.drawBounds[i] = getDrawBounds(EM.gpuData(i));
-            if (!comparable) continue;
+            ElementGPU E = EM.gpuData(i);
+            nextHistory.animatedElements[i] = isBackdropContributorAnimated(E);
+            nextHistory.drawBounds[i] = getDrawBounds(E);
+
             size_t offset = i * sizeof(ElementGPU);
             constexpr size_t headSize = offsetof(ElementGPU, surfaceType) + sizeof(uint32_t);
             constexpr size_t tailOffset = offsetof(ElementGPU, rippleStrength);
             constexpr size_t tailEnd = offsetof(ElementGPU, disturbance) + offsetof(DisturbanceGPU, seed) + sizeof(uint32_t);
-            bool dataChanged = std::memcmp(previous.elementData.data() + offset, data + offset, headSize) != 0 ||
-                            std::memcmp(previous.elementData.data() + offset + tailOffset, data + offset + tailOffset, tailEnd - tailOffset) != 0;
+            const auto* source = reinterpret_cast<const uint8_t*>(&E);
+            auto* data = nextHistory.elementData.data() + offset;
+            memcpy(data, source, headSize);
+            memcpy(data + tailOffset, source + tailOffset, tailEnd - tailOffset);
+
+            if (!comparable) continue;
+            bool dataChanged = std::memcmp(previous.elementData.data() + offset, data, headSize) != 0 ||
+                            std::memcmp(previous.elementData.data() + offset + tailOffset, data + tailOffset, tailEnd - tailOffset) != 0;
             bool timeChanged = previous.time != frameUniforms.time;
             bool animated = previous.animatedElements[i] || nextHistory.animatedElements[i];
             elementChanged[i] = dataChanged || (timeChanged && animated);
@@ -1066,6 +1142,31 @@ void Application::createDescriptorSetLayout() {
     matMapPoolBinding.binding = 18;
     bindings.push_back(matMapPoolBinding);
 
+    // Element Pool Binding
+    VkDescriptorSetLayoutBinding elementPoolBinding = uniformBinding;
+    elementPoolBinding.binding = 19;
+    bindings.push_back(elementPoolBinding);
+
+    // Ripple Overflow Binding
+    VkDescriptorSetLayoutBinding rippleOverflowBinding = elementBinding;
+    rippleOverflowBinding.binding = 20;
+    rippleOverflowBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings.push_back(rippleOverflowBinding);
+
+    // Storage Buffer Limit Validation
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+    uint32_t fragmentStorageCount = 0;
+    uint32_t totalStorageCount = 0;
+    for (const auto& binding : bindings) {
+        if (binding.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+            totalStorageCount += binding.descriptorCount;
+
+            if (binding.stageFlags & VK_SHADER_STAGE_FRAGMENT_BIT) fragmentStorageCount += binding.descriptorCount;
+        }
+    }
+    if (fragmentStorageCount > properties.limits.maxPerStageDescriptorStorageBuffers || totalStorageCount > properties.limits.maxDescriptorSetStorageBuffers) throw std::runtime_error("Insufficient storage buffer descriptor capacity!");
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -1079,9 +1180,9 @@ void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = setCount * 5;
+    poolSizes[0].descriptorCount = setCount * 6;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    poolSizes[1].descriptorCount = setCount * 4;
+    poolSizes[1].descriptorCount = setCount * 5;
     #ifdef UNIFY_SHADER_PROFILE
         poolSizes[1].descriptorCount += setCount;
     #endif
@@ -1155,6 +1256,26 @@ void Application::createDescriptorSets() {
         elementWrite.pBufferInfo = &elementInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &elementWrite, 0, nullptr);
         
+        // Element Pool Descriptors
+        VkDescriptorBufferInfo elementPoolInfo{};
+        elementPoolInfo.buffer = elementPoolBuffers[frame];
+        elementPoolInfo.offset = 0;
+        elementPoolInfo.range = ELEMENT_POOL_SIZE;
+        VkWriteDescriptorSet elementPoolWrite = descriptorWrite;
+        elementPoolWrite.dstBinding = 19;
+        elementPoolWrite.pBufferInfo = &elementPoolInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &elementPoolWrite, 0, nullptr);
+
+        // Ripple Overflow Descriptors
+        VkDescriptorBufferInfo rippleOverflowInfo{};
+        rippleOverflowInfo.buffer = rippleOverflowBuffers[frame];
+        rippleOverflowInfo.offset = 0;
+        rippleOverflowInfo.range = rippleOverflowBufferSize;
+        VkWriteDescriptorSet rippleOverflowWrite = elementWrite;
+        rippleOverflowWrite.dstBinding = 20;
+        rippleOverflowWrite.pBufferInfo = &rippleOverflowInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &rippleOverflowWrite, 0, nullptr);
+
         // Material Descriptors
         VkDescriptorBufferInfo materialInfo{};
         materialInfo.buffer = materialBuffer;

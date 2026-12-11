@@ -33,8 +33,8 @@ void main() {
         return;
     }
 
-    ElementGPU E = elements[gl_InstanceIndex - 1];
-    fragRippleRange = uvec2(E.preparedRippleInfo.z, E.preparedRippleInfo.x);
+    ElementRenderGPU E = loadElement(uint(gl_InstanceIndex - 1));
+    fragRippleRange = E.rippleRange;
     vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
     fragRect = vec4(E.position * 0.5 + 0.5, size * 0.5);
 
@@ -51,20 +51,20 @@ void main() {
     fragProfile = vec4(exponents, E.geometryLens.w, lensScale);
 
     fragElementID = uint(gl_InstanceIndex - 1);
-    int count = int(E.preparedRippleInfo.x);
-    float rippleBound = E.preparedRippleInfo.y;
+    int count = int(E.rippleRange.y);
+    float rippleBound = E.rippleBound;
     float embossBound = 0.0;
-    if (E.surfaceType == SURFACE_MATMAP) {
-        vec4 emboss = loadMatMapEmboss(E.surfaceID);
+    if (E.surface.y == SURFACE_MATMAP) {
+        vec4 emboss = loadMatMapEmboss(E.surface.x);
         if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
     }
 
     float disturbanceBound = disturbanceUpperBound(E.disturbance);
-    if (E.surfaceType == SURFACE_MATERIAL) {
-        disturbanceBound += disturbanceUpperBound(loadMaterialDisturbance(E.surfaceID));
+    if (E.surface.y == SURFACE_MATERIAL) {
+        disturbanceBound += disturbanceUpperBound(loadMaterialDisturbance(E.surface.x));
     }
-    else if (E.surfaceType == SURFACE_MATMAP) {
-        MatMapGPU map = loadMatMap(E.surfaceID);
+    else if (E.surface.y == SURFACE_MATMAP) {
+        MatMapGPU map = loadMatMap(E.surface.x);
         float baseBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.y));
         float patchBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.z));
         disturbanceBound += max(baseBound, patchBound);

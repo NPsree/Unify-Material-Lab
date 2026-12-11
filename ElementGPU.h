@@ -47,3 +47,46 @@ static_assert(offsetof(ElementGPU, disturbance) == 336);
 static_assert(offsetof(ElementGPU, preparedRippleInfo) == 368);
 static_assert(offsetof(ElementGPU, preparedRipples) == 384);
 static_assert(offsetof(ElementGPU, preparedRippleFactors) == 544);
+
+
+struct alignas(16) ElementRenderGPU {
+    glm::vec2 position;
+    glm::vec2 size;
+
+    glm::vec2 scale;
+    uint32_t opened;
+    float rippleBound;
+
+    glm::vec4 geometryLens;
+    glm::vec4 geometryProfile;
+
+    glm::uvec2 surface;
+    glm::uvec2 rippleRange;
+
+    glm::vec4 rippleStrength;
+    glm::vec4 rippleSpatial;
+    glm::vec4 rippleDamping;
+    glm::vec4 rippleEnvelope;
+
+    DisturbanceGPU disturbance;
+};
+
+static_assert(sizeof(ElementRenderGPU) == 176);
+static_assert(offsetof(ElementRenderGPU, position) == 0);
+static_assert(offsetof(ElementRenderGPU, scale) == 16);
+static_assert(offsetof(ElementRenderGPU, opened) == 24);
+static_assert(offsetof(ElementRenderGPU, rippleBound) == 28);
+static_assert(offsetof(ElementRenderGPU, geometryLens) == 32);
+static_assert(offsetof(ElementRenderGPU, geometryProfile) == 48);
+static_assert(offsetof(ElementRenderGPU, surface) == 64);
+static_assert(offsetof(ElementRenderGPU, rippleRange) == 72);
+static_assert(offsetof(ElementRenderGPU, rippleStrength) == 80);
+static_assert(offsetof(ElementRenderGPU, rippleSpatial) == 96);
+static_assert(offsetof(ElementRenderGPU, rippleDamping) == 112);
+static_assert(offsetof(ElementRenderGPU, rippleEnvelope) == 128);
+static_assert(offsetof(ElementRenderGPU, disturbance) == 144);
+
+inline constexpr uint32_t MAX_POOLED_ELEMENTS = 93;
+inline constexpr size_t ELEMENT_POOL_SIZE = MAX_POOLED_ELEMENTS * sizeof(ElementRenderGPU);
+
+static_assert(ELEMENT_POOL_SIZE <= 16384);
