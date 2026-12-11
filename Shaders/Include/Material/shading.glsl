@@ -9,8 +9,7 @@ vec3 shadeMaterial(uint materialID, SurfaceData S) {
             return shadeGlass(S, material);
 
         case MATERIAL_METAL:
-            loadMetalProperties(material);
-            return shadeMetal(S);
+            return shadeMetal(S, material);
 
         case MATERIAL_IRIDESCENT:
             return shadeIridescent(S, material);

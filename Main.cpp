@@ -343,8 +343,8 @@ int main() {
     titlebar.setMaterial(glass_green);
     bar.setMaterial(glass_pink);
 
+    // MatMap Benchmark
     const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
-
     if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
     viewport.setMatMap(pmap);
     navigation.setMatMap(marble_pink);
@@ -352,6 +352,14 @@ int main() {
     bar.setMatMap(cow_gold);
     }
 
+    // Metal Benchmark
+    const char* metalBenchEnv = std::getenv("UNIFY_METAL_BENCHMARK");
+    if (metalBenchEnv && std::strcmp(metalBenchEnv, "1") == 0) {
+        viewport.setMaterial(gold);
+        navigation.setMaterial(silver);
+        titlebar.setMaterial(green_metal);
+        bar.setMaterial(pink_metal);
+    }
 
     viewport.setRipple({
         .amplitude = 0.65f,

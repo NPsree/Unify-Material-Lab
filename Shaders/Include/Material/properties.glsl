@@ -17,9 +17,3 @@ void loadGlassProperties(MaterialGPU material) {
     blurStrength = material.surface.z;
     blurPower = material.surface.w;
 }
-
-void loadMetalProperties(MaterialGPU material) {
-    metalMu = material.metalOptics.x;
-    metalDispersion = material.metalOptics.y;
-    metalReflectance = material.metalReflectance.rgb;
-}

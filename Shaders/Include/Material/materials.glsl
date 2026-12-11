@@ -7,8 +7,8 @@ struct MaterialGPU {
     vec4 glassRefraction;
     vec4 glassTint;
     vec4 surface;
-    vec4 metalOptics;
-    vec4 metalReflectance;
+    vec4 metalFresnelA;
+    vec4 metalFresnelB;
     vec4 iridescentOptics;
     vec4 iridescentFilm;
     DisturbanceGPU disturbance;

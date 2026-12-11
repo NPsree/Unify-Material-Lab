@@ -31,6 +31,7 @@
 #include "MaterialProperties.h"
 #include "MaterialGPU.h"
 #include "MatMapProperties.h"
+#include "OpticalCoefficients.h"
 #include "MatMapGPU.h"
 #include "RippleProperties.h"
 #include "ElementGPU.h"

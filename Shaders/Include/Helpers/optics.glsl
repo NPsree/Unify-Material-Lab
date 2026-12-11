@@ -1,78 +1,35 @@
-float metal_F0_lambda(float lambda) {
-    if (lambda < 550.0) {
-        float t = clamp((lambda - 460.0) / 90.0, 0.0, 1.0);
-        return mix(metalReflectance.b, metalReflectance.g, t);
-    }
-    float t = clamp((lambda - 550.0) / 60.0, 0.0, 1.0);
-    return mix(metalReflectance.g, metalReflectance.r, t);
-}
-
-float kappa_lambda(float lambda, float mu_a) {
-    float F0 = clamp(metal_F0_lambda(lambda), 0.0, 0.9999);
-    float p = mu_a + 1.0;
-    float k2 = 4.0 * mu_a / (1.0 - F0) - p * p;
-    return sqrt(max(k2, 0.0));
-}
-
 float mu_lambda(float lambda) {
     return mu + (dispersion * 1000000 / (lambda * lambda));
 }
 
-float metal_mu_lambda(float lambda) {
-    return max(metalMu + metalDispersion * 1000000.0 * (1.0 / (lambda * lambda) - 1.0 / (550.0 * 550.0)), 0.001);
-}
-
-float fresnelExact(float cosI, float mu_a, float k) {
-
-    cosI = clamp(cosI, 0.0, 1.0);
-
-    if (mu_a == 1.0 && k == 0.0)
-        return 0.0;
-
-    if (cosI <= 0.0)
-        return 1.0;
-
-    float cos2 = cosI * cosI;
-    float sin2 = 1.0 - cos2;
-
-    float mu2 = mu_a * mu_a;
-    float k2 = k * k;
-
-    float q = mu2 - k2 - sin2;
-
-    float ab2 = sqrt(q * q + 4.0 * mu2 * k2);
-
+float fresnelExact(float cosI, float cos2, float sin2, float A, float B) {
+    if (B < 0.0) return 0.0;
+    if (cosI <= 0.0) return 1.0;
+    float q = A - sin2;
+    float ab2 = sqrt(q * q + B);
     float a = sqrt(max(0.5 * (ab2 + q), 0.0));
 
     // Perpendicular polarization
     float s1 = ab2 + cos2;
     float s2 = 2.0 * a * cosI;
-
     float Rs = (s1 - s2) / (s1 + s2);
 
     // Parallel polarization
     float p1 = ab2 * cos2 + sin2 * sin2;
     float p2 = s2 * sin2;
-
     float Rp = Rs * (p1 - p2) / (p1 + p2);
 
     return clamp(0.5 * (Rs + Rp), 0.0, 1.0);
 }
 
-float metal_fresnel_lambda(float cosI, float lambda) {
-
-    float mu_a = metal_mu_lambda(lambda);
-    float k_a  = kappa_lambda(lambda, mu_a);
-
-    return fresnelExact(cosI, mu_a, k_a);
-}
-
-vec3 metal_fresnel(float cosI) {
-
+vec3 metal_fresnel(float cosI, vec3 A, vec3 B) {
+    cosI = clamp(cosI, 0.0, 1.0);
+    float cos2 = cosI * cosI;
+    float sin2 = 1.0 - cos2;
     return vec3(
-        metal_fresnel_lambda(cosI, 610.0),
-        metal_fresnel_lambda(cosI, 550.0),
-        metal_fresnel_lambda(cosI, 460.0)
+        fresnelExact(cosI, cos2, sin2, A.r, B.r),
+        fresnelExact(cosI, cos2, sin2, A.g, B.g),
+        fresnelExact(cosI, cos2, sin2, A.b, B.b)
     );
 }
 

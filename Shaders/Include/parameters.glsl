@@ -68,9 +68,4 @@ float t_power;
 float environmentStrength;
 float roughness;
 
-// Metallic optical parameters
-float metalMu;
-float metalDispersion;
-vec3 metalReflectance;
-
 #define p_r vec2(x_r, y_r)

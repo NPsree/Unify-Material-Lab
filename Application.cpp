@@ -1754,9 +1754,9 @@ void Application::createMaterialBuffer() {
 
         data.surface = glm::vec4(material.roughness, reflectionStrength, glass.blurStrength, glass.blurPower);
 
-        data.metalOptics = glm::vec4(metal.refractiveIndex, metal.dispersion, 0.0f, 0.0f);
-        data.metalReflectance = glm::vec4(metal.reflectance[0], metal.reflectance[1], metal.reflectance[2], 0.0f);
-
+        if (material.type == MaterialType::Metal) {
+            computeMetalCoefficients(metal, data.metalFresnelA, data.metalFresnelB);
+        }
         if (material.type == MaterialType::Glass) {
             auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
             data.info.y = static_cast<uint32_t>(samples.size());
