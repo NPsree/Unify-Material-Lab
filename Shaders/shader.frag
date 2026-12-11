@@ -13,6 +13,7 @@ layout(location = 2) in vec2 qt_TexCoord0;
 layout(location = 3) flat in uint fragElementID;
 layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in uvec2 fragRippleRange;
+layout(location = 6) flat in vec4 fragGeometryInverse;
 
 struct PreparedRippleEvent {
     vec4 parameters;
@@ -96,6 +97,7 @@ void main() {
     n_y = fragProfile.y;
     edgeBlendWidth = fragProfile.z;
     lensScale = fragProfile.w;
+    geometryInverse = fragGeometryInverse;
     loadElementRippleProperties(fragElementID);
     PROFILE_INIT();
 

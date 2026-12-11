@@ -25,6 +25,7 @@ float n_z;
 float a;
 float g;
 float b;
+vec4 geometryInverse;
 
 // Deformation
 const float c = 0.0;

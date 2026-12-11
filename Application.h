@@ -256,6 +256,7 @@ private:
     void prepareBackdropForFrame(VkCommandBuffer commandBuffer);
     bool requiresBackdrop(const ElementGPU& element) const;
     glm::vec4 getDrawBounds(const ElementGPU& E) const;
+    float getDrawPadding(const ElementGPU& E, const PreparedGeometry& G, float rippleBound, bool rippleActive) const;
     float getRippleMagnitudeBound(const ElementGPU& E) const;
     glm::vec4 getSampleBounds(const ElementGPU& E, bool includeBlur = true) const;
     float getMaximumSurfaceHeight(const ElementGPU& E, float b) const;

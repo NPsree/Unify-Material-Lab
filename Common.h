@@ -35,6 +35,7 @@
 #include "MatMapGPU.h"
 #include "RippleProperties.h"
 #include "ElementGPU.h"
+#include "GeometryCoefficients.h"
 #include "Element.h"
 #include "ElementManager.h"
 #include "Globals.h"

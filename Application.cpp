@@ -323,22 +323,27 @@ void Application::updateElementBuffer() {
             reportedOverflow = true;
         }
 
+
+        const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
+        const PreparedGeometry G = prepareGeometry(data, resolution);
+        glm::vec2 axes = G.halfExtent / glm::pow(glm::vec2(GEOMETRY_F), glm::vec2(1.0f) / G.exponents);
+        float drawPadding = getDrawPadding(data, G, data.preparedRippleInfo.y, count > 0);
+        glm::vec2 padding = glm::vec2(drawPadding) * 2.0f / resolution;
+
+        // ElementRenderGPU Assignment
         ElementRenderGPU render{};
 
-        render.position        = data.position;
-        render.size            = data.size;
-        render.scale           = data.scale;
-        render.opened          = data.opened;
-        render.rippleBound     = data.preparedRippleInfo.y;
-        render.geometryLens    = data.geometryLens;
-        render.geometryProfile = data.geometryProfile;
-        render.surface         = glm::uvec2(data.surfaceID, data.surfaceType);
-        render.rippleRange     = glm::uvec2(offset, count);
-        render.rippleStrength  = data.rippleStrength;
-        render.rippleSpatial   = data.rippleSpatial;
-        render.rippleDamping   = data.rippleDamping;
-        render.rippleEnvelope  = data.rippleEnvelope;
-        render.disturbance     = data.disturbance;
+        render.rect = glm::vec4(data.position, G.size);
+        render.drawRect = glm::vec4(data.position - padding, G.size + 2.0f * padding);
+        render.geometryLens = glm::vec4(axes, G.thickness, data.geometryLens.y);
+        render.geometryProfile = glm::vec4(G.exponents, data.geometryLens.w, G.lensScale);
+        render.surface = glm::uvec2(data.surfaceID, data.surfaceType);
+        render.rippleRange = glm::uvec2(offset, count);
+        render.rippleStrength = data.rippleStrength;
+        render.rippleSpatial = data.rippleSpatial;
+        render.rippleDamping = data.rippleDamping;
+        render.geometryInverse = glm::vec4(1.0f / axes.x, 1.0f / axes.y, 1.0f / data.geometryLens.y, 1.0f / (1.3f * G.thickness));
+        render.disturbance = data.disturbance;
 
         if (i < elementPoolCapacity) {
             memcpy(elementPoolDst + i * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));

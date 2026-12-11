@@ -1,10 +1,6 @@
 struct ElementRenderGPU {
-    vec2 position;
-    vec2 size;
-
-    vec2 scale;
-    uint opened;
-    float rippleBound;
+    vec4 rect;
+    vec4 drawRect;
 
     vec4 geometryLens;
     vec4 geometryProfile;
@@ -15,7 +11,8 @@ struct ElementRenderGPU {
     vec4 rippleStrength;
     vec4 rippleSpatial;
     vec4 rippleDamping;
-    vec4 rippleEnvelope;
+
+    vec4 geometryInverse;
 
     DisturbanceGPU disturbance;
 };

@@ -251,28 +251,39 @@ bool Application::requiresBackdrop(const ElementGPU& element) const {
     return requiresSampling(map.baseMaterial) || requiresSampling(map.patchMaterial);
 }
 
+float Application::getDrawPadding(const ElementGPU& E, const PreparedGeometry& G, float rippleBound, bool rippleActive) const {
+    auto disturbanceBound = [](const DisturbanceGPU& D) {
+        return D.type != 0u ? std::abs(D.params.x) : 0.0f;
+    };
+    float deformationBound = disturbanceBound(E.disturbance);
+    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
+        deformationBound += disturbanceBound(packDisturbance(materials[E.surfaceID].disturbance));
+    }
+    else {
+        const auto& map = matMaps[E.surfaceID];
+        float baseBound = disturbanceBound(packDisturbance(materials[map.baseMaterial].disturbance));
+        float patchBound = disturbanceBound(packDisturbance(materials[map.patchMaterial].disturbance));
+        deformationBound += std::max(baseBound, patchBound);
+        if (map.emboss.enabled) deformationBound += std::max(map.emboss.e_f, 0.0f);
+    }
+    if (!rippleActive && deformationBound <= 0.0f) return 0.0f;
+    float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / GEOMETRY_F;
+    expansionFactor = std::max(expansionFactor, 1.0f);
+    glm::vec2 maxExtent = G.halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / G.exponents);
+    glm::vec2 expansion = maxExtent - G.panelSize * 0.5f;
+    return std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
+}
+
 glm::vec4 Application::getDrawBounds(const ElementGPU& E) const {
     const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
-    const glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
-    const glm::vec2 panelSize = size * resolution * 0.5f;
+    const PreparedGeometry G = prepareGeometry(E, resolution);
+    const glm::vec2 panelSize = G.panelSize;
+    const glm::vec2 exponents = G.exponents;
     const glm::vec2 position = (E.position * 0.5f + 0.5f) * resolution;
 
-    // PROFILE EXPONENTS
-
-    float ar = panelSize.x / panelSize.y;
-
-    glm::vec2 exponents = 2.0f * E.geometryProfile.x * glm::vec2(ar >= 1.0f ? std::floor(ar) : 1.0f, ar < 1.0f ? std::floor(1.0f / ar) : 1.0f);
-
-    if (E.geometryProfile.y > 0.0f) exponents.x = E.geometryProfile.y;
-    if (E.geometryProfile.z > 0.0f) exponents.y = E.geometryProfile.z;
-
-    glm::vec2 halfExtent = glm::max(panelSize * 0.5f - glm::vec2(E.geometryLens.z), glm::vec2(0.001f));
-
     // RIPPLE BOUND
-
     float rippleBound = 0.0f;
     bool rippleActive = false;
-
     if (E.rippleTiming.w > 0.0f) {
         float timeScale = E.rippleTiming.x;
         float t_m = E.rippleTiming.y;
@@ -299,58 +310,15 @@ glm::vec4 Application::getDrawBounds(const ElementGPU& E) const {
         }
     }
 
-    // DISTURBANCE BOUND
-
-    auto disturbanceBound = [](const DisturbanceGPU& D) {
-        return D.type != 0u ? std::abs(D.params.x) : 0.0f;
-    };
-
-    float deformationBound = disturbanceBound(E.disturbance);
-
-    // MATERIAL AND MATMAP DEFORMATION
-
-    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
-        deformationBound += disturbanceBound(packDisturbance(materials[E.surfaceID].disturbance));
-    }
-    else {
-        const auto& map = matMaps[E.surfaceID];
-
-        float baseBound = disturbanceBound(packDisturbance(materials[map.baseMaterial].disturbance));
-        float patchBound = disturbanceBound(packDisturbance(materials[map.patchMaterial].disturbance));
-
-        deformationBound += std::max(baseBound, patchBound);
-
-        if (map.emboss.enabled) deformationBound += std::max(map.emboss.e_f, 0.0f);
-    }
-
-    // DRAW PADDING
-
-    float padding = 0.0f;
-
-    if (rippleActive || deformationBound > 0.0f) {
-        constexpr float f = 1.67f;
-
-        float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / f;
-        expansionFactor = std::max(expansionFactor, 1.0f);
-
-        glm::vec2 maxExtent = halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / exponents);
-        glm::vec2 expansion = maxExtent - panelSize * 0.5f;
-
-        padding = std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
-    }
+    float padding = getDrawPadding(E, G, rippleBound, rippleActive);
 
     // CONSERVATIVE PIXEL BOUNDS
-
     padding += 2.0f;
-
     glm::vec2 lower = glm::floor(position - glm::vec2(padding));
     glm::vec2 upper = glm::ceil(position + panelSize + glm::vec2(padding));
-
     if (!std::isfinite(padding) || exponents.x <= 0.0f || exponents.y <= 0.0f) return glm::vec4(0.0f, 0.0f, resolution.x, resolution.y);
-
     lower = glm::clamp(lower, glm::vec2(0.0f), resolution);
     upper = glm::clamp(upper, glm::vec2(0.0f), resolution);
-
     return glm::vec4(lower, upper);
 }
 

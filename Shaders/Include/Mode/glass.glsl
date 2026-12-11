@@ -11,7 +11,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     float exitDelta = -b - P0.z;
     float backgroundDelta = exitDelta - backgroundGap;
 
-    float invAbsorptionLength = 1.0 / (1.3 * b);
+    float invAbsorptionLength = geometryInverse.w;
     float invBlurLength = 1.0 / max(2.0 * b, 0.001);
 
     vec2 panelPoint = P0.xy + panelSize * 0.5;
