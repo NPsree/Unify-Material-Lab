@@ -343,6 +343,15 @@ int main() {
     titlebar.setMaterial(glass_green);
     bar.setMaterial(glass_pink);
 
+    const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
+
+    if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
+    viewport.setMatMap(pmap);
+    navigation.setMatMap(marble_pink);
+    titlebar.setMatMap(cow_green);
+    bar.setMatMap(cow_gold);
+    }
+
 
     viewport.setRipple({
         .amplitude = 0.65f,

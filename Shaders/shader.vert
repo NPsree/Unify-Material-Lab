@@ -55,7 +55,7 @@ void main() {
     float rippleBound = E.preparedRippleInfo.y;
     float embossBound = 0.0;
     if (E.surfaceType == SURFACE_MATMAP) {
-        vec4 emboss = matMaps[E.surfaceID].emboss;
+        vec4 emboss = loadMatMapEmboss(E.surfaceID);
         if (embossActive(emboss)) embossBound = max(emboss.y, 0.0);
     }
 
@@ -64,7 +64,7 @@ void main() {
         disturbanceBound += disturbanceUpperBound(loadMaterialDisturbance(E.surfaceID));
     }
     else if (E.surfaceType == SURFACE_MATMAP) {
-        MatMapGPU map = matMaps[E.surfaceID];
+        MatMapGPU map = loadMatMap(E.surfaceID);
         float baseBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.y));
         float patchBound = disturbanceUpperBound(loadMaterialDisturbance(map.info.z));
         disturbanceBound += max(baseBound, patchBound);

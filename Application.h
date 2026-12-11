@@ -159,6 +159,9 @@ private:
     VkBuffer matMapBuffer = VK_NULL_HANDLE;
     VkDeviceMemory matMapBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize matMapBufferSize = 0;
+    VkBuffer matMapPoolBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory matMapPoolMemory = VK_NULL_HANDLE;
+    uint32_t matMapPoolCapacity = MAX_MATMAPS;
 
     // Shader profiling resources
     VkDeviceSize shaderProfileBytes = 0;

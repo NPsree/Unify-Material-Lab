@@ -23,18 +23,25 @@ void Application::initVulkan() {
     const char* temporalEnv = std::getenv("UNIFY_TEMPORAL_BACKDROP");
     temporalBackdropCache = independentBackdrops && temporalEnv && std::strcmp(temporalEnv, "1") == 0;
     createSceneTargets();
+
+    // Pool Capacity Configuration and Specialisation
     const char* materialLimitEnv = std::getenv("UNIFY_MATERIAL_UBO_LIMIT");
+    const char* matMapLimitEnv = std::getenv("UNIFY_MATMAP_UBO_LIMIT");
     materialPoolCapacity = materialLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(materialLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATERIALS))) : MAX_MATERIALS;
-    VkSpecializationMapEntry materialCapacityEntry{};
-    materialCapacityEntry.constantID = 0;
-    materialCapacityEntry.offset = 0;
-    materialCapacityEntry.size = sizeof(uint32_t);
-    VkSpecializationInfo materialSpecialization{};
-    materialSpecialization.mapEntryCount = 1;
-    materialSpecialization.pMapEntries = &materialCapacityEntry;
-    materialSpecialization.dataSize = sizeof(uint32_t);
-    materialSpecialization.pData = &materialPoolCapacity;
-    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &materialSpecialization);
+    matMapPoolCapacity = matMapLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(matMapLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATMAPS))) : MAX_MATMAPS;
+    std::array<uint32_t, 2> capacities = {materialPoolCapacity, matMapPoolCapacity};
+    std::array<VkSpecializationMapEntry, 2> capacityEntries = {{
+        {0, 0, sizeof(uint32_t)},
+        {1, sizeof(uint32_t), sizeof(uint32_t)}
+    }};
+    VkSpecializationInfo poolSpecialization{};
+    poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());
+    poolSpecialization.pMapEntries = capacityEntries.data();
+    poolSpecialization.dataSize = capacities.size() * sizeof(uint32_t);
+    poolSpecialization.pData = capacities.data();
+
+    // Pipeline Initialisation
+    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &poolSpecialization);
     presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
     createCommandPool();
     createElementBuffers();
@@ -1054,6 +1061,11 @@ void Application::createDescriptorSetLayout() {
     materialPoolBinding.binding = 17;
     bindings.push_back(materialPoolBinding);
 
+    // MatMap Pool Binding
+    VkDescriptorSetLayoutBinding matMapPoolBinding = uniformBinding;
+    matMapPoolBinding.binding = 18;
+    bindings.push_back(matMapPoolBinding);
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -1067,7 +1079,7 @@ void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
     std::array<VkDescriptorPoolSize, 3> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = setCount * 4;
+    poolSizes[0].descriptorCount = setCount * 5;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 4;
     #ifdef UNIFY_SHADER_PROFILE
@@ -1200,6 +1212,16 @@ void Application::createDescriptorSets() {
         matMapWrite.descriptorCount = 1;
         matMapWrite.pBufferInfo = &matMapInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &matMapWrite, 0, nullptr);
+
+        // MatMap Pool Descriptors
+        VkDescriptorBufferInfo matMapPoolInfo{};
+        matMapPoolInfo.buffer = matMapPoolBuffer;
+        matMapPoolInfo.offset = 0;
+        matMapPoolInfo.range = MATMAP_POOL_SIZE;
+        VkWriteDescriptorSet matMapPoolWrite = descriptorWrite;
+        matMapPoolWrite.dstBinding = 18;
+        matMapPoolWrite.pBufferInfo = &matMapPoolInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &matMapPoolWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
@@ -1807,14 +1829,33 @@ void Application::createMatMapBuffer() {
         data.emboss = glm::vec4(map.emboss.enabled ? 1.0f : 0.0f, map.emboss.e_f, map.emboss.e_o, map.emboss.bevelWidth);
         gpuMatMaps.push_back(data);
     }
-    if (gpuMatMaps.empty()) gpuMatMaps.push_back(MatMapGPU{glm::uvec4(0u), glm::vec4(0.0f), glm::vec4(0.0f), glm::vec4(0.0f)});
-    matMapBufferSize = sizeof(MatMapGPU) * gpuMatMaps.size();
+    size_t poolCount = std::min<size_t>(gpuMatMaps.size(), matMapPoolCapacity);
+    size_t overflowCount = gpuMatMaps.size() - poolCount;
+
+    // MATMAP UBO
+    createBuffer(MATMAP_POOL_SIZE, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapPoolBuffer, matMapPoolMemory);
+    void* poolMapped = nullptr;
+    if (vkMapMemory(device->getDevice(), matMapPoolMemory, 0, MATMAP_POOL_SIZE, 0, &poolMapped) != VK_SUCCESS) throw std::runtime_error("Failed to map MatMap pool!");
+    memset(poolMapped, 0, MATMAP_POOL_SIZE);
+    if (poolCount > 0) {
+        memcpy(poolMapped, gpuMatMaps.data(), poolCount * sizeof(MatMapGPU));
+    }
+    vkUnmapMemory(device->getDevice(), matMapPoolMemory);
+
+    // MATMAP SSBO
+    matMapBufferSize = std::max<size_t>(overflowCount, 1) * sizeof(MatMapGPU);
     createBuffer(matMapBufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapBuffer, matMapBufferMemory);
     void* mapped = nullptr;
-    if (vkMapMemory(device->getDevice(), matMapBufferMemory, 0, matMapBufferSize, 0, &mapped) != VK_SUCCESS) throw std::runtime_error("Failed to map MatMap buffer!");
-    memcpy(mapped, gpuMatMaps.data(), matMapBufferSize);
+    if (vkMapMemory(device->getDevice(), matMapBufferMemory, 0, matMapBufferSize, 0, &mapped) != VK_SUCCESS) throw std::runtime_error("Failed to map MatMap overflow buffer!");
+    if (overflowCount > 0) {
+        memcpy(mapped, gpuMatMaps.data() + poolCount, overflowCount * sizeof(MatMapGPU));
+    }
+    else {
+        memset(mapped, 0, matMapBufferSize);
+    }
     vkUnmapMemory(device->getDevice(), matMapBufferMemory);
-    std::cout << "MatMap buffer: " << matMaps.size() << " maps | " << matMapBufferSize << " bytes\n";
+    std::cout << "MatMap UBO: " << poolCount << " / " << matMapPoolCapacity << " maps | " << MATMAP_POOL_SIZE << " bytes\n";
+    std::cout << "MatMap SSBO: " << overflowCount << " overflow maps | " << matMapBufferSize << " bytes\n";
 }
 
 void Application::destroyMatMapBuffer() {
@@ -1823,6 +1864,12 @@ void Application::destroyMatMapBuffer() {
     matMapBuffer = VK_NULL_HANDLE;
     matMapBufferMemory = VK_NULL_HANDLE;
     matMapBufferSize = 0;
+
+    // MatMap Pool Destruction
+    vkDestroyBuffer(device->getDevice(), matMapPoolBuffer, nullptr);
+    vkFreeMemory(device->getDevice(), matMapPoolMemory, nullptr);
+    matMapPoolBuffer = VK_NULL_HANDLE;
+    matMapPoolMemory = VK_NULL_HANDLE;
 }
 
 // ================================================

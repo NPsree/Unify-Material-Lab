@@ -12,3 +12,7 @@ static_assert(offsetof(MatMapGPU, info) == 0);
 static_assert(offsetof(MatMapGPU, pattern) == 16);
 static_assert(offsetof(MatMapGPU, boundary) == 32);
 static_assert(offsetof(MatMapGPU, emboss) == 48);
+
+inline constexpr uint32_t MAX_MATMAPS = 256;
+inline constexpr size_t MATMAP_POOL_SIZE = MAX_MATMAPS * sizeof(MatMapGPU);
+static_assert(MATMAP_POOL_SIZE <= 16384);
