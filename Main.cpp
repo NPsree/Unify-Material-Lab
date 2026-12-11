@@ -361,6 +361,15 @@ int main() {
         bar.setMaterial(pink_metal);
     }
 
+    // Film Benchmark
+    const char* filmBenchEnv = std::getenv("UNIFY_FILM_BENCHMARK");
+    if (filmBenchEnv && std::strcmp(filmBenchEnv, "1") == 0) {
+        viewport.setMaterial(pearl);
+        navigation.setMaterial(pearl);
+        titlebar.setMaterial(pearl);
+        bar.setMaterial(pearl);
+    }
+
     viewport.setRipple({
         .amplitude = 0.65f,
         .c_f = 0.9f

@@ -1755,7 +1755,7 @@ void Application::createMaterialBuffer() {
         data.surface = glm::vec4(material.roughness, reflectionStrength, glass.blurStrength, glass.blurPower);
 
         if (material.type == MaterialType::Metal) {
-            computeMetalCoefficients(metal, data.metalFresnelA, data.metalFresnelB);
+            computeMetalCoefficients(metal, data.opticalA, data.opticalB);
         }
         if (material.type == MaterialType::Glass) {
             auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
@@ -1773,12 +1773,13 @@ void Application::createMaterialBuffer() {
             std::vector<SpectralSampleGPU> samples;
             samples.reserve(weights.size());
             for (const auto& weight : weights) {
-                samples.push_back({weight, glm::vec4(0.0f)});
+                glm::vec4 spectralWeight = glm::vec4(glm::vec3(weight), 1.0f / weight.w);
+                samples.push_back({spectralWeight, glm::vec4(0.0f)});
             }
             data.info.w = allocateSpectralSamples(samples);
             data.surface.y = ir.reflectionStrength;
             data.surface.z = ir.blurLevel;
-
+            data.opticalA = computeThinFilmCoefficients(ir);
             data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
             data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
         }

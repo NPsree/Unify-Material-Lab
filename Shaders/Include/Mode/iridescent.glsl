@@ -1,11 +1,12 @@
-vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples, uint offset) {
+vec3 thinFilmFresnel(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples, uint offset, vec4 coefficients) {
+    ThinFilmOptics O = prepareThinFilmOptics(cosI, filmMu, substrateMu, thicknessNm, coefficients);
 
     vec3 rgbSum = vec3(0.0);
 
     for (int i = 0; i < samples; i++) {
         vec4 weight = loadSpectralSample(offset + uint(i)).weight;
 
-        float F = thinFilmReflectance(cosI, weight.w, filmMu, substrateMu, thicknessNm);
+        float F = thinFilmReflectance(O, weight.w);
 
         rgbSum += F * weight.rgb;
     }
@@ -73,11 +74,11 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
     vec3 I = vec3(0.0, 0.0, -1.0);
     float cosI = clamp(S.normal.z, 0.0, 1.0);
 
-    vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples, material.info.w);
+    vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples, material.info.w, material.opticalA);
 
     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
-    float eta = 1.0 / substrateMu;
+    float eta = material.opticalA.z;
     vec3 T = refract(I, S.normal, eta);
 
     float bgZ = -b - gap;

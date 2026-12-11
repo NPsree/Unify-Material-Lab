@@ -25,3 +25,15 @@ inline void computeMetalCoefficients(const MetalProperties& metal, glm::vec4& A,
         if (mu_a == 1.0f && k == 0.0f) B[i] = -1.0f;
     }
 }
+
+inline glm::vec4 computeThinFilmCoefficients(const IridescentProperties& ir) {
+    constexpr float FOUR_PI = 12.56637061436f;
+
+    float invFilmMu2 = 1.0f / (ir.filmMu * ir.filmMu);
+    float invSubstrateMu2 = 1.0f / (ir.substrateMu * ir.substrateMu);
+
+    float eta = 1.0f / ir.substrateMu;
+    float phaseCoefficient = FOUR_PI * ir.filmMu;
+
+    return glm::vec4(invFilmMu2, invSubstrateMu2, eta, phaseCoefficient);
+}
