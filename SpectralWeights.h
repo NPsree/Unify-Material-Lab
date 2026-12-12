@@ -104,6 +104,18 @@ inline std::vector<SpectralSampleGPU> computeGlassSpectralSamples(int samples, f
 
     glm::vec3 weightSum(0.0f);
 
+    auto interpolationParameter = [&](double lambda) {
+        double index = double(mu) + double(dispersion) * 1000000.0 / (lambda * lambda);
+        return std::sqrt(std::max(index * index - 1.0, 0.0));
+    };
+
+    const double x0 = interpolationParameter(380.0);
+    const double xr = interpolationParameter(565.0);
+    const double x2 = interpolationParameter(750.0);
+
+    const double denominator0 = (x0 - xr) * (x0 - x2);
+    const double denominator2 = (x2 - xr) * (x2 - x0);
+
     for (int i = 0; i < samples; i++) {
         float lambda = 380.0f + float(i) * stepSize;
         glm::vec3 weight = wavelengthToRGB(lambda);
@@ -114,7 +126,12 @@ inline std::vector<SpectralSampleGPU> computeGlassSpectralSamples(int samples, f
         float maskSum = std::max(glm::dot(weight, glm::vec3(1.0f)), 0.00001f);
         float absorption = strength * (1.0f - glm::dot(tint, weight) / maskSum);
 
-        result.push_back({glm::vec4(weight, lambda), glm::vec4(eta, absorption, 0.0f, 0.0f)});
+        double x = interpolationParameter(lambda);
+
+        float w0 = denominator0 != 0.0 ? float((x - xr) * (x - x2) / denominator0) : 0.0f;
+        float w2 = denominator2 != 0.0 ? float((x - xr) * (x - x0) / denominator2) : 0.0f;
+
+        result.push_back({glm::vec4(weight, lambda), glm::vec4(eta, absorption, w0, w2)});
         weightSum += weight;
     }
 

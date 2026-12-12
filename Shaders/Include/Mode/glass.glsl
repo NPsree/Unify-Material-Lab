@@ -1,3 +1,11 @@
+vec2 glassRayFactors(float cosI, float sin2, float eta) {
+    float k = sqrt(max(1.0 - eta * eta * sin2, 0.0));
+    float q = k - eta * cosI;
+    float invD = 1.0 / (eta + q * cosI);
+
+    return vec2(q * invD, invD);
+}
+
 vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
     vec3 I = vec3(0.0, 0.0, -1.0);
@@ -16,14 +24,44 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec2 panelPoint = P0.xy + panelSize * 0.5;
 
     const bool sharedOpticalPath = true;
+    const bool interpolatedRefraction = false;
+
+    vec3 anchorEta = material.opticalA.yzw;
+
+    bool validAnchors = all(greaterThan(anchorEta, vec3(0.0))) && all(lessThan(anchorEta, vec3(1.0 / 1.0001)));
+    bool useInterpolation = interpolatedRefraction && sharedOpticalPath && validAnchors;
+
+    float cosTheta = clamp(N.z, 0.0, 1.0);
+    float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
+
+    vec2 commonDirection = backgroundDelta * N.xy;
+
+    float referenceQ = 0.0;
+    float deltaQ0 = 0.0;
+    float deltaQ2 = 0.0;
 
     float absorptionPath = 0.0;
     int blurLower = 0;
     float blurFraction = 0.0;
 
     if (sharedOpticalPath) {
-        vec3 T_ref = refract(I, N, 1.0 / mu_lambda(565.0));
-        float referencePath = max(exitDelta / T_ref.z, 0.0);
+        float referencePath;
+
+        if (useInterpolation) {
+            vec2 R0 = glassRayFactors(cosTheta, sin2, anchorEta.x);
+            vec2 Rr = glassRayFactors(cosTheta, sin2, anchorEta.y);
+            vec2 R2 = glassRayFactors(cosTheta, sin2, anchorEta.z);
+
+            referenceQ = Rr.x;
+            deltaQ0 = R0.x - referenceQ;
+            deltaQ2 = R2.x - referenceQ;
+
+            referencePath = max(-exitDelta * Rr.y, 0.0);
+        }
+        else {
+            vec3 T_ref = refract(I, N, 1.0 / mu_lambda(565.0));
+            referencePath = max(exitDelta / T_ref.z, 0.0);
+        }
 
         float blurLevel = blurFromPath(referencePath, invBlurLength);
 
@@ -37,15 +75,26 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
 
         vec3 spectralWeight = sampleData.weight.rgb;
-        float eta = sampleData.optics.x;
         float absorption = sampleData.optics.y;
 
-        vec3 T = refract(I, N, eta);
+        vec2 samplePoint;
+        float pathLength = 0.0;
 
-        float invTz = 1.0 / T.z;
-        float sBg = backgroundDelta * invTz;
+        if (useInterpolation) {
+            float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
 
-        vec2 samplePoint = panelPoint + sBg * T.xy;
+            samplePoint = panelPoint + commonDirection * Q;
+        }
+        else {
+            vec3 T = refract(I, N, sampleData.optics.x);
+
+            float invTz = 1.0 / T.z;
+            float sBg = backgroundDelta * invTz;
+
+            samplePoint = panelPoint + sBg * T.xy;
+
+            if (!sharedOpticalPath) pathLength = max(exitDelta * invTz, 0.0);
+        }
 
         vec3 tex;
         float trans;
@@ -53,8 +102,8 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         if (sharedOpticalPath) {
             tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
             trans = exp(-absorption * absorptionPath);
-        } else {
-            float pathLength = max(exitDelta * invTz, 0.0);
+        }
+        else {
             float blurLevel = blurFromPath(pathLength, invBlurLength);
 
             tex = sampleBlurred(samplePoint, blurLevel).rgb;
@@ -67,8 +116,6 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 reflection = environmentStrength * sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
     float F0 = material.opticalA.x;
-
-    float cosTheta = clamp(N.z, 0.0, 1.0);
 
     float q = 1.0 - cosTheta;
     float q2 = q * q;

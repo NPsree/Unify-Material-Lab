@@ -1781,6 +1781,12 @@ void Application::createMaterialBuffer() {
         }
         if (material.type == MaterialType::Glass) {
             data.opticalA.x = computeGlassFresnel(glass);
+            auto anchorEta = [&](float lambda) {
+                return 1.0f / (glass.refractiveIndex + glass.dispersion * 1000000.0f / (lambda * lambda));
+            };
+            data.opticalA.y = anchorEta(380.0f);
+            data.opticalA.z = anchorEta(565.0f);
+            data.opticalA.w = anchorEta(750.0f);
             auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
             data.info.y = static_cast<uint32_t>(samples.size());
             data.info.w = allocateSpectralSamples(samples);
