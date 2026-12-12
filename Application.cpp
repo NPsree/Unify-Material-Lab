@@ -15,13 +15,8 @@ void Application::initVulkan() {
     createDescriptorSetLayout();
     swapChain->createFramebuffers(device);
     createSceneRenderPass();
-    static const bool independentBackdrops = []() {
-        const char* env = std::getenv("UNIFY_INDEPENDENT_BACKDROPS");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-    backdropSlotsPerFrame = independentBackdrops ? std::max(1u, static_cast<uint32_t>(EM.count())) : 1u;
-    const char* temporalEnv = std::getenv("UNIFY_TEMPORAL_BACKDROP");
-    temporalBackdropCache = independentBackdrops && temporalEnv && std::strcmp(temporalEnv, "1") == 0;
+    backdropSlotsPerFrame = std::max(1u, static_cast<uint32_t>(EM.count()));
+    temporalBackdropCache = true;
     createSceneTargets();
 
     // Pool Capacity Configuration and Specialisation
@@ -570,10 +565,7 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     }
 
     // TEMPORAL BACKDROP INVALIDATION
-    static const bool regionalTemporal = []() {
-        const char* env = std::getenv("UNIFY_TEMPORAL_REGIONS");
-        return env && std::strcmp(env, "1") == 0;
-    }();
+    constexpr bool regionalTemporal = true;
     auto& previous = backdropHistory[currentFrame];
     BackdropFrameHistory nextHistory{};
     std::vector<uint8_t> elementChanged(EM.count(), 1u);
@@ -665,12 +657,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
             }
         }
         if (layer.needsBackdrop) {
-            static const char* fullBlurEnv = std::getenv("UNIFY_FULL_BLUR");
-            static const bool fullBlur = fullBlurEnv && std::strcmp(fullBlurEnv, "1") == 0;
-            uint32_t blurMask = fullBlur ? 0b1111u : getRequiredBlurMask(layer);
-            static const char* fullRegionEnv = std::getenv("UNIFY_FULL_BLUR_REGION");
-            static const bool fullRegion = fullRegionEnv && std::strcmp(fullRegionEnv, "1") == 0;
-            VkRect2D blurRegion = fullRegion ? VkRect2D{{0, 0}, swapChain->getExtent()} : getBlurOutputRegion(layer);
+            uint32_t blurMask = getRequiredBlurMask(layer);
+            VkRect2D blurRegion = getBlurOutputRegion(layer);
             backdropUpdated = recordBackdropBlur(commandBuffer, blurMask, blurRegion);
             if (temporalBackdropCache) {
                 auto& cache = backdropCacheStates[activeBackdropSlot];

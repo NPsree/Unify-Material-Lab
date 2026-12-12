@@ -606,17 +606,10 @@ glm::vec2 Application::getBlurFootprint(uint32_t level) const {
 
 uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
     uint32_t mask = 0u;
-
-    static const bool conservativeGlassBlur = []() {
-        const char* env = std::getenv("UNIFY_CONSERVATIVE_GLASS_BLUR");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-
     auto materialMask = [&](MaterialID id, const ElementGPU& E) -> uint32_t {
         const auto& material = materials[id];
         if (material.type == MaterialType::Metal) return 0u;
         if (material.type == MaterialType::Glass) {
-            if (conservativeGlassBlur) return 0b1111u;
             glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
             glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
             glm::vec2 panelSize = size * resolution * 0.5f;

@@ -1,16 +1,7 @@
 #include "Common.h"
 
-static bool compactBlurEnabled() {
-    static const bool enabled = []() {
-        const char* env = std::getenv("UNIFY_BLUR_COMPACT");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-
-    return enabled;
-}
-
 static bool skipBlurIntermediate(VkExtent2D extent, VkExtent2D outputExtent) {
-    return compactBlurEnabled() && extent.width >= outputExtent.width && extent.height >= outputExtent.height;
+    return extent.width >= outputExtent.width && extent.height >= outputExtent.height;
 }
 
 Texture Application::createBlurTarget(VkExtent2D extent) {
@@ -65,14 +56,7 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
 void Application::createBlurTargets() {
     blurTargets.resize(MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame);
     VkExtent2D fullExtent = swapChain->getExtent();
-    static const bool variableResolution = []() {
-        const char* env = std::getenv("UNIFY_BLUR_VARIABLE_RES");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-    static const uint32_t outputDivisor = []() -> uint32_t {
-        const char* env = std::getenv("UNIFY_BLUR_HALF_RES");
-        return env && std::strcmp(env, "1") == 0 ? 2u : 1u;
-    }();
+    constexpr uint32_t outputDivisor = 2u;
 
     VkExtent2D outputExtent = {
         std::max(1u, fullExtent.width / outputDivisor),
@@ -87,7 +71,7 @@ void Application::createBlurTargets() {
             extent.height = std::max(1u, extent.height / 2);
             targets.down[i] = createBlurTarget(extent);
             // uint32_t divisor = variableResolution ? (i < 2u ? 4u : 8u) : outputDivisor;
-            uint32_t divisor = variableResolution ? ((i + 1) * (i + 1) * 2) : outputDivisor;
+            uint32_t divisor = (i + 1) * (i + 1) * 2;
             VkExtent2D levelExtent = {
                 std::max(1u, fullExtent.width / divisor),
                 std::max(1u, fullExtent.height / divisor)
@@ -496,27 +480,15 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     }
 
     // BACKDROP CAPTURE REGION
-    static const bool regionalCapture = []() {
-        const char* env = std::getenv("UNIFY_REGIONAL_CAPTURE");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-
     VkRect2D captureRegion = outputRegion;
     if (regions[0].extent.width > 0 && regions[0].extent.height > 0) {
         VkRect2D blurSource = getRequiredSourceRegion(regions[0], targets.passes[0].extent, fullExtent);
         captureRegion = mergeBlurRegions(captureRegion, blurSource);
     }
 
-    if (!regionalCapture) captureRegion = {{0, 0}, fullExtent};
-    static const bool reuseBackdrop = []() {
-        const char* env = std::getenv("UNIFY_REUSE_BACKDROP");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-
     VkRect2D copyRegion = captureRegion;
-
-    if (reuseBackdrop && containsBlurRegion(validBackdropRegion, captureRegion)) {
-        copyRegion = intersectBlurRegions(captureRegion, dirtyBackdropRegion);
+    if (containsBlurRegion(validBackdropRegion, captureRegion)) {
+            copyRegion = intersectBlurRegions(captureRegion, dirtyBackdropRegion);
     }
 
     bool backdropUpdated = copyRegion.extent.width > 0 && copyRegion.extent.height > 0;
@@ -539,10 +511,6 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
     dirtyBackdropRegion = {};
 
     // PARTIAL BLUR REGENERATION
-    static const bool reuseBlur = []() {
-        const char* env = std::getenv("UNIFY_REUSE_BLUR");
-        return env && std::strcmp(env, "1") == 0;
-    }();
     std::array<VkRect2D, 14> updatedBlurRegions{};
     std::array<bool, 14> preserveBlurContents{};
     for (uint32_t i = 0; i < 14; i++) {
@@ -556,7 +524,7 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         int32_t parent = pass.sourcePass;
         VkRect2D sourceUpdate = parent < 0 ? copyRegion : updatedBlurRegions[parent];
         VkExtent2D sourceExtent = parent < 0 ? fullExtent : targets.passes[parent].extent;
-        bool reusable = reuseBlur && containsBlurRegion(validBlurRegions[i], required);
+        bool reusable = containsBlurRegion(validBlurRegions[i], required);
         VkRect2D update = required;
         if (reusable) {
             VkRect2D affected = getAffectedDestinationRegion(sourceUpdate, sourceExtent, pass.extent);
@@ -572,14 +540,6 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
 
     if (mask == 0u) return backdropUpdated;
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, blurPipeline);
-    static const bool fastDownsample = []() {
-        const char* env = std::getenv("UNIFY_BLUR_FAST_DOWN");
-        return env && std::strcmp(env, "1") == 0;
-    }();
-    static const bool fastUpsample = []() {
-        const char* env = std::getenv("UNIFY_BLUR_FAST_UP");
-        return env && std::strcmp(env, "1") == 0;
-    }();
     for (const auto& pass : targets.passes) {
         const uint32_t index = passIndex++;
         if (index < 4u) {
@@ -594,7 +554,7 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         VkRect2D region = updatedBlurRegions[index];
         if (region.extent.width == 0 || region.extent.height == 0) continue;
         std::array<uint32_t, 5> params = {
-            pass.upsample == 0u ? (fastDownsample ? 2u : 0u) : (fastUpsample ? 3u : 1u),
+            pass.upsample == 0u ? 2u : 3u,
             static_cast<uint32_t>(region.offset.x),
             static_cast<uint32_t>(region.offset.y),
             region.extent.width,
