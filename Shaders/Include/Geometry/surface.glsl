@@ -54,7 +54,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 reflected = reflect(I, S.normal);
 
-    S.envUV = environmentUV(reflected);
+    S.envUV = environmentUVUnit(reflected);
     S.envDx = dFdx(S.envUV);
     S.envDy = dFdy(S.envUV);
 

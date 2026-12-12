@@ -15,6 +15,24 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
     vec2 panelPoint = P0.xy + panelSize * 0.5;
 
+    const bool sharedOpticalPath = true;
+
+    float absorptionPath = 0.0;
+    int blurLower = 0;
+    float blurFraction = 0.0;
+
+    if (sharedOpticalPath) {
+        vec3 T_ref = refract(I, N, 1.0 / mu_lambda(565.0));
+        float referencePath = max(exitDelta / T_ref.z, 0.0);
+
+        float blurLevel = blurFromPath(referencePath, invBlurLength);
+
+        blurLower = int(floor(blurLevel));
+        blurFraction = blurLevel - float(blurLower);
+
+        absorptionPath = pow(referencePath * invAbsorptionLength, t_power);
+    }
+
     for (uint i = 0u; i < samples; i++) {
         SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
 
@@ -25,19 +43,25 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         vec3 T = refract(I, N, eta);
 
         float invTz = 1.0 / T.z;
-
-        float pathLength = max(exitDelta * invTz, 0.0);
-
         float sBg = backgroundDelta * invTz;
 
         vec2 samplePoint = panelPoint + sBg * T.xy;
 
-        float blurLevel = blurFromPath(pathLength, invBlurLength);
-        vec4 tex = sampleBlurred(samplePoint, blurLevel);
+        vec3 tex;
+        float trans;
 
-        float trans = transmission(pathLength, absorption, invAbsorptionLength);
+        if (sharedOpticalPath) {
+            tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+            trans = exp(-absorption * absorptionPath);
+        } else {
+            float pathLength = max(exitDelta * invTz, 0.0);
+            float blurLevel = blurFromPath(pathLength, invBlurLength);
 
-        rgbSum += tex.rgb * spectralWeight * trans;
+            tex = sampleBlurred(samplePoint, blurLevel).rgb;
+            trans = transmission(pathLength, absorption, invAbsorptionLength);
+        }
+
+        rgbSum += tex * spectralWeight * trans;
     }
 
     vec3 reflection = environmentStrength * sampleEnvironment(S.envUV, S.envDx, S.envDy);

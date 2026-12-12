@@ -129,15 +129,24 @@ vec4 sampleBackdrop(vec2 point) {
     return textureLod(backdrop, backgroundUV, 0.0);
 }
 
-vec4 sampleBlurred(vec2 point, float blurLevel) {
+vec4 sampleBlurred(vec2 point, int lower, float fraction) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
-    float level       = clamp(blurLevel, 0.0, 4.0);
-    int lower         = int(floor(level));
-    float fraction    = level - float(lower);
-    vec4 c1           = sampleBlurLevel(lower, backgroundUV);
-    if (fraction     == 0.0) return c1;
-    vec4 c2           = sampleBlurLevel(lower + 1, backgroundUV);
+
+    vec4 c1 = sampleBlurLevel(lower, backgroundUV);
+
+    if (fraction == 0.0) return c1;
+
+    vec4 c2 = sampleBlurLevel(lower + 1, backgroundUV);
+
     return mix(c1, c2, fraction);
+}
+
+vec4 sampleBlurred(vec2 point, float blurLevel) {
+    float level = clamp(blurLevel, 0.0, 4.0);
+    int lower = int(floor(level));
+    float fraction = level - float(lower);
+
+    return sampleBlurred(point, lower, fraction);
 }
 
 float blurFromPath(float pathLength, float invReferenceLength) {
@@ -148,10 +157,12 @@ float blurFromPath(float pathLength, float invReferenceLength) {
     return clamp(level, 0.0, 4.0);
 }
 
-vec2 environmentUV(vec3 direction) {
-    direction = normalize(direction);
-
+vec2 environmentUVUnit(vec3 direction) {
     return vec2(0.5 + atan(direction.x, direction.z) * 0.15915494309, 0.5 + asin(clamp(direction.y, -1.0, 1.0)) * 0.31830988618);
+}
+
+vec2 environmentUV(vec3 direction) {
+    return environmentUVUnit(normalize(direction));
 }
 
 vec3 sampleEnvironment(vec2 uv, vec2 dx, vec2 dy) {
