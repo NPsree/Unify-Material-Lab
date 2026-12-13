@@ -1,5 +1,68 @@
 #include "Common.h"
 
+static void dumpPipelineIR(VkDevice device, const VkPipelineExecutableInfoKHR& executableInfo) {
+    const char* prefix = std::getenv("UNIFY_PIPELINE_DUMP");
+    if (!prefix || !*prefix) return;
+
+    auto getIR = reinterpret_cast<PFN_vkGetPipelineExecutableInternalRepresentationsKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutableInternalRepresentationsKHR"));
+
+    if (!getIR) return;
+
+    uint32_t count = 0;
+
+    VkResult result = getIR(device, &executableInfo, &count, nullptr);
+
+    std::cout << "IR query result: " << result << '\n';
+    std::cout << "IR representation count: " << count << '\n';
+
+    if (result != VK_SUCCESS || count == 0) return;
+
+    std::vector<VkPipelineExecutableInternalRepresentationKHR> representations(count);
+
+    for (auto& ir : representations) {
+        ir.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INTERNAL_REPRESENTATION_KHR;
+    }
+
+    if (getIR(device, &executableInfo, &count, representations.data()) != VK_SUCCESS) return;
+
+    representations.resize(count);
+    std::vector<std::vector<char>> buffers(count);
+
+    for (uint32_t i = 0; i < count; i++) {
+        buffers[i].resize(representations[i].dataSize);
+        representations[i].pData = buffers[i].data();
+    }
+
+    if (getIR(device, &executableInfo, &count, representations.data()) != VK_SUCCESS) {
+        std::cerr << "Failed to retrieve complete pipeline IR\n";
+        return;
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+        const auto& ir = representations[i];
+
+        std::string path = std::string(prefix) + "-" + std::to_string(executableInfo.executableIndex) + "-" + std::to_string(i);
+        path += ir.isText ? ".txt" : ".bin";
+
+        std::ofstream file(path, std::ios::binary);
+
+        if (!file) {
+            std::cerr << "Failed to open " << path << '\n';
+            continue;
+        }
+
+        size_t size = ir.dataSize;
+
+        if (ir.isText && size > 0 && buffers[i][size - 1] == '\0') size--;
+
+        file.write(buffers[i].data(), size);
+
+        std::cout << "IR: " << ir.name << '\n';
+        std::cout << "Description: " << ir.description << '\n';
+        std::cout << "Saved: " << path << " | " << size << " bytes\n";
+    }
+}
+
 static void printPipelineStats(VkDevice device, VkPipeline pipeline, const char* shaderPath) {
     auto getProperties = reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR"));
     auto getStatistics = reinterpret_cast<PFN_vkGetPipelineExecutableStatisticsKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutableStatisticsKHR"));
@@ -35,6 +98,9 @@ static void printPipelineStats(VkDevice device, VkPipeline pipeline, const char*
         executableInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR;
         executableInfo.pipeline = pipeline;
         executableInfo.executableIndex = i;
+        if (std::string(shaderPath).ends_with("/frag.spv")) {
+            dumpPipelineIR(device, executableInfo);
+        }
 
         uint32_t statisticCount = 0;
         if (getStatistics(device, &executableInfo, &statisticCount, nullptr) != VK_SUCCESS) continue;
@@ -221,6 +287,9 @@ GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDe
 
     if (device->hasPipelineStats()) {
         pipelineInfo.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;
+        if (std::getenv("UNIFY_PIPELINE_DUMP")) {
+            pipelineInfo.flags |= VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR;
+        }
     }
 
     if (vkCreateGraphicsPipelines(device->getDevice(), VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &graphicsPipeline) != VK_SUCCESS) {
