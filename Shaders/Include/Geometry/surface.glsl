@@ -4,6 +4,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
 
     PROFILE_BEGIN(2);
     Function R = ripple(p);
+    // Function R = Function(0.0, vec2(0.0));
     PROFILE_END(2);
 
     PROFILE_BEGIN(3);
@@ -30,6 +31,10 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     F.gradient += D.field.gradient;
 
     Function H = height(F, R, E, e_o);
+    // Function H = Function(
+    //     b * (0.5 + 0.5 * F.value + e_o * E.value) + c_o * R.value,
+    //     b * (0.5 * F.gradient + e_o * E.gradient) + c_o * R.gradient
+    // );
 
     H.value += b * D.offset.value;
     H.gradient += b * D.offset.gradient;
@@ -55,6 +60,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     vec3 reflected = reflect(I, S.normal);
 
     S.envUV = environmentUVUnit(reflected);
+    // S.envUV = reflected.xy * 0.5 + 0.5;
     S.envDx = dFdx(S.envUV);
     S.envDy = dFdy(S.envUV);
 

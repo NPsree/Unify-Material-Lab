@@ -29,7 +29,9 @@ Function rippleEvent(vec2 point, vec4 eventData, vec2 factors) {
     if (n_r == 1.0) {
         return Function(factor * super, factor * radialGradient * delta);
     }
-    float super_exp1     = powInt(super, rippleExponent);
+    // float super_exp1     = powInt(super, rippleExponent);
+    float super_exp1 = pow(abs(super), float(rippleExponent));
+    if ((rippleExponent & 1u) != 0u) super_exp1 *= sign(super);
     float value          = factor * super_exp1 * super;
     vec2 gradient        = factor * n_r * super_exp1 * radialGradient * delta;
     return Function(value, gradient);

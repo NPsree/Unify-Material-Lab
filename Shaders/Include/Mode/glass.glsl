@@ -73,7 +73,6 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
     for (uint i = 0u; i < samples; i++) {
         SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
-
         vec3 spectralWeight = sampleData.weight.rgb;
         float absorption = sampleData.optics.y;
 
@@ -101,7 +100,11 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
         if (sharedOpticalPath) {
             tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+            // tex = sampleBlurLevel(0, sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw).rgb;
+            // tex = sampleBackdrop(samplePoint).rgb;
+            // tex = vec3(1.0);
             trans = exp(-absorption * absorptionPath);
+            // trans = 1.0;
         }
         else {
             float blurLevel = blurFromPath(pathLength, invBlurLength);

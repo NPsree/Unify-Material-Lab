@@ -3,8 +3,10 @@ Function shape(vec2 point) {
     float v     = point.y * geometryInverse.y;
     float ct    = cos(t);
     float st    = sin(t);
-    float u_nx1 = powInt(u, shapeExponent.x);
-    float v_ny1 = powInt(v, shapeExponent.y);
+    // float u_nx1 = powInt(u, shapeExponent.x);
+    // float v_ny1 = powInt(v, shapeExponent.y);
+    float u_nx1 = sign(u) * pow(abs(u), float(shapeExponent.x));
+    float v_ny1 = sign(v) * pow(abs(v), float(shapeExponent.y));
     float u2    = u * u;
     float v2    = v * v;
     float value = d * (u_nx1 * u + v_ny1 * v) + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;
@@ -12,6 +14,37 @@ Function shape(vec2 point) {
     float dely  = shapeGradientScale.y * v_ny1 + (3.0 * l * st * v2 + c * st) * geometryInverse.y;
     return Function(value, vec2(delx, dely));
 }
+
+// Function shape(vec2 point) {
+//     float u     = point.x * geometryInverse.x;
+//     float v     = point.y * geometryInverse.y;
+//     float u_nx1 = sign(u) * pow(abs(u), float(shapeExponent.x));
+//     float v_ny1 = sign(v) * pow(abs(v), float(shapeExponent.y));    float value = d * (u_nx1 * u + v_ny1 * v) + f;
+//     float delx  = shapeGradientScale.x * u_nx1;
+//     float dely  = shapeGradientScale.y * v_ny1;
+//     return Function(value, vec2(delx, dely));
+// }
+
+// Function shape(vec2 point) {
+//     float u = point.x * geometryInverse.x;
+//     float v = point.y * geometryInverse.y;
+
+//     float u2 = u * u;
+//     float v2 = v * v;
+
+//     float u4 = u2 * u2;
+//     float v4 = v2 * v2;
+
+//     float u8 = u4 * u4;
+//     float v8 = v4 * v4;
+
+//     float value = f - u8 - v8;
+
+//     float delx = -8.0 * u4 * u2 * u * geometryInverse.x;
+//     float dely = -8.0 * v4 * v2 * v * geometryInverse.y;
+
+//     return Function(value, vec2(delx, dely));
+// }
 
 Function field(vec2 point, Function R, Function E, float e_f) {
     Function Q    = shape(point);
