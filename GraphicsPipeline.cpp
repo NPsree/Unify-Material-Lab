@@ -1,5 +1,76 @@
 #include "Common.h"
 
+static void printPipelineStats(VkDevice device, VkPipeline pipeline, const char* shaderPath) {
+    auto getProperties = reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR"));
+    auto getStatistics = reinterpret_cast<PFN_vkGetPipelineExecutableStatisticsKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutableStatisticsKHR"));
+
+    if (!getProperties || !getStatistics) throw std::runtime_error("Failed to load pipeline executable functions!");
+
+    VkPipelineInfoKHR pipelineInfo{};
+    pipelineInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR;
+    pipelineInfo.pipeline = pipeline;
+
+    uint32_t executableCount = 0;
+    if (getProperties(device, &pipelineInfo, &executableCount, nullptr) != VK_SUCCESS) return;
+    std::vector<VkPipelineExecutablePropertiesKHR> executables(executableCount);
+    for (auto& executable : executables) {
+        executable.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR;
+    }
+
+    if (getProperties(device, &pipelineInfo, &executableCount, executables.data()) != VK_SUCCESS) return;
+
+    std::cout << "\n========== PIPELINE STATISTICS ==========\n";
+    std::cout << "Shader: " << shaderPath << '\n';
+    std::cout << "Executables: " << executableCount << '\n';
+
+    for (uint32_t i = 0; i < executableCount; i++) {
+        const auto& executable = executables[i];
+        if (!(executable.stages & VK_SHADER_STAGE_FRAGMENT_BIT)) continue;
+
+        std::cout << "\nExecutable: " << executable.name << '\n';
+        std::cout << "Description: " << executable.description << '\n';
+        std::cout << "Subgroup size: " << executable.subgroupSize << '\n';
+
+        VkPipelineExecutableInfoKHR executableInfo{};
+        executableInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR;
+        executableInfo.pipeline = pipeline;
+        executableInfo.executableIndex = i;
+
+        uint32_t statisticCount = 0;
+        if (getStatistics(device, &executableInfo, &statisticCount, nullptr) != VK_SUCCESS) continue;
+        std::vector<VkPipelineExecutableStatisticKHR> statistics(statisticCount);
+
+        for (auto& statistic : statistics) {
+            statistic.sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR;
+        }
+
+        if (getStatistics(device, &executableInfo, &statisticCount, statistics.data()) != VK_SUCCESS) continue;
+        for (uint32_t j = 0; j < statisticCount; j++) {
+            const auto& stat = statistics[j];
+            std::cout << stat.name << ": ";
+            switch (stat.format) {
+                case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_BOOL32_KHR:
+                    std::cout << (stat.value.b32 ? "true" : "false");
+                    break;
+
+                case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR:
+                    std::cout << stat.value.i64;
+                    break;
+
+                case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR:
+                    std::cout << stat.value.u64;
+                    break;
+
+                case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR:
+                    std::cout << stat.value.f64;
+                    break;
+            }
+            std::cout << '\n';
+        }
+    }
+    std::cout << "=========================================\n";
+}
+
 std::vector<char> GraphicsPipeline::readFile(const std::string& filename) {
     std::ifstream file(filename, std::ios::ate | std::ios::binary);
 
@@ -26,7 +97,6 @@ VkShaderModule GraphicsPipeline::createShaderModule(const std::vector<char>& cod
     }
     return shaderModule;
 }
-
 
 GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDescriptorSetLayout descriptorSetLayout, const char* vertexPath, const char* fragmentPath, bool blending, const VkSpecializationInfo* specialization) {
     auto vertShaderCode = readFile(vertexPath);
@@ -149,8 +219,16 @@ GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDe
     pipelineInfo.basePipelineHandle = VK_NULL_HANDLE; // Optional
     pipelineInfo.basePipelineIndex = -1; // Optional
 
+    if (device->hasPipelineStats()) {
+        pipelineInfo.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;
+    }
+
     if (vkCreateGraphicsPipelines(device->getDevice(), VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &graphicsPipeline) != VK_SUCCESS) {
         throw std::runtime_error("failed to create graphics pipeline!");
+    }
+
+    if (device->hasPipelineStats()) {
+        printPipelineStats(device->getDevice(), graphicsPipeline, fragmentPath);
     }
 
     vkDestroyShaderModule(device->getDevice(), fragShaderModule, nullptr);

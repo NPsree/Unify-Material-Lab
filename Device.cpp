@@ -74,6 +74,33 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
         extensions.push_back(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
         std::cout << "Shader clock profiling: ON\n";
     #endif
+
+    // Pipeline Stats
+    VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executableFeatures{};
+    executableFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR;
+    const char* statsEnv = std::getenv("UNIFY_PIPELINE_STATS");
+    if (statsEnv && std::strcmp(statsEnv, "1") == 0) {
+        uint32_t extensionCount = 0;
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, nullptr);
+        std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, availableExtensions.data());
+        bool supported = std::any_of(availableExtensions.begin(), availableExtensions.end(), [](const VkExtensionProperties& extension) {
+            return std::strcmp(extension.extensionName, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) == 0;
+        });
+        if (!supported) throw std::runtime_error("Pipeline executable extension unsupported!");
+        VkPhysicalDeviceFeatures2 supportedFeatures{};
+        supportedFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        supportedFeatures.pNext = &executableFeatures;
+        vkGetPhysicalDeviceFeatures2(physicalDevice, &supportedFeatures);
+        if (!executableFeatures.pipelineExecutableInfo) throw std::runtime_error("Pipeline executable capture unsupported!");
+        executableFeatures.pNext = const_cast<void*>(createInfo.pNext);
+        createInfo.pNext = &executableFeatures;
+        extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+        pipelineStatsEnabled = true;
+        std::cout << "Pipeline executable capture: ON\n";
+    }
+
+    // Device Information
     createInfo.pEnabledFeatures = &deviceFeatures;
     createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     createInfo.ppEnabledExtensionNames = extensions.data();
