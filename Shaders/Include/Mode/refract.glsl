@@ -42,7 +42,7 @@ void render_col() {
     vec2 samplePoint = Pbg.xy + panelSize * 0.5;
 
     // Sample background
-    vec4 colour = p2c(samplePoint);
+    vec4 colour = sampleBackdrop(samplePoint);
 
     fragColor = colour * mask * qt_Opacity;
 }

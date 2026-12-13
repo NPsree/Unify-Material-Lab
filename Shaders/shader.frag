@@ -96,6 +96,10 @@ void main() {
     invPanelLength = fragProfile.w;
     geometryInverse = fragGeometryInverse;
     loadElementRippleProperties(fragElementID);
+
+    // loadGlassProperties(loadMaterial(loadElementSurface(fragElementID).x));
+    // render_col();
+
     PROFILE_INIT();
 
     PROFILE_BEGIN(0);
