@@ -2,6 +2,7 @@ Function disturbance(vec2 point, uint type, float frequency, float turbulence, f
     if (type == DISTURBANCE_NONE) return Function(0.0, vec2(0.0));
 
     if (type == DISTURBANCE_MARBLE) return marbleWave(point, frequency, turbulence, speed, seed, true);
+    // if (type == DISTURBANCE_MARBLE) return marbleWave(point, frequency, 0.0, speed, seed, true);
 
     float scale = frequency * invPanelLength;
     vec3 p = vec3(point * scale, frame.time * speed);
