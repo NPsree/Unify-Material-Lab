@@ -15,6 +15,9 @@ layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in uvec2 fragRippleRange;
 layout(location = 6) flat in vec4 fragGeometryInverse;
 layout(location = 7) in vec2 fragFieldUV;
+layout(location = 8) flat in uvec3 fragSurfaceInfo;
+layout(location = 9) flat in vec2 fragBoundary;
+layout(location = 10) flat in vec4 fragEmboss;
 
 #include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/uniforms.glsl"
