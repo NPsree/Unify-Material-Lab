@@ -11,7 +11,8 @@ MatMapSample resolveSurface(uint elementID, vec2 uv) {
     bool embossed = !testEnabled(TEST_NO_EMBOSS) && !testEnabled(TEST_HARD_EMBOSS) && embossActive(map.emboss);
     bool calculateGradient = embossed || disturbed || testEnabled(TEST_FORCE_GRADIENT);
     
-    Function P = evaluateMatMapField(uv, map, calculateGradient, elementID == 0u);
+    vec3 cached = textureLod(fieldTexture, vec3(fragFieldUV, float(elementID)), 0.0).rgb;
+    Function P = Function(cached.x, calculateGradient ? cached.yz : vec2(0.0));
 
     return MatMapSample(map.info.y, map.info.z, P, map.boundary.x, map.boundary.y, map.emboss);
 }

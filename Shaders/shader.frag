@@ -14,6 +14,7 @@ layout(location = 3) flat in uint fragElementID;
 layout(location = 4) flat in vec4 sourceRect;
 layout(location = 5) flat in uvec2 fragRippleRange;
 layout(location = 6) flat in vec4 fragGeometryInverse;
+layout(location = 7) in vec2 fragFieldUV;
 
 struct PreparedRippleEvent {
     vec4 parameters;
@@ -40,6 +41,7 @@ layout(set = 0, binding =  5) uniform sampler2D blur2;
 layout(set = 0, binding =  6) uniform sampler2D blur3;
 layout(set = 0, binding =  7) uniform sampler2D blur4;
 layout(set = 0, binding = 12) uniform sampler2D backdrop;
+layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

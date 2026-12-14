@@ -12,10 +12,12 @@ layout(location = 3) flat out uint fragElementID;
 layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out uvec2 fragRippleRange;
 layout(location = 6) flat out vec4 fragGeometryInverse;
+layout(location = 7) out vec2 fragFieldUV;
 
 void main() {
     vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
-
+    fragFieldUV = corner;
+    
     if (gl_InstanceIndex == 0) {
         gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 

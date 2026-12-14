@@ -1197,6 +1197,11 @@ void Application::createDescriptorSetLayout() {
     rippleOverflowBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings.push_back(rippleOverflowBinding);
 
+    // Procedural Field Texture
+    VkDescriptorSetLayoutBinding fieldBinding = backgroundBinding;
+    fieldBinding.binding = 21;
+    bindings.push_back(fieldBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1234,7 +1239,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 8;
+    poolSizes[2].descriptorCount = setCount * 9;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1387,6 +1392,20 @@ void Application::createDescriptorSets() {
         matMapPoolWrite.dstBinding = 18;
         matMapPoolWrite.pBufferInfo = &matMapPoolInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &matMapPoolWrite, 0, nullptr);
+
+        // Procedural Field Descriptor
+        VkDescriptorImageInfo fieldInfo{};
+        fieldInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        fieldInfo.imageView = fieldTextures[frame].view;
+        fieldInfo.sampler = fieldTextures[frame].sampler;
+        VkWriteDescriptorSet fieldWrite{};
+        fieldWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        fieldWrite.dstSet = descriptorSets[i];
+        fieldWrite.dstBinding = 21;
+        fieldWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        fieldWrite.descriptorCount = 1;
+        fieldWrite.pImageInfo = &fieldInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &fieldWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
