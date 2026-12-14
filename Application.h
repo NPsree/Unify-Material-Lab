@@ -91,7 +91,6 @@ private:
     std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> ripplePoolMemory{};
     std::array<void*, MAX_FRAMES_IN_FLIGHT> ripplePoolMapped{};
 
-
     // Media textures
     Texture backgroundTexture;
     Texture environmentTexture; 
@@ -118,9 +117,24 @@ private:
     VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
     // Procedural field cache
+    struct alignas(16) FieldParameters {
+        glm::uvec4 info;
+        glm::vec4 pattern;
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(FieldParameters) == 80);
+    std::vector<FieldParameters> fieldParameters;
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
     uint32_t fieldResolution = 256;
     uint32_t fieldLayerCount = 0;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> fieldTextures{};
+    VkDescriptorSetLayout fieldSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout fieldLayout = VK_NULL_HANDLE;
+    VkPipeline fieldPipeline = VK_NULL_HANDLE;
+    VkDescriptorPool fieldDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> fieldDescriptorSets{};
 
     // Composition resources
     struct RenderLayer {
@@ -173,6 +187,7 @@ private:
 
     // MatMap properties
     std::vector<MatMapProperties> matMaps;
+    std::vector<MatMapGPU> gpuMatMaps;
     VkBuffer matMapBuffer = VK_NULL_HANDLE;
     VkDeviceMemory matMapBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize matMapBufferSize = 0;
@@ -253,6 +268,11 @@ private:
     // Procedural field cache methods
     void createFieldCache();
     void destroyFieldCache();
+    void createFieldPipeline();
+    void destroyFieldPipeline();
+    void createFieldDescriptors();
+    void destroyFieldDescriptors();
+    void recordFieldGeneration(VkCommandBuffer commandBuffer);
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);

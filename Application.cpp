@@ -75,6 +75,8 @@ void Application::initVulkan() {
     createBlurPipeline();
     createBlurTargets();
     createFieldCache();
+    createFieldPipeline();
+    createFieldDescriptors();
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -303,6 +305,8 @@ void Application::updateElementBuffer() {
 
     static bool reportedOverflow = false;
 
+    fieldParameters.clear();
+
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
 
@@ -370,6 +374,21 @@ void Application::updateElementBuffer() {
         render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
         render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
         render.disturbance = data.disturbance;
+        if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+            const MatMapGPU& map = gpuMatMaps[data.surfaceID];
+
+            glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
+            glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
+
+            FieldParameters params{};
+            params.info = map.info;
+            params.pattern = map.pattern;
+            params.domain = glm::vec4(origin, span);
+            params.geometry = glm::vec4(G.panelSize, invPanelLength, 0.0f);
+            params.target = glm::uvec4(static_cast<uint32_t>(i), 0u, 0u, 0u);
+
+            fieldParameters.push_back(params);
+        }
         if (i < elementPoolCapacity) {
             memcpy(elementPoolDst + i * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
         }
@@ -524,6 +543,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
+    recordFieldGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "MatMap field generation");
     prepareBackdropForFrame(commandBuffer);
     markGPUStage(commandBuffer, "Backdrop preparation");
 
@@ -956,7 +977,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 4 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 5 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -1955,7 +1976,7 @@ MatMapID Application::createMatMap(const MatMapProperties& properties) {
 }
 
 void Application::createMatMapBuffer() {
-    std::vector<MatMapGPU> gpuMatMaps;
+    gpuMatMaps.clear();
     gpuMatMaps.reserve(matMaps.size());
     for (const auto& map : matMaps) {
         MatMapGPU data{};
@@ -2051,6 +2072,8 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyFieldDescriptors();
+    destroyFieldPipeline();
     destroyFieldCache();
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);
