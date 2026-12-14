@@ -125,6 +125,15 @@ private:
         glm::uvec4 target;
     };
     static_assert(sizeof(FieldParameters) == 80);
+    struct FieldCacheState {
+        FieldParameters params{};
+        float time = 0.0f;
+        uint32_t flags = 0;
+        bool valid = false;
+    };
+    std::array<std::vector<FieldCacheState>, MAX_FRAMES_IN_FLIGHT> fieldHistory;
+    uint64_t fieldsGenerated = 0;
+    uint64_t fieldsReused = 0;
     std::vector<FieldParameters> fieldParameters;
     std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
     uint32_t fieldResolution = 256;
@@ -273,6 +282,7 @@ private:
     void createFieldDescriptors();
     void destroyFieldDescriptors();
     void recordFieldGeneration(VkCommandBuffer commandBuffer);
+    bool isFieldAnimated(const FieldParameters& params) const;
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);

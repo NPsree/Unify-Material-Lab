@@ -4,6 +4,9 @@ void Application::createFieldCache() {
     fieldInitialized.fill(false);
     fieldParameters.clear();
     fieldLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()));
+    for (auto& history : fieldHistory) history.assign(fieldLayerCount, FieldCacheState{});
+    fieldsGenerated = 0;
+    fieldsReused = 0;
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
     if (fieldLayerCount > properties.limits.maxImageArrayLayers) throw std::runtime_error("Insufficient field texture layers!");
@@ -180,6 +183,31 @@ void Application::destroyFieldPipeline() {
 }
 
 void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
+    static const char* reuse = std::getenv("UNIFY_FIELD_REUSE");
+    static const bool reuseEnabled = !reuse || std::strcmp(reuse, "0") != 0;
+    auto& history = fieldHistory[currentFrame];
+    std::vector<const FieldParameters*> dirtyFields;
+    uint32_t flags = frameUniforms.testFlags & 16u;
+    for (const auto& params : fieldParameters) {
+        auto& cached = history.at(params.target.x);
+        float time = isFieldAnimated(params) ? frameUniforms.time : 0.0f;
+        bool valid = cached.valid
+            && cached.params.info == params.info
+            && cached.params.pattern == params.pattern
+            && cached.params.domain == params.domain
+            && cached.params.geometry == params.geometry
+            && cached.time == time
+            && cached.flags == flags;
+        if (valid && reuseEnabled) {
+            fieldsReused++;
+            continue;
+        }
+        dirtyFields.push_back(&params);
+        cached = {params, time, flags, true};
+        fieldsGenerated++;
+    }
+    if (dirtyFields.empty() && fieldInitialized[currentFrame]) return;
+    
     Texture& texture = fieldTextures[currentFrame];
 
     VkImageMemoryBarrier barrier{};
@@ -202,14 +230,12 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
     vkCmdPipelineBarrier(commandBuffer, sourceStage, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
     // Generate procedural fields
-    if (!fieldParameters.empty()) {
+    if (!dirtyFields.empty()) {
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, fieldPipeline);
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, fieldLayout, 0, 1, &fieldDescriptorSets[currentFrame], 0, nullptr);
-
         uint32_t groups = (fieldResolution + 7u) / 8u;
-
-        for (const auto& params : fieldParameters) {
-            vkCmdPushConstants(commandBuffer, fieldLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FieldParameters), &params);
+        for (const auto* params : dirtyFields) {
+            vkCmdPushConstants(commandBuffer, fieldLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FieldParameters), params);
             vkCmdDispatch(commandBuffer, groups, groups, 1);
         }
     }
@@ -228,4 +254,29 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
 void Application::destroyFieldCache() {
     for (auto& texture : fieldTextures) destroyTexture(texture);
     fieldLayerCount = 0;
+    uint64_t total = fieldsGenerated + fieldsReused;
+    double reuseRate = total > 0 ? 100.0 * static_cast<double>(fieldsReused) / total : 0.0;
+    std::cout << "\n========== FIELD CACHE ==========\n";
+    std::cout << "Fields generated: " << fieldsGenerated << '\n';
+    std::cout << "Fields reused: " << fieldsReused << '\n';
+    std::cout << "Cache reuse rate: " << reuseRate << "%\n";
+    std::cout << "=================================\n";
+}
+
+bool Application::isFieldAnimated(const FieldParameters& params) const {
+    if (params.pattern.w == 0.0f) return false;
+    bool cheapPattern = (frameUniforms.testFlags & 16u) != 0u;
+    switch (static_cast<MatMapType>(params.info.x)) {
+        case MatMapType::Cow:
+            return !cheapPattern;
+
+        case MatMapType::Ladybug:
+            return true;
+
+        case MatMapType::Marble:
+            return !cheapPattern && params.pattern.z > 0.0f;
+
+        default:
+            return false;
+    }
 }
