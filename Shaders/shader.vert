@@ -6,6 +6,7 @@
 #include "Include/element.glsl"
 #include "Include/types.glsl"
 #include "Include/MatMap/matmaps.glsl"
+#include "Include/Material/materials.glsl"
 
 layout(location = 0) flat out vec4 fragLens;
 layout(location = 1) flat out vec4 fragProfile;
@@ -15,7 +16,7 @@ layout(location = 4) flat out vec4 fragRect;
 layout(location = 5) flat out uvec2 fragRippleRange;
 layout(location = 6) flat out vec4 fragGeometryInverse;
 layout(location = 7) out vec2 fragFieldUV;
-layout(location = 8) flat out uvec3 fragSurfaceInfo;
+layout(location = 8) flat out uvec4 fragSurfaceInfo;
 layout(location = 9) flat out vec2 fragBoundary;
 layout(location = 10) flat out vec4 fragEmboss;
 
@@ -33,7 +34,7 @@ void main() {
         fragRect = vec4(0.0, 0.0, 1.0, 1.0);
         fragRippleRange = uvec2(0u);
         fragGeometryInverse = vec4(0.0);
-        fragSurfaceInfo = uvec3(0u);
+        fragSurfaceInfo = uvec4(0u);
         fragBoundary = vec2(0.0);
         fragEmboss = vec4(0.0);
 
@@ -44,14 +45,22 @@ void main() {
     if (E.surface.y == SURFACE_MATMAP) {
         MatMapGPU map = loadMatMap(E.surface.x);
 
-        fragSurfaceInfo = uvec3(map.info.yz, SURFACE_MATMAP);
+        fragSurfaceInfo = uvec4(map.info.yz, SURFACE_MATMAP, 0u);
         fragBoundary = map.boundary.xy;
         fragEmboss = map.emboss;
     } else {
-        fragSurfaceInfo = uvec3(E.surface.x, E.surface.x, SURFACE_MATERIAL);
+        fragSurfaceInfo = uvec4(E.surface.x, E.surface.x, SURFACE_MATERIAL, 0u);
         fragBoundary = vec2(0.0);
         fragEmboss = vec4(0.0);
     }
+    
+    bool elementDisturbed = disturbanceActive(E.disturbance);
+    bool materialDisturbed = disturbanceActive(loadMaterialDisturbance(fragSurfaceInfo.x));
+    if (!materialDisturbed && fragSurfaceInfo.x != fragSurfaceInfo.y) {
+        materialDisturbed = disturbanceActive(loadMaterialDisturbance(fragSurfaceInfo.y));
+    }
+    fragSurfaceInfo.w = uint(elementDisturbed) | (uint(materialDisturbed) << 1u);
+    
     fragLens = E.geometryLens;
     fragProfile = E.geometryProfile;
     fragRippleRange = E.rippleRange;
