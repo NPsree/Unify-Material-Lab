@@ -57,6 +57,7 @@ layout(set = 0, binding = 12) uniform sampler2D backdrop;
 #include "Include/MatMap/cow.glsl"
 #include "Include/MatMap/ladybug.glsl"
 #include "Include/MatMap/marble.glsl"
+#include "Include/MatMap/field.glsl"
 #include "Include/MatMap/resolver.glsl"
 #include "Include/MatMap/relief.glsl"
 #include "Include/MatMap/coverage.glsl"
