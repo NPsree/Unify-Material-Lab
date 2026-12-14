@@ -47,7 +47,7 @@ private:
     uint32_t elementPoolCapacity = MAX_POOLED_ELEMENTS;
     uint32_t ripplePoolCapacity = MAX_ACTIVE_RIPPLES;
 
-    // GPU Timestamp members for GPU Profiling
+    // GPU Timestamp Members for GPU Profiling
     VkQueryPool timestampQueryPool = VK_NULL_HANDLE;
     double timestampPeriod = 0.0;
     uint32_t timestampValidBits = 0;
@@ -77,12 +77,12 @@ private:
     std::array<GPUWorkload, MAX_FRAMES_IN_FLIGHT> frameWorkloads{};
     GPUWorkload workloadTotals{};
 
-    // Descriptor resources
+    // Descriptor Resources
     VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> descriptorSets;
 
-    // Uniform buffer resources
+    // Uniform Buffer Resources
     std::vector<VkBuffer> uniformBuffers;
     std::vector<VkDeviceMemory> uniformBuffersMemory;
     std::vector<void*> uniformBuffersMapped;
@@ -91,7 +91,7 @@ private:
     std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> ripplePoolMemory{};
     std::array<void*, MAX_FRAMES_IN_FLIGHT> ripplePoolMapped{};
 
-    // Media textures
+    // Media Textures
     Texture backgroundTexture;
     Texture environmentTexture; 
     std::vector<Texture> backdropTextures;
@@ -116,7 +116,7 @@ private:
     std::vector<BlurTargets> blurTargets;
     VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
-    // Procedural field cache
+    // Procedural Field Cache
     struct alignas(16) FieldParameters {
         glm::uvec4 info;
         glm::vec4 pattern;
@@ -145,7 +145,26 @@ private:
     VkDescriptorPool fieldDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> fieldDescriptorSets{};
 
-    // Composition resources
+    // Ripple Field Cache
+    struct alignas(16) RippleParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::vec4 spatial;
+        glm::vec4 derived;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(RippleParameters) == 80);
+    uint32_t rippleResolution = 256;
+    std::vector<RippleParameters> rippleParameters;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> rippleTextures{};
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> rippleInitialized{};
+    VkDescriptorSetLayout rippleSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout rippleLayout = VK_NULL_HANDLE;
+    VkPipeline ripplePipeline = VK_NULL_HANDLE;
+    VkDescriptorPool rippleDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> rippleDescriptorSets{};
+
+    // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
         bool needsBackdrop = false;
@@ -178,14 +197,14 @@ private:
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> sceneTextures{};
     std::array<VkFramebuffer, MAX_FRAMES_IN_FLIGHT> sceneFramebuffers{};
 
-    // Spectral properties
+    // Spectral Properties
     VkBuffer spectralBuffer = VK_NULL_HANDLE;
     VkDeviceMemory spectralBufferMemory = VK_NULL_HANDLE;
     VkDeviceSize spectralBufferSize = 0;
     VkBuffer spectralPoolBuffer = VK_NULL_HANDLE;
     VkDeviceMemory spectralPoolMemory = VK_NULL_HANDLE;
 
-    // Material properties
+    // Material Properties
     std::vector<MaterialProperties> materials{MaterialProperties{}};
     VkBuffer materialBuffer = VK_NULL_HANDLE;
     VkDeviceMemory materialBufferMemory = VK_NULL_HANDLE;
@@ -194,7 +213,7 @@ private:
     VkDeviceMemory materialPoolMemory = VK_NULL_HANDLE;
     uint32_t materialPoolCapacity = MAX_MATERIALS;
 
-    // MatMap properties
+    // MatMap Properties
     std::vector<MatMapProperties> matMaps;
     std::vector<MatMapGPU> gpuMatMaps;
     VkBuffer matMapBuffer = VK_NULL_HANDLE;
@@ -204,7 +223,7 @@ private:
     VkDeviceMemory matMapPoolMemory = VK_NULL_HANDLE;
     uint32_t matMapPoolCapacity = MAX_MATMAPS;
 
-    // Shader profiling resources
+    // Shader Profiling Resources
     VkDeviceSize shaderProfileBytes = 0;
     std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> shaderProfileBuffers{};
     std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> shaderProfileMemory{};
@@ -212,7 +231,7 @@ private:
     std::vector<uint64_t> shaderProfileTotals;
     std::vector<uint64_t> shaderProfileCounts;
 
-    // Noise lattice cache
+    // Noise Lattice Cache
     VkDeviceSize noiseCacheBytes = 0;
     std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> noiseCacheBuffers{};
     std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> noiseCacheMemory{};
@@ -245,7 +264,7 @@ private:
     void drawOffscreenFrame();
     void mainLoop();
 
-    // GPU Timestamp methods for GPU Profiling
+    // GPU Timestamp Methods for GPU Profiling
     void createTimestampQueryPool();
     void readGPUTimestamps();
     void markGPUStage(VkCommandBuffer commandBuffer, const std::string& label);
@@ -274,7 +293,7 @@ private:
     bool recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
 
-    // Procedural field cache methods
+    // Procedural Field Cache Methods
     void createFieldCache();
     void destroyFieldCache();
     void createFieldPipeline();
@@ -284,7 +303,16 @@ private:
     void recordFieldGeneration(VkCommandBuffer commandBuffer);
     bool isFieldAnimated(const FieldParameters& params) const;
 
-    // Composition methods
+    // Ripple Field Cache Methods
+    void createRippleCache();
+    void destroyRippleCache();
+    void createRipplePipeline();
+    void destroyRipplePipeline();
+    void createRippleDescriptors();
+    void destroyRippleDescriptors();
+    void recordRippleGeneration(VkCommandBuffer commandBuffer);
+
+    // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);
     void createSceneRenderPass();
     void createSceneTargets();
@@ -314,13 +342,13 @@ private:
     void createMatMapBuffer();
     void destroyMatMapBuffer();
 
-    // Shader profiling methods
+    // Shader Profiling Methods
     void createShaderProfileBuffers();
     void readShaderProfile(uint32_t frameIndex);
     void printShaderProfile();
     void destroyShaderProfileBuffers();
 
-    // Noise lattice cache methods
+    // Noise Lattice Cache Methods
     void createNoiseCache();
     void updateNoiseCache();
     void destroyNoiseCache();

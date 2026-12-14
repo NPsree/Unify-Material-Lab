@@ -77,6 +77,9 @@ void Application::initVulkan() {
     createFieldCache();
     createFieldPipeline();
     createFieldDescriptors();
+    createRippleCache();
+    createRipplePipeline();
+    createRippleDescriptors();
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -306,6 +309,7 @@ void Application::updateElementBuffer() {
     static bool reportedOverflow = false;
 
     fieldParameters.clear();
+    rippleParameters.clear();
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -374,6 +378,19 @@ void Application::updateElementBuffer() {
         render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
         render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
         render.disturbance = data.disturbance;
+        if (count > 0u) {
+            glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
+            glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
+
+            RippleParameters params{};
+            params.domain = glm::vec4(origin, span);
+            params.geometry = glm::vec4(G.panelSize, 0.0f, 0.0f);
+            params.spatial = render.rippleSpatial;
+            params.derived = render.rippleDerived;
+            params.target = glm::uvec4(static_cast<uint32_t>(i), offset, count, 0u);
+
+            rippleParameters.push_back(params);
+        }
         if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
             const MatMapGPU& map = gpuMatMaps[data.surfaceID];
 
@@ -545,6 +562,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
 
     recordFieldGeneration(commandBuffer);
     markGPUStage(commandBuffer, "MatMap field generation");
+    recordRippleGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Ripple field generation");
     prepareBackdropForFrame(commandBuffer);
     markGPUStage(commandBuffer, "Backdrop preparation");
 
@@ -977,7 +996,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 5 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 6 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -2091,6 +2110,9 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyRippleDescriptors();
+    destroyRipplePipeline();
+    destroyRippleCache();
     destroyFieldDescriptors();
     destroyFieldPipeline();
     destroyFieldCache();
