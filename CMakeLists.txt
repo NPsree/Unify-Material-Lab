@@ -27,6 +27,7 @@ add_executable(unify-material-lab
     Window.cpp
     ShaderProfile.cpp
     NoiseCache.cpp
+    FieldCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE

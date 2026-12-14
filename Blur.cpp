@@ -4,7 +4,7 @@ static bool skipBlurIntermediate(VkExtent2D extent, VkExtent2D outputExtent) {
     return extent.width >= outputExtent.width && extent.height >= outputExtent.height;
 }
 
-Texture Application::createBlurTarget(VkExtent2D extent) {
+Texture Application::createStorageTexture(VkExtent2D extent, uint32_t layers, VkImageViewType viewType) {
     Texture texture{};
     texture.extent = extent;
 
@@ -15,7 +15,7 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
     imageInfo.imageType = VK_IMAGE_TYPE_2D;
     imageInfo.extent = {extent.width, extent.height, 1};
     imageInfo.mipLevels = 1;
-    imageInfo.arrayLayers = 1;
+    imageInfo.arrayLayers = layers;
     imageInfo.format = VK_FORMAT_R16G16B16A16_SFLOAT;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -43,9 +43,9 @@ Texture Application::createBlurTarget(VkExtent2D extent) {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = texture.image;
-    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.viewType = viewType;
     viewInfo.format = imageInfo.format;
-    viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layers};
 
     if (vkCreateImageView(logicalDevice, &viewInfo, nullptr, &texture.view) != VK_SUCCESS)
         throw std::runtime_error("Failed to create blur image view!");
@@ -69,14 +69,14 @@ void Application::createBlurTargets() {
         for (uint32_t i = 0; i < 4; i++) {
             extent.width = std::max(1u, extent.width / 2);
             extent.height = std::max(1u, extent.height / 2);
-            targets.down[i] = createBlurTarget(extent);
+            targets.down[i] = createStorageTexture(extent);
             // uint32_t divisor = variableResolution ? (i < 2u ? 4u : 8u) : outputDivisor;
             uint32_t divisor = (i + 1) * (i + 1) * 2;
             VkExtent2D levelExtent = {
                 std::max(1u, fullExtent.width / divisor),
                 std::max(1u, fullExtent.height / divisor)
             };
-            targets.output[i] = createBlurTarget(levelExtent);
+            targets.output[i] = createStorageTexture(levelExtent);
         }
 
         // INTERMEDIATE UPSAMPLE TARGETS
@@ -86,7 +86,7 @@ void Application::createBlurTargets() {
                 VkExtent2D extent = targets.down[level - 1].extent;
                 VkExtent2D outputExtent = targets.output[depth - 1].extent;
                 if (!skipBlurIntermediate(extent, outputExtent)) {
-                    targets.intermediate[tempIndex] = createBlurTarget(extent);
+                    targets.intermediate[tempIndex] = createStorageTexture(extent);
                 }
                 tempIndex++;
             }

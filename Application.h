@@ -117,6 +117,11 @@ private:
     std::vector<BlurTargets> blurTargets;
     VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
+    // Procedural field cache
+    uint32_t fieldResolution = 256;
+    uint32_t fieldLayerCount = 0;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> fieldTextures{};
+
     // Composition resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -235,7 +240,7 @@ private:
     // Media Texture Methods
     Texture loadTexture(const char* path, bool environment = false);
     void destroyTexture(Texture& texture);
-    Texture createBlurTarget(VkExtent2D extent);
+    Texture createStorageTexture(VkExtent2D extent, uint32_t layers = 1, VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D);
     void createBlurPipeline();
     void destroyBlurPipeline();
     void createBlurTargets();
@@ -244,6 +249,10 @@ private:
     void destroyBlurDescriptors();
     bool recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
+
+    // Procedural field cache methods
+    void createFieldCache();
+    void destroyFieldCache();
 
     // Composition methods
     Texture createCompositionImage(VkImageUsageFlags usage);

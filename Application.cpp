@@ -74,6 +74,7 @@ void Application::initVulkan() {
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
     createBlurTargets();
+    createFieldCache();
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -2050,6 +2051,7 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyFieldCache();
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);

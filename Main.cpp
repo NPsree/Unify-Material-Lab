@@ -303,7 +303,7 @@ int main() {
 
     Element viewport("Viewport", -0.6, -0.5, 1.0, 1.0, 0.929411, 0.631372, 0.941176, {1.0, 1.0});
     Element navigation("Navigation", -1.2, -0.5, -0.5, 1.0, 0.560784, 0.721568, 0.941176, {1.3, 1.0});
-    Element titlebar("Titlebar", -1.0, -1.2, 1.0, -0.7, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
+    Element titlebar("Titlebar", -1.0, -1.0, 1.0, -0.7, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
     Element bar("Bar", -1.0, -0.7, 1.0, -0.5, 0.541176, 0.729411, 0.698039, {1.0, 1.3});
 
     // Element viewport("Viewport", -0.9, -0.8, 0.2, 0.5, 1.0, 1.0, 1.0, {1.0, 1.0});
@@ -326,13 +326,13 @@ int main() {
     titlebar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2
+        .edgeSharpness = 1
     });
 
     bar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2
+        .edgeSharpness = 1
     });
 
     // viewport.setMaterial(pearl);
