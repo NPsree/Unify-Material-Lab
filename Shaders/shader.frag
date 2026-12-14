@@ -16,19 +16,7 @@ layout(location = 5) flat in uvec2 fragRippleRange;
 layout(location = 6) flat in vec4 fragGeometryInverse;
 layout(location = 7) in vec2 fragFieldUV;
 
-struct PreparedRippleEvent {
-    vec4 parameters;
-    vec4 factors;
-};
-
-layout(std140, set = 0, binding = 15) uniform RipplePool {
-    PreparedRippleEvent events[512];
-} ripplePool;
-
-layout(std430, set = 0, binding = 20) readonly buffer RippleOverflowBuffer {
-    PreparedRippleEvent events[];
-} rippleOverflow;
-
+#include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/uniforms.glsl"
 #include "Include/profiler.glsl"
 #include "Include/Disturbance/properties.glsl"
@@ -69,6 +57,11 @@ layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
 #include "Include/Helpers/optics.glsl"
 
 #include "Include/Geometry/ripple.glsl"
+
+Function ripple(vec2 point) {
+    return ripple(point, fragRippleRange);
+}
+
 #include "Include/Disturbance/disturbance.glsl"
 #include "Include/MatMap/disturbance.glsl"
 #include "Include/Geometry/geometry.glsl"

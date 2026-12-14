@@ -37,11 +37,11 @@ Function rippleEvent(vec2 point, vec4 eventData, vec2 factors) {
     return Function(value, gradient);
 }
 
-Function ripple(vec2 point) {
+Function ripple(vec2 point, uvec2 range) {
     float value        = 0.0;
     vec2 gradient      = vec2(0.0);
-    uint offset        = fragRippleRange.x;
-    uint count         = fragRippleRange.y;
+    uint offset        = range.x;
+    uint count         = range.y;
     if (offset < 512u) {
         for (uint i = 0u; i < count; i++) {
             uint index = offset + i;

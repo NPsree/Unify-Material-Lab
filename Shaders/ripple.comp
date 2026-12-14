@@ -1,0 +1,41 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/Geometry/rippleBuffers.glsl"
+#include "Include/Geometry/rippleCoefficients.glsl"
+#include "Include/Geometry/ripple.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray rippleTexture;
+
+layout(push_constant) uniform RippleParameters {
+    vec4 domain;
+    vec4 geometry;
+    vec4 spatial;
+    vec4 derived;
+    uvec4 target;
+} rippleParams;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 extent = imageSize(rippleTexture);
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+    if (rippleParams.target.x >= uint(extent.z)) return;
+
+    panelSize = rippleParams.geometry.xy;
+
+    loadRippleProperties(rippleParams.spatial, rippleParams.derived);
+
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
+    uv = rippleParams.domain.xy + uv * rippleParams.domain.zw;
+
+    vec2 point = (uv - 0.5) * panelSize;
+
+    Function R = ripple(point, rippleParams.target.yz);
+
+    imageStore(rippleTexture, ivec3(pixel, int(rippleParams.target.x)), vec4(R.value, R.gradient, 0.0));
+}
