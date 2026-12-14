@@ -155,6 +155,7 @@ private:
     };
     static_assert(sizeof(RippleParameters) == 80);
     uint32_t rippleResolution = 256;
+    bool rippleCacheEnabled = true;
     std::vector<RippleParameters> rippleParameters;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> rippleTextures{};
     std::array<bool, MAX_FRAMES_IN_FLIGHT> rippleInitialized{};

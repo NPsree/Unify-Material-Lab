@@ -30,6 +30,9 @@ layout(set = 0, binding =  6) uniform sampler2D blur3;
 layout(set = 0, binding =  7) uniform sampler2D blur4;
 layout(set = 0, binding = 12) uniform sampler2D backdrop;
 layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
+layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
+
+layout(constant_id = 4) const uint RIPPLE_CACHE_ENABLED = 1u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
@@ -59,7 +62,10 @@ layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
 #include "Include/Geometry/ripple.glsl"
 
 Function ripple(vec2 point) {
-    return ripple(point, fragRippleRange);
+    if (fragRippleRange.y == 0u) return Function(0.0, vec2(0.0));
+    if (RIPPLE_CACHE_ENABLED == 0u) return ripple(point, fragRippleRange);
+    vec3 cached = textureLod(rippleTexture, vec3(fragFieldUV, float(fragElementID)), 0.0).rgb;
+    return Function(cached.x, cached.yz);
 }
 
 #include "Include/Disturbance/disturbance.glsl"

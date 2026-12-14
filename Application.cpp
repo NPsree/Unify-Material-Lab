@@ -47,12 +47,15 @@ void Application::initVulkan() {
     std::cout << "Glass spectral specialisation: ";
     if (glassSamples > 0u) std::cout << glassSamples << " samples\n";
     else std::cout << "Dynamic\n";
-    std::array<uint32_t, 4> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples};
-    std::array<VkSpecializationMapEntry, 4> capacityEntries = {{
+    const char* rippleCacheEnv = std::getenv("UNIFY_RIPPLE_CACHE");
+    rippleCacheEnabled = !rippleCacheEnv || std::strcmp(rippleCacheEnv, "0") != 0;
+    std::array<uint32_t, 5> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled)};
+    std::array<VkSpecializationMapEntry, 5> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
-        {3, 3 * sizeof(uint32_t), sizeof(uint32_t)}
+        {3, 3 * sizeof(uint32_t), sizeof(uint32_t)},
+        {4, 4 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
     VkSpecializationInfo poolSpecialization{};
     poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());
@@ -378,7 +381,7 @@ void Application::updateElementBuffer() {
         render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
         render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
         render.disturbance = data.disturbance;
-        if (count > 0u) {
+        if (rippleCacheEnabled && count > 0u) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
             glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
 
@@ -1221,6 +1224,11 @@ void Application::createDescriptorSetLayout() {
     fieldBinding.binding = 21;
     bindings.push_back(fieldBinding);
 
+    // Ripple Field Texture
+    VkDescriptorSetLayoutBinding rippleFieldBinding = backgroundBinding;
+    rippleFieldBinding.binding = 22;
+    bindings.push_back(rippleFieldBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1258,7 +1266,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 9;
+    poolSizes[2].descriptorCount = setCount * 10;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1425,6 +1433,16 @@ void Application::createDescriptorSets() {
         fieldWrite.descriptorCount = 1;
         fieldWrite.pImageInfo = &fieldInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &fieldWrite, 0, nullptr);
+
+        // Ripple Field Descriptor
+        VkDescriptorImageInfo rippleFieldInfo{};
+        rippleFieldInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        rippleFieldInfo.imageView = rippleTextures[frame].view;
+        rippleFieldInfo.sampler = rippleTextures[frame].sampler;
+        VkWriteDescriptorSet rippleFieldWrite = fieldWrite;
+        rippleFieldWrite.dstBinding = 22;
+        rippleFieldWrite.pImageInfo = &rippleFieldInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &rippleFieldWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
