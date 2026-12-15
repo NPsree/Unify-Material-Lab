@@ -107,6 +107,7 @@ compile_shader(present.vert present_vert.spv)
 compile_shader(present.frag present_frag.spv)
 compile_shader(matmap.comp matmap.spv)
 compile_shader(ripple.comp ripple.spv)
+compile_shader(thinFilm.comp thinFilm.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -116,6 +117,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/present_frag.spv"
     "${SHADER_BINARY_DIR}/matmap.spv"
     "${SHADER_BINARY_DIR}/ripple.spv"
+    "${SHADER_BINARY_DIR}/thinFilm.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)
