@@ -34,8 +34,10 @@ layout(set = 0, binding =  7) uniform sampler2D blur4;
 layout(set = 0, binding = 12) uniform sampler2D backdrop;
 layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
 layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
+layout(set = 0, binding = 23) uniform sampler2DArray thinFilmTexture;
 
 layout(constant_id = 4) const uint RIPPLE_CACHE_ENABLED = 1u;
+layout(constant_id = 5) const uint THIN_FILM_CACHE_ENABLED = 1u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

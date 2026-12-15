@@ -45,9 +45,26 @@ float filmThickness(vec2 point, MaterialGPU material) {
     return baseThickness + amplitude * (2.0 * N - 1.0);
 }
 
+vec3 resolveThinFilmFresnel(float cosI, float thicknessNm, MaterialGPU material) {
+    float minThickness = material.opticalB.y;
+    float maxThickness = material.opticalB.z;
+
+    if (THIN_FILM_CACHE_ENABLED != 0u && thicknessNm >= minThickness && thicknessNm <= maxThickness) {
+        float u = (clamp(cosI, 0.001, 1.0) - 0.001) / 0.999;
+
+        float range = maxThickness - minThickness;
+        float v = range > 0.0 ? (thicknessNm - minThickness) / range : 0.0;
+
+        vec2 extent = vec2(textureSize(thinFilmTexture, 0).xy);
+        vec2 uv = (vec2(u, v) * (extent - 1.0) + 0.5) / extent;
+
+        return textureLod(thinFilmTexture, vec3(uv, material.opticalB.x), 0.0).rgb;
+    }
+
+    return thinFilmFresnel(cosI, material.iridescentOptics.x, material.iridescentOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
+}
+
 vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
-    float filmMu = material.iridescentOptics.x;
-    float substrateMu = material.iridescentOptics.y;
     float gap = material.iridescentOptics.z;
     float transmissionStrength = material.iridescentOptics.w;
 
@@ -55,12 +72,11 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
 
     float reflectionStrength = environmentStrength;
     float blurLevel = material.surface.z;
-    int samples = int(material.info.y);
 
     vec3 I = vec3(0.0, 0.0, -1.0);
     float cosI = clamp(S.normal.z, 0.0, 1.0);
 
-    vec3 F_C = thinFilmFresnel(cosI, filmMu, substrateMu, thicknessNm, samples, material.info.w, material.opticalA);
+    vec3 F_C = resolveThinFilmFresnel(cosI, thicknessNm, material);
 
     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
