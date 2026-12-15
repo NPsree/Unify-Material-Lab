@@ -67,9 +67,24 @@ void Application::initVulkan() {
     const char* spatialShapeCacheEnv = std::getenv("UNIFY_SPATIAL_SHAPE_CACHE");
     bool spatialShapeCacheEnabled = spatialShapeCacheEnv && std::strcmp(spatialShapeCacheEnv, "1") == 0;
     std::cout << "Spatial shape cache: " << (spatialShapeCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* filmThicknessCacheEnv = std::getenv("UNIFY_FILM_THICKNESS_CACHE");
+    filmThicknessCacheEnabled = !filmThicknessCacheEnv || std::strcmp(filmThicknessCacheEnv, "0") != 0;
+    std::cout << "Film thickness cache: " << (filmThicknessCacheEnabled ? "ON" : "OFF") << '\n';
 
-    std::array<uint32_t, 10> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled), static_cast<uint32_t>(shapeCacheEnabled), static_cast<uint32_t>(spatialShapeCacheEnabled)};
-    std::array<VkSpecializationMapEntry, 10> capacityEntries = {{
+    std::array<uint32_t, 11> capacities = {
+        materialPoolCapacity, 
+        matMapPoolCapacity, 
+        elementPoolCapacity, 
+        glassSamples, 
+        static_cast<uint32_t>(rippleCacheEnabled), 
+        static_cast<uint32_t>(thinFilmCacheEnabled), 
+        static_cast<uint32_t>(metalCacheEnabled), 
+        static_cast<uint32_t>(refractionCacheEnabled), 
+        static_cast<uint32_t>(shapeCacheEnabled), 
+        static_cast<uint32_t>(spatialShapeCacheEnabled),
+        static_cast<uint32_t>(filmThicknessCacheEnabled)
+    };
+    std::array<VkSpecializationMapEntry, 11> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -79,7 +94,8 @@ void Application::initVulkan() {
         {6, 6 * sizeof(uint32_t), sizeof(uint32_t)},
         {7, 7 * sizeof(uint32_t), sizeof(uint32_t)},
         {8, 8 * sizeof(uint32_t), sizeof(uint32_t)},
-        {9, 9 * sizeof(uint32_t), sizeof(uint32_t)}
+        {9, 9 * sizeof(uint32_t), sizeof(uint32_t)},
+        {10, 10 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -1348,6 +1364,11 @@ void Application::createDescriptorSetLayout() {
     spatialShapeBinding.binding = 27;
     bindings.push_back(spatialShapeBinding);
 
+    // Film Thickness Texture
+    VkDescriptorSetLayoutBinding filmThicknessBinding = backgroundBinding;
+    filmThicknessBinding.binding = 28;
+    bindings.push_back(filmThicknessBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1385,7 +1406,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 15;
+    poolSizes[2].descriptorCount = setCount * 16;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1612,6 +1633,16 @@ void Application::createDescriptorSets() {
         spatialShapeWrite.dstBinding = 27;
         spatialShapeWrite.pImageInfo = &spatialShapeInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &spatialShapeWrite, 0, nullptr);
+
+        // Film Thickness Cache Descriptor
+        VkDescriptorImageInfo filmThicknessInfo{};
+        filmThicknessInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        filmThicknessInfo.imageView = filmThicknessTextures[frame].view;
+        filmThicknessInfo.sampler = filmThicknessTextures[frame].sampler;
+        VkWriteDescriptorSet filmThicknessWrite = fieldWrite;
+        filmThicknessWrite.dstBinding = 28;
+        filmThicknessWrite.pImageInfo = &filmThicknessInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &filmThicknessWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};

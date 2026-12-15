@@ -5,18 +5,18 @@
 #extension GL_ARB_shader_clock : require
 #endif
 
-layout(location = 0) out vec4 fragColor;
+layout(location =  0) out vec4 fragColor;
 
-layout(location = 0) flat in vec4 fragLens;
-layout(location = 1) flat in vec4 fragProfile;
-layout(location = 2) in vec2 qt_TexCoord0;
-layout(location = 3) flat in uint fragElementID;
-layout(location = 4) flat in vec4 sourceRect;
-layout(location = 5) flat in uvec2 fragRippleRange;
-layout(location = 6) flat in vec4 fragGeometryInverse;
-layout(location = 7) in vec2 fragFieldUV;
-layout(location = 8) flat in uvec4 fragSurfaceInfo;
-layout(location = 9) flat in vec2 fragBoundary;
+layout(location =  0) flat in vec4 fragLens;
+layout(location =  1) flat in vec4 fragProfile;
+layout(location =  2) in vec2 qt_TexCoord0;
+layout(location =  3) flat in uint fragElementID;
+layout(location =  4) flat in vec4 sourceRect;
+layout(location =  5) flat in uvec2 fragRippleRange;
+layout(location =  6) flat in vec4 fragGeometryInverse;
+layout(location =  7) in vec2 fragFieldUV;
+layout(location =  8) flat in uvec4 fragSurfaceInfo;
+layout(location =  9) flat in vec2 fragBoundary;
 layout(location = 10) flat in vec4 fragEmboss;
 layout(location = 11) flat in vec4 fragSpatialShape;
 
@@ -40,13 +40,15 @@ layout(set = 0, binding = 24) uniform sampler2DArray metalTexture;
 layout(set = 0, binding = 25) uniform sampler2DArray refractionTexture;
 layout(set = 0, binding = 26) uniform sampler2DArray shapeTexture;
 layout(set = 0, binding = 27) uniform sampler2DArray spatialShapeTexture;
+layout(set = 0, binding = 28) uniform sampler2DArray filmThicknessTexture;
 
-layout(constant_id = 4) const uint RIPPLE_CACHE_ENABLED = 1u;
-layout(constant_id = 5) const uint THIN_FILM_CACHE_ENABLED = 1u;
-layout(constant_id = 6) const uint METAL_CACHE_ENABLED = 1u;
-layout(constant_id = 7) const uint REFRACTION_CACHE_ENABLED = 1u;
-layout(constant_id = 8) const uint SHAPE_CACHE_ENABLED = 0u;
-layout(constant_id = 9) const uint SPATIAL_SHAPE_CACHE_ENABLED = 0u;
+layout(constant_id =  4) const uint RIPPLE_CACHE_ENABLED = 1u;
+layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
+layout(constant_id =  6) const uint METAL_CACHE_ENABLED = 1u;
+layout(constant_id =  7) const uint REFRACTION_CACHE_ENABLED = 1u;
+layout(constant_id =  8) const uint SHAPE_CACHE_ENABLED = 0u;
+layout(constant_id =  9) const uint SPATIAL_SHAPE_CACHE_ENABLED = 0u;
+layout(constant_id = 10) const uint FILM_THICKNESS_CACHE_ENABLED = 1u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

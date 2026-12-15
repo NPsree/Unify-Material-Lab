@@ -27,20 +27,24 @@ vec3 thinFilmFresnelReference(float cosI, float filmMu, float substrateMu, float
     return rgb / max(white, vec3(0.000001));
 }
 
-float filmThickness(vec2 point, MaterialGPU material) {
+float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
     float baseThickness = material.iridescentFilm.x;
     float amplitude = material.iridescentFilm.y;
-    float frequency = material.iridescentFilm.z;
-    float speed = material.iridescentFilm.w;
-
-    uint seed = material.info.z;
 
     if (amplitude == 0.0 || testEnabled(TEST_NO_FILM_NOISE)) return baseThickness;
 
-    float scale = frequency * invPanelLength;
-    vec3 p = vec3(point * scale, frame.time * speed);
+    float N;
 
-    float N = valueNoise3D(p, seed, false).value;
+    if (FILM_THICKNESS_CACHE_ENABLED != 0u) {
+        uint layer = fragElementID * 2u + materialSlot;
+        N = textureLod(filmThicknessTexture, vec3(fragFieldUV, float(layer)), 0.0).r;
+    }
+    else {
+        float scale = material.iridescentFilm.z * invPanelLength;
+        vec3 p = vec3(point * scale, frame.time * material.iridescentFilm.w);
+
+        N = valueNoise3D(p, material.info.z, false).value;
+    }
 
     return baseThickness + amplitude * (2.0 * N - 1.0);
 }
@@ -64,11 +68,11 @@ vec3 resolveThinFilmFresnel(float cosI, float thicknessNm, MaterialGPU material)
     return thinFilmFresnel(cosI, material.iridescentOptics.x, material.iridescentOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
 }
 
-vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
+vec3 shadeIridescent(SurfaceData S, MaterialGPU material, uint materialSlot) {
     float gap = material.iridescentOptics.z;
     float transmissionStrength = material.iridescentOptics.w;
 
-    float thicknessNm = filmThickness(S.position.xy, material);
+    float thicknessNm = filmThickness(S.position.xy, material, materialSlot);
 
     float reflectionStrength = environmentStrength;
     float blurLevel = material.surface.z;
