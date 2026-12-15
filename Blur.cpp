@@ -4,11 +4,18 @@ static bool skipBlurIntermediate(VkExtent2D extent, VkExtent2D outputExtent) {
     return extent.width >= outputExtent.width && extent.height >= outputExtent.height;
 }
 
-Texture Application::createStorageTexture(VkExtent2D extent, uint32_t layers, VkImageViewType viewType) {
+Texture Application::createStorageTexture(VkExtent2D extent, uint32_t layers, VkImageViewType viewType, VkFormat format) {
     Texture texture{};
     texture.extent = extent;
 
     VkDevice logicalDevice = device->getDevice();
+
+    if (format == VK_FORMAT_R16_SFLOAT) {
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(device->getPhysicalDevice(), format, &properties);
+        constexpr VkFormatFeatureFlags required = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((properties.optimalTilingFeatures & required) != required) throw std::runtime_error("R16F storage image or linear filtering unsupported!");
+    }
 
     VkImageCreateInfo imageInfo{};
     imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -16,7 +23,7 @@ Texture Application::createStorageTexture(VkExtent2D extent, uint32_t layers, Vk
     imageInfo.extent = {extent.width, extent.height, 1};
     imageInfo.mipLevels = 1;
     imageInfo.arrayLayers = layers;
-    imageInfo.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    imageInfo.format = format;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     imageInfo.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;

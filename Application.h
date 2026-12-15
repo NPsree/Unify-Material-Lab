@@ -345,7 +345,7 @@ private:
     // Media Texture Methods
     Texture loadTexture(const char* path, bool environment = false);
     void destroyTexture(Texture& texture);
-    Texture createStorageTexture(VkExtent2D extent, uint32_t layers = 1, VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D);
+    Texture createStorageTexture(VkExtent2D extent, uint32_t layers = 1, VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D, VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT);
     void createBlurPipeline();
     void destroyBlurPipeline();
     void createBlurTargets();

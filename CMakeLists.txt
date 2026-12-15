@@ -117,6 +117,7 @@ compile_shader(metal.comp metal.spv)
 compile_shader(refraction.comp refraction.spv)
 compile_shader(shape.comp shape.spv)
 compile_shader(spatialShape.comp spatialShape.spv)
+compile_shader(filmThickness.comp filmThickness.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -131,6 +132,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/refraction.spv"
     "${SHADER_BINARY_DIR}/shape.spv"
     "${SHADER_BINARY_DIR}/spatialShape.spv"
+    "${SHADER_BINARY_DIR}/filmThickness.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

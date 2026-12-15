@@ -3,6 +3,11 @@
 int main() {
     Application app;
 
+    const char* elementDisturbanceEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE");
+    const char* materialDisturbanceEnv = std::getenv("UNIFY_MATERIAL_DISTURBANCE");
+
+    bool elementDisturbanceEnabled = elementDisturbanceEnv && std::strcmp(elementDisturbanceEnv, "1") == 0;
+    bool materialDisturbanceEnabled = materialDisturbanceEnv && std::strcmp(materialDisturbanceEnv, "1") == 0;
 
     // ===================================================
     // GLASS MATERIALS
@@ -121,13 +126,13 @@ int main() {
             }
         },
         .disturbance = {
-            // .type = DisturbanceType::Marble,
-            // .d_f = 0.15f,
-            // .d_o = 0.0f,
-            // .frequency = 5.0f,
-            // .turbulence = 2.5f,
-            // .speed = 0.15f,
-            // .seed = 71
+            .type = materialDisturbanceEnabled ? DisturbanceType::Marble : DisturbanceType::None,
+            .d_f = 0.15f,
+            .d_o = 0.0f,
+            .frequency = 5.0f,
+            .turbulence = 2.5f,
+            .speed = 0.15f,
+            .seed = 71
         },
         .roughness = 0.4f
     });
@@ -389,24 +394,26 @@ int main() {
         .timeScale = 2.0f
     });
 
-    // viewport.setDisturbance({
-    //     // .type = DisturbanceType::Marble,
-    //     // .d_f = 0.15f,
-    //     // .d_o = 0.0f,
-    //     // .frequency = 5.0f,
-    //     // .turbulence = 2.5f,
-    //     // .speed = 0.15f,
-    //     // .seed = 71
-    // });
+    if (elementDisturbanceEnabled) {
+        viewport.setDisturbance({
+            .type = DisturbanceType::Marble,
+            .d_f = 0.15f,
+            .d_o = 0.0f,
+            .frequency = 5.0f,
+            .turbulence = 2.5f,
+            .speed = 0.15f,
+            .seed = 71
+        });
 
-    // navigation.setDisturbance({
-    //     .type = DisturbanceType::GradientNoise,
-    //     .d_f = 0.05f,
-    //     .d_o = 0.1f,
-    //     .frequency = 4.0f,
-    //     .speed = 0.2f
-    // });
-
+        navigation.setDisturbance({
+            .type = DisturbanceType::GradientNoise,
+            .d_f = 0.05f,
+            .d_o = 0.1f,
+            .frequency = 4.0f,
+            .speed = 0.2f
+        });
+    }
+    
     EM.addElement(viewport);
     EM.addElement(navigation);
     EM.addElement(titlebar);
