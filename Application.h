@@ -211,6 +211,21 @@ private:
     VkPipelineLayout shapeLayout = VK_NULL_HANDLE;
     VkPipeline shapePipeline = VK_NULL_HANDLE;
 
+    // Spatial Shape Cache
+    struct alignas(16) SpatialShapeParameters {
+        glm::uvec4 info;
+        glm::vec4 domain;
+    };
+    static_assert(sizeof(SpatialShapeParameters) == 32);
+    uint32_t spatialShapeResolution = 512;
+    uint32_t spatialShapeLayerCount = 0;
+    Texture spatialShapeTexture{};
+    std::vector<SpatialShapeParameters> spatialShapeParameters;
+    VkDescriptorSetLayout spatialShapeSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout spatialShapeLayout = VK_NULL_HANDLE;
+    VkPipeline spatialShapePipeline = VK_NULL_HANDLE;
+
+
     // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -386,6 +401,13 @@ private:
     void createShapePipeline();
     void destroyShapePipeline();
     void generateShapeCache();
+
+    // Spatial Shape Cache Methods
+    void createSpatialShapeCache();
+    void destroySpatialShapeCache();
+    void createSpatialShapePipeline();
+    void destroySpatialShapePipeline();
+    void generateSpatialShapeCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);

@@ -111,6 +111,11 @@ void Application::initVulkan() {
     createShapePipeline();
     generateShapeCache();
 
+    // Spatial Shape Cache
+    createSpatialShapeCache();
+    createSpatialShapePipeline();
+    generateSpatialShapeCache();
+
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
@@ -2273,6 +2278,8 @@ void Application::cleanup() {
     destroyMetalCache();
     destroyShapePipeline();
     destroyShapeCache();
+    destroySpatialShapePipeline();
+    destroySpatialShapeCache();
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;

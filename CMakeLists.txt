@@ -33,6 +33,7 @@ add_executable(unify-material-lab
     MetalCache.cpp
     RefractionCache.cpp
     ShapeCache.cpp
+    SpatialShapeCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
@@ -115,6 +116,7 @@ compile_shader(thinFilm.comp thinFilm.spv)
 compile_shader(metal.comp metal.spv)
 compile_shader(refraction.comp refraction.spv)
 compile_shader(shape.comp shape.spv)
+compile_shader(spatialShape.comp spatialShape.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -128,6 +130,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/metal.spv"
     "${SHADER_BINARY_DIR}/refraction.spv"
     "${SHADER_BINARY_DIR}/shape.spv"
+    "${SHADER_BINARY_DIR}/spatialShape.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

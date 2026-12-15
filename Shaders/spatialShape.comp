@@ -1,0 +1,35 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/parameters.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray spatialShapeTexture;
+
+layout(push_constant) uniform SpatialShapeParameters {
+    uvec4 info;
+    vec4 domain;
+} shapeParams;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 extent = imageSize(spatialShapeTexture);
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+    if (shapeParams.info.x >= uint(extent.z)) return;
+
+    vec2 uv = vec2(pixel) / vec2(extent.xy - 1);
+    vec2 p = uv * shapeParams.domain.xy;
+
+    vec2 n = vec2(shapeParams.info.yz);
+
+    float U = n.x == 1.0 ? 1.0 : pow(p.x, n.x - 1.0);
+    float V = n.y == 1.0 ? 1.0 : pow(p.y, n.y - 1.0);
+
+    float value = d * (U * p.x + V * p.y) + f;
+
+    vec2 gradient = d * n * vec2(U, V);
+
+    imageStore(spatialShapeTexture, ivec3(pixel, int(shapeParams.info.x)), vec4(value, gradient, 0.0));
+}
