@@ -189,6 +189,7 @@ private:
     static_assert(sizeof(MetalParameters) == 48);
     uint32_t metalResolution = 256;
     uint32_t metalLayerCount = 0;
+    uint32_t metalCacheHeight = 1;
     Texture metalTexture{};
     std::vector<MetalParameters> metalParameters;
     VkDescriptorSetLayout metalSetLayout = VK_NULL_HANDLE;

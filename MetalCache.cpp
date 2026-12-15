@@ -3,6 +3,8 @@
 void Application::createMetalCache() {
     const char* resolutionEnv = std::getenv("UNIFY_METAL_RESOLUTION");
     if (resolutionEnv) metalResolution = std::clamp(static_cast<uint32_t>(std::strtoul(resolutionEnv, nullptr, 10)), 64u, 4096u);
+    const char* heightEnv = std::getenv("UNIFY_METAL_CACHE_HEIGHT");
+    if (heightEnv) metalCacheHeight = std::clamp(static_cast<uint32_t>(std::strtoul(heightEnv, nullptr, 10)), 1u, 1024u);
 
     metalLayerCount = std::max(1u, static_cast<uint32_t>(metalParameters.size()));
 
@@ -11,7 +13,7 @@ void Application::createMetalCache() {
 
     if (metalLayerCount > properties.limits.maxImageArrayLayers) throw std::runtime_error("Insufficient metallic Fresnel texture layers!");
 
-    VkExtent2D extent = {metalResolution, 1};
+    VkExtent2D extent = {metalResolution, metalCacheHeight};
 
     metalTexture = createStorageTexture(extent, metalLayerCount, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
 
@@ -27,7 +29,7 @@ void Application::createMetalCache() {
 
     if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &metalTexture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create metallic Fresnel sampler!");
 
-    std::cout << "Metal cache: " << metalLayerCount << " layers | " << metalResolution << " x 1\n";
+    std::cout << "Metal cache: " << metalLayerCount << " layers | " << metalResolution << " x " << metalCacheHeight << '\n';
 }
 
 void Application::destroyMetalCache() {
@@ -197,7 +199,7 @@ void Application::generateMetalCache() {
 
         for (const auto& params : metalParameters) {
             vkCmdPushConstants(cmd, metalLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(MetalParameters), &params);
-            vkCmdDispatch(cmd, groups, 1, 1);
+            vkCmdDispatch(cmd, groups, metalCacheHeight, 1);
         }
     }
 

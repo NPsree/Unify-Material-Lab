@@ -15,15 +15,15 @@ layout(push_constant) uniform MetalParameters {
 } metalParams;
 
 void main() {
-    uint pixel = gl_GlobalInvocationID.x;
+    uvec2 pixel = gl_GlobalInvocationID.xy;
     ivec3 extent = imageSize(metalTexture);
 
-    if (pixel >= uint(extent.x)) return;
+    if (any(greaterThanEqual(pixel, uvec2(extent.xy)))) return;
     if (metalParams.info.x >= uint(extent.z)) return;
 
-    float cosI = float(pixel) / float(extent.x - 1);
+    float cosI = float(pixel.x) / float(extent.x - 1);
 
     vec3 F = metal_fresnel(cosI, metalParams.opticalA.rgb, metalParams.opticalB.rgb);
 
-    imageStore(metalTexture, ivec3(int(pixel), 0, int(metalParams.info.x)), vec4(F, 0.0));
+    imageStore(metalTexture, ivec3(ivec2(pixel), int(metalParams.info.x)), vec4(F, 0.0));
 }
