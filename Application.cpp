@@ -160,6 +160,11 @@ void Application::initVulkan() {
     createFilmThicknessPipeline();
     createFilmThicknessDescriptors();
 
+    // Element Disturbance Cache
+    createElementDisturbanceCache();
+    createElementDisturbancePipeline();
+    createElementDisturbanceDescriptors();
+
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -391,6 +396,7 @@ void Application::updateElementBuffer() {
     fieldParameters.clear();
     rippleParameters.clear();
     filmThicknessParameters.clear();
+    elementDisturbanceParameters.clear();
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -465,6 +471,22 @@ void Application::updateElementBuffer() {
             break;
         }
         render.disturbance = data.disturbance;
+        const DisturbanceGPU& D = data.disturbance;
+        if (elementDisturbanceCacheEnabled && (frameUniforms.testFlags & 4u) == 0u && D.type != static_cast<uint32_t>(DisturbanceType::None) && (D.params.x != 0.0f || D.params.y != 0.0f)) {
+            glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
+            glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
+
+            bool animated = D.speed != 0.0f;
+            if (D.type == static_cast<uint32_t>(DisturbanceType::Marble) && D.params.w == 0.0f) animated = false;
+
+            DisturbanceParameters params{};
+            params.domain = glm::vec4(origin, span);
+            params.geometry = glm::vec4(G.panelSize, invPanelLength, 0.0f);
+            params.pattern = glm::vec4(D.params.z, D.params.w, D.speed, animated ? frameUniforms.time * D.speed : 0.0f);
+            params.target = glm::uvec4(static_cast<uint32_t>(i), D.type, D.seed, 0u);
+
+            elementDisturbanceParameters.push_back(params);
+        }
         if (rippleCacheEnabled && count > 0u) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
             glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
@@ -677,6 +699,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     markGPUStage(commandBuffer, "Ripple field generation");
     recordFilmThicknessGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Film thickness generation");
+    recordElementDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Element disturbance generation");
     prepareBackdropForFrame(commandBuffer);
     markGPUStage(commandBuffer, "Backdrop preparation");
 
@@ -1109,7 +1133,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 7 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 8 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -2348,6 +2372,9 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyElementDisturbanceDescriptors();
+    destroyElementDisturbancePipeline();
+    destroyElementDisturbanceCache();
     destroyFilmThicknessDescriptors();
     destroyFilmThicknessPipeline();
     destroyFilmThicknessCache();

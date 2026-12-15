@@ -35,6 +35,7 @@ add_executable(unify-material-lab
     ShapeCache.cpp
     SpatialShapeCache.cpp
     FilmThicknessCache.cpp
+    ElementDisturbanceCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
