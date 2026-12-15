@@ -11,7 +11,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     Function zero = Function(0.0, vec2(0.0));
     DisturbanceContribution elementDisturbance = DisturbanceContribution(zero, zero);
     if ((fragSurfaceInfo.w & 1u) != 0u && !testEnabled(TEST_NO_ELEMENT_DISTURBANCE)) {
-        elementDisturbance = evaluateDisturbance(p, loadElementDisturbance(elementID));
+        elementDisturbance = resolveElementDisturbance(p, elementID);
     }
     PROFILE_END(3);
 

@@ -36,13 +36,15 @@ struct DisturbanceContribution {
     Function offset;
 };
 
-DisturbanceContribution evaluateDisturbance(vec2 point, DisturbanceGPU properties) {
-    Function D = disturbance(point, properties);
-
+DisturbanceContribution evaluateDisturbance(Function D, DisturbanceGPU properties) {
     Function F = Function(D.value * properties.params.x, D.gradient * properties.params.x);
     Function O = Function(D.value * properties.params.y, D.gradient * properties.params.y);
 
     return DisturbanceContribution(F, O);
+}
+
+DisturbanceContribution evaluateDisturbance(vec2 point, DisturbanceGPU properties) {
+    return evaluateDisturbance(disturbance(point, properties), properties);
 }
 
 DisturbanceContribution addDisturbances(DisturbanceContribution A, DisturbanceContribution B) {

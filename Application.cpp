@@ -70,8 +70,11 @@ void Application::initVulkan() {
     const char* filmThicknessCacheEnv = std::getenv("UNIFY_FILM_THICKNESS_CACHE");
     filmThicknessCacheEnabled = !filmThicknessCacheEnv || std::strcmp(filmThicknessCacheEnv, "0") != 0;
     std::cout << "Film thickness cache: " << (filmThicknessCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* elementDisturbanceCacheEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE_CACHE");
+    elementDisturbanceCacheEnabled = !elementDisturbanceCacheEnv || std::strcmp(elementDisturbanceCacheEnv, "0") != 0;
+    std::cout << "Element disturbance cache: " << (elementDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
 
-    std::array<uint32_t, 11> capacities = {
+    std::array<uint32_t, 12> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -82,9 +85,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(refractionCacheEnabled), 
         static_cast<uint32_t>(shapeCacheEnabled), 
         static_cast<uint32_t>(spatialShapeCacheEnabled),
-        static_cast<uint32_t>(filmThicknessCacheEnabled)
+        static_cast<uint32_t>(filmThicknessCacheEnabled),
+        static_cast<uint32_t>(elementDisturbanceCacheEnabled)
     };
-    std::array<VkSpecializationMapEntry, 11> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 12> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -95,7 +99,8 @@ void Application::initVulkan() {
         {7, 7 * sizeof(uint32_t), sizeof(uint32_t)},
         {8, 8 * sizeof(uint32_t), sizeof(uint32_t)},
         {9, 9 * sizeof(uint32_t), sizeof(uint32_t)},
-        {10, 10 * sizeof(uint32_t), sizeof(uint32_t)}
+        {10, 10 * sizeof(uint32_t), sizeof(uint32_t)},
+        {11, 11 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -1393,9 +1398,27 @@ void Application::createDescriptorSetLayout() {
     filmThicknessBinding.binding = 28;
     bindings.push_back(filmThicknessBinding);
 
+    // Element Disturbance Texture
+    VkDescriptorSetLayoutBinding elementDisturbanceBinding = backgroundBinding;
+    elementDisturbanceBinding.binding = 29;
+    bindings.push_back(elementDisturbanceBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+    
+    // Sampler Descriptor Capacity Check
+    uint32_t fragmentSamplerCount = 0;
+    uint32_t totalSamplerCount = 0;
+    for (const auto& binding : bindings) {
+        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) continue;
+        totalSamplerCount += binding.descriptorCount;
+        if (binding.stageFlags & VK_SHADER_STAGE_FRAGMENT_BIT) fragmentSamplerCount += binding.descriptorCount;
+    }
+    const auto& limits = properties.limits;
+    if (fragmentSamplerCount > limits.maxPerStageDescriptorSamplers || fragmentSamplerCount > limits.maxPerStageDescriptorSampledImages || totalSamplerCount > limits.maxDescriptorSetSamplers || totalSamplerCount > limits.maxDescriptorSetSampledImages) throw std::runtime_error("Insufficient sampler descriptor capacity!");
+    
+    // Buffer Storage Capacity Check
     uint32_t fragmentStorageCount = 0;
     uint32_t totalStorageCount = 0;
     for (const auto& binding : bindings) {
@@ -1430,7 +1453,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 16;
+    poolSizes[2].descriptorCount = setCount * 17;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1667,6 +1690,16 @@ void Application::createDescriptorSets() {
         filmThicknessWrite.dstBinding = 28;
         filmThicknessWrite.pImageInfo = &filmThicknessInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &filmThicknessWrite, 0, nullptr);
+
+        // Element Disturbance Cache Descriptor
+        VkDescriptorImageInfo elementDisturbanceInfo{};
+        elementDisturbanceInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        elementDisturbanceInfo.imageView = elementDisturbanceTextures[frame].view;
+        elementDisturbanceInfo.sampler = elementDisturbanceTextures[frame].sampler;
+        VkWriteDescriptorSet elementDisturbanceWrite = fieldWrite;
+        elementDisturbanceWrite.dstBinding = 29;
+        elementDisturbanceWrite.pImageInfo = &elementDisturbanceInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &elementDisturbanceWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
