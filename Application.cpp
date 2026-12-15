@@ -81,12 +81,20 @@ void Application::initVulkan() {
     createCommandPool();
     createElementBuffers();
     createMaterialBuffer();
+
+    // Thin-Film Fresnel Cache
     createThinFilmCache();
     createThinFilmPipeline();
     generateThinFilmCache();
+
+    // Metal Fresnel Cache
     createMetalCache();
     createMetalPipeline();
     generateMetalCache();
+
+    // Refraction Cache
+    createRefractionCache();
+
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
@@ -95,12 +103,17 @@ void Application::initVulkan() {
     environmentTexture = loadTexture("Assets/back.jpg", true);
     createBlurPipeline();
     createBlurTargets();
+
+    // Noise Field Cache
     createFieldCache();
     createFieldPipeline();
     createFieldDescriptors();
+
+    // Ripple Field Cache
     createRippleCache();
     createRipplePipeline();
     createRippleDescriptors();
+
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -2208,6 +2221,7 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
+    destroyRefractionCache();
     destroyMetalPipeline();
     destroyMetalCache();
     destroyMaterialBuffer();

@@ -196,6 +196,13 @@ private:
     VkPipelineLayout metalLayout = VK_NULL_HANDLE;
     VkPipeline metalPipeline = VK_NULL_HANDLE;
 
+    // Universal Refraction Cache
+    uint32_t refractionResolution = 256;
+    Texture refractionTexture{};
+    VkDescriptorSetLayout refractionSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout refractionLayout = VK_NULL_HANDLE;
+    VkPipeline refractionPipeline = VK_NULL_HANDLE;
+
     // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -357,6 +364,13 @@ private:
     void createMetalPipeline();
     void destroyMetalPipeline();
     void generateMetalCache();
+
+    // Universal Refraction Cache Methods
+    void createRefractionCache();
+    void destroyRefractionCache();
+    void createRefractionPipeline();
+    void destroyRefractionPipeline();
+    void generateRefractionCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);

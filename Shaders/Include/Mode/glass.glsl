@@ -1,10 +1,4 @@
-vec2 glassRayFactors(float cosI, float sin2, float eta) {
-    float k = sqrt(max(1.0 - eta * eta * sin2, 0.0));
-    float q = k - eta * cosI;
-    float invD = 1.0 / (eta + q * cosI);
-
-    return vec2(q * invD, invD);
-}
+#include "../Material/refraction.glsl"
 
 vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
