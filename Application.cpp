@@ -139,6 +139,11 @@ void Application::initVulkan() {
     createRipplePipeline();
     createRippleDescriptors();
 
+    // Film Thickness Cache
+    createFilmThicknessCache();
+    createFilmThicknessPipeline();
+    createFilmThicknessDescriptors();
+
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -2285,6 +2290,9 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyFilmThicknessDescriptors();
+    destroyFilmThicknessPipeline();
+    destroyFilmThicknessCache();
     destroyRippleDescriptors();
     destroyRipplePipeline();
     destroyRippleCache();

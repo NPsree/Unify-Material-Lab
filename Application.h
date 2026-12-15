@@ -165,6 +165,25 @@ private:
     VkDescriptorPool rippleDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> rippleDescriptorSets{};
 
+    // Film Thickness Cache
+    struct alignas(16) FilmThicknessParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(FilmThicknessParameters) == 48);
+    uint32_t filmThicknessResolution = 256;
+    uint32_t filmThicknessLayerCount = 0;
+    bool filmThicknessCacheEnabled = true;
+    std::vector<FilmThicknessParameters> filmThicknessParameters;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> filmThicknessTextures{};
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> filmThicknessInitialized{};
+    VkDescriptorSetLayout filmThicknessSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout filmThicknessLayout = VK_NULL_HANDLE;
+    VkPipeline filmThicknessPipeline = VK_NULL_HANDLE;
+    VkDescriptorPool filmThicknessDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> filmThicknessDescriptorSets{};
+
     // Thin-film Fresnel Cache
     struct alignas(16) ThinFilmParameters {
         glm::uvec4 info;
@@ -373,6 +392,15 @@ private:
     void createRippleDescriptors();
     void destroyRippleDescriptors();
     void recordRippleGeneration(VkCommandBuffer commandBuffer);
+
+    // Film Thickness Cache Methods
+    void createFilmThicknessCache();
+    void destroyFilmThicknessCache();
+    void createFilmThicknessPipeline();
+    void destroyFilmThicknessPipeline();
+    void createFilmThicknessDescriptors();
+    void destroyFilmThicknessDescriptors();
+    void recordFilmThicknessGeneration(VkCommandBuffer commandBuffer);
 
     // Thin-film Fresnel Cache Methods
     void createThinFilmCache();

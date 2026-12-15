@@ -34,6 +34,7 @@ add_executable(unify-material-lab
     RefractionCache.cpp
     ShapeCache.cpp
     SpatialShapeCache.cpp
+    FilmThicknessCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
