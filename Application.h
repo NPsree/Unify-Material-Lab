@@ -191,6 +191,33 @@ private:
     uint64_t filmThicknessGenerated = 0;
     uint64_t filmThicknessReused = 0;
 
+    // Element Disturbance Cache
+    struct alignas(16) DisturbanceParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::vec4 pattern;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(DisturbanceParameters) == 64);
+    struct DisturbanceCacheState {
+        DisturbanceParameters params{};
+        bool valid = false;
+    };
+    uint32_t elementDisturbanceResolution = 256;
+    uint32_t elementDisturbanceLayerCount = 0;
+    bool elementDisturbanceCacheEnabled = true;
+    std::vector<DisturbanceParameters> elementDisturbanceParameters;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> elementDisturbanceTextures{};
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> elementDisturbanceInitialized{};
+    std::array<std::vector<DisturbanceCacheState>, MAX_FRAMES_IN_FLIGHT> elementDisturbanceHistory;
+    uint64_t elementDisturbancesGenerated = 0;
+    uint64_t elementDisturbancesReused = 0;
+    VkDescriptorSetLayout elementDisturbanceSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout elementDisturbanceLayout = VK_NULL_HANDLE;
+    VkPipeline elementDisturbancePipeline = VK_NULL_HANDLE;
+    VkDescriptorPool elementDisturbanceDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> elementDisturbanceDescriptorSets{};
+
     // Thin-film Fresnel Cache
     struct alignas(16) ThinFilmParameters {
         glm::uvec4 info;
@@ -408,6 +435,15 @@ private:
     void createFilmThicknessDescriptors();
     void destroyFilmThicknessDescriptors();
     void recordFilmThicknessGeneration(VkCommandBuffer commandBuffer);
+
+    // Element Disturbance Cache Methods
+    void createElementDisturbanceCache();
+    void destroyElementDisturbanceCache();
+    void createElementDisturbancePipeline();
+    void destroyElementDisturbancePipeline();
+    void createElementDisturbanceDescriptors();
+    void destroyElementDisturbanceDescriptors();
+    void recordElementDisturbanceGeneration(VkCommandBuffer commandBuffer);
 
     // Thin-film Fresnel Cache Methods
     void createThinFilmCache();

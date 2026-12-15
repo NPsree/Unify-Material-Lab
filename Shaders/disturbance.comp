@@ -1,0 +1,45 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/uniforms.glsl"
+#include "Include/profiler.glsl"
+#include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/Helpers/maths.glsl"
+#include "Include/Helpers/interpolation.glsl"
+#include "Include/Helpers/hash.glsl"
+#include "Include/Helpers/noise.glsl"
+#include "Include/Helpers/marble.glsl"
+#include "Include/Disturbance/properties.glsl"
+#include "Include/Disturbance/disturbance.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray disturbanceTexture;
+
+layout(push_constant) uniform DisturbanceParameters {
+    vec4 domain;
+    vec4 geometry;
+    vec4 pattern;
+    uvec4 target;
+} disturbanceParams;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 extent = imageSize(disturbanceTexture);
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+    if (disturbanceParams.target.x >= uint(extent.z)) return;
+
+    panelSize = disturbanceParams.geometry.xy;
+    invPanelLength = disturbanceParams.geometry.z;
+
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
+    uv = disturbanceParams.domain.xy + uv * disturbanceParams.domain.zw;
+
+    vec2 point = (uv - 0.5) * panelSize;
+
+    Function D = disturbance(point, disturbanceParams.target.y, disturbanceParams.pattern.x, disturbanceParams.pattern.y, disturbanceParams.pattern.z, disturbanceParams.target.z);
+
+    imageStore(disturbanceTexture, ivec3(pixel, int(disturbanceParams.target.x)), vec4(D.value, D.gradient, 0.0));
+}
