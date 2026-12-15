@@ -165,6 +165,21 @@ private:
     VkDescriptorPool rippleDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> rippleDescriptorSets{};
 
+    // Thin-film Fresnel Cache
+    struct alignas(16) ThinFilmParameters {
+        glm::uvec4 info;
+        glm::vec4 optics;
+        glm::vec4 coefficients;
+    };
+    static_assert(sizeof(ThinFilmParameters) == 48);
+    uint32_t thinFilmResolution = 256;
+    uint32_t thinFilmLayerCount = 0;
+    Texture thinFilmTexture{};
+    std::vector<ThinFilmParameters> thinFilmParameters;
+    VkDescriptorSetLayout thinFilmSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout thinFilmLayout = VK_NULL_HANDLE;
+    VkPipeline thinFilmPipeline = VK_NULL_HANDLE;
+
     // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -312,6 +327,12 @@ private:
     void createRippleDescriptors();
     void destroyRippleDescriptors();
     void recordRippleGeneration(VkCommandBuffer commandBuffer);
+
+    // Thin-film Fresnel Cache Methods
+    void createThinFilmCache();
+    void destroyThinFilmCache();
+    void createThinFilmPipeline();
+    void destroyThinFilmPipeline();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);

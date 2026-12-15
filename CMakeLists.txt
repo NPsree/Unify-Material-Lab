@@ -29,6 +29,7 @@ add_executable(unify-material-lab
     NoiseCache.cpp
     FieldCache.cpp
     RippleCache.cpp
+    ThinFilmCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE

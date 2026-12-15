@@ -69,6 +69,8 @@ void Application::initVulkan() {
     createCommandPool();
     createElementBuffers();
     createMaterialBuffer();
+    createThinFilmCache();
+    createThinFilmPipeline();
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
@@ -1819,6 +1821,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
 }
 
 void Application::createMaterialBuffer() {
+    thinFilmParameters.clear();
     std::vector<MaterialGPU> gpuMaterials;
     std::vector<SpectralSampleGPU> spectralWeights;
     std::vector<SpectralSampleGPU> spectralPool;
@@ -1889,6 +1892,16 @@ void Application::createMaterialBuffer() {
             data.opticalA = computeThinFilmCoefficients(ir);
             data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
             data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
+            float amplitude = std::abs(film.amplitude);
+            float minThickness = film.baseThickness - amplitude;
+            float maxThickness = film.baseThickness + amplitude;
+            uint32_t layer = static_cast<uint32_t>(thinFilmParameters.size());
+            ThinFilmParameters params{};
+            params.info = glm::uvec4(layer, data.info.y, data.info.w, 0u);
+            params.optics = glm::vec4(ir.filmMu, ir.substrateMu, minThickness, maxThickness);
+            params.coefficients = data.opticalA;
+            thinFilmParameters.push_back(params);
+            data.opticalB = glm::vec4(static_cast<float>(layer), minThickness, maxThickness, 0.0f);
         }
         data.disturbance = packDisturbance(material.disturbance);
         gpuMaterials.push_back(data);
@@ -2138,6 +2151,8 @@ void Application::cleanup() {
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
     destroyElementBuffers();
+    destroyThinFilmPipeline();
+    destroyThinFilmCache();
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;
