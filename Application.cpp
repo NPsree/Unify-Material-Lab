@@ -80,6 +80,7 @@ void Application::initVulkan() {
     createThinFilmCache();
     createThinFilmPipeline();
     generateThinFilmCache();
+    createMetalCache();
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
@@ -1845,6 +1846,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
 
 void Application::createMaterialBuffer() {
     thinFilmParameters.clear();
+    metalParameters.clear();
     std::vector<MaterialGPU> gpuMaterials;
     std::vector<SpectralSampleGPU> spectralWeights;
     std::vector<SpectralSampleGPU> spectralPool;
@@ -1882,7 +1884,15 @@ void Application::createMaterialBuffer() {
 
         if (material.type == MaterialType::Metal) {
             computeMetalCoefficients(metal, data.opticalA, data.opticalB);
+            uint32_t layer = static_cast<uint32_t>(metalParameters.size());
+            MetalParameters params{};
+            params.info = glm::uvec4(layer, 0u, 0u, 0u);
+            params.opticalA = data.opticalA;
+            params.opticalB = data.opticalB;
+            metalParameters.push_back(params);
+            data.info.z = layer;
         }
+
         if (material.type == MaterialType::Glass) {
             data.opticalA.x = computeGlassFresnel(glass);
             auto anchorEta = [&](float lambda) {
@@ -2176,6 +2186,7 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
+    destroyMetalCache();
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;

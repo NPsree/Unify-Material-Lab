@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+#include "Include/parameters.glsl"
+#include "Include/Helpers/optics.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray metalTexture;
+
+layout(push_constant) uniform MetalParameters {
+    uvec4 info;
+    vec4 opticalA;
+    vec4 opticalB;
+} metalParams;
+
+void main() {
+    uint pixel = gl_GlobalInvocationID.x;
+    ivec3 extent = imageSize(metalTexture);
+
+    if (pixel >= uint(extent.x)) return;
+    if (metalParams.info.x >= uint(extent.z)) return;
+
+    float cosI = float(pixel) / float(extent.x - 1);
+
+    vec3 F = metal_fresnel(cosI, metalParams.opticalA.rgb, metalParams.opticalB.rgb);
+
+    imageStore(metalTexture, ivec3(int(pixel), 0, int(metalParams.info.x)), vec4(F, 0.0));
+}

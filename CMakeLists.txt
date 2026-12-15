@@ -30,6 +30,7 @@ add_executable(unify-material-lab
     FieldCache.cpp
     RippleCache.cpp
     ThinFilmCache.cpp
+    MetalCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
@@ -109,6 +110,7 @@ compile_shader(present.frag present_frag.spv)
 compile_shader(matmap.comp matmap.spv)
 compile_shader(ripple.comp ripple.spv)
 compile_shader(thinFilm.comp thinFilm.spv)
+compile_shader(metal.comp metal.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -119,6 +121,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/matmap.spv"
     "${SHADER_BINARY_DIR}/ripple.spv"
     "${SHADER_BINARY_DIR}/thinFilm.spv"
+    "${SHADER_BINARY_DIR}/metal.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

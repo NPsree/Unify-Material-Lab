@@ -180,6 +180,21 @@ private:
     VkPipelineLayout thinFilmLayout = VK_NULL_HANDLE;
     VkPipeline thinFilmPipeline = VK_NULL_HANDLE;
 
+    // Metallic Fresnel Cache
+    struct alignas(16) MetalParameters {
+        glm::uvec4 info;
+        glm::vec4 opticalA;
+        glm::vec4 opticalB;
+    };
+    static_assert(sizeof(MetalParameters) == 48);
+    uint32_t metalResolution = 256;
+    uint32_t metalLayerCount = 0;
+    Texture metalTexture{};
+    std::vector<MetalParameters> metalParameters;
+    VkDescriptorSetLayout metalSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout metalLayout = VK_NULL_HANDLE;
+    VkPipeline metalPipeline = VK_NULL_HANDLE;
+
     // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -334,6 +349,13 @@ private:
     void createThinFilmPipeline();
     void destroyThinFilmPipeline();
     void generateThinFilmCache();
+
+    // Metal Fresnel Cache Methods
+    void createMetalCache();
+    void destroyMetalCache();
+    void createMetalPipeline();
+    void destroyMetalPipeline();
+    void generateMetalCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);
