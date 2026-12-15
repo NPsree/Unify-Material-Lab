@@ -55,15 +55,19 @@ void Application::initVulkan() {
     const char* thinFilmCacheEnv = std::getenv("UNIFY_THIN_FILM_CACHE");
     bool thinFilmCacheEnabled = !thinFilmCacheEnv || std::strcmp(thinFilmCacheEnv, "0") != 0;
     std::cout << "Thin-film Fresnel cache: " << (thinFilmCacheEnabled ? "ON" : "OFF") << '\n';
-    
-    std::array<uint32_t, 6> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled)};
-    std::array<VkSpecializationMapEntry, 6> capacityEntries = {{
+    const char* metalCacheEnv = std::getenv("UNIFY_METAL_CACHE");
+    bool metalCacheEnabled = !metalCacheEnv || std::strcmp(metalCacheEnv, "0") != 0;
+    std::cout << "Metallic Fresnel cache: " << (metalCacheEnabled ? "ON" : "OFF") << '\n';
+
+    std::array<uint32_t, 7> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled)};
+    std::array<VkSpecializationMapEntry, 7> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
         {3, 3 * sizeof(uint32_t), sizeof(uint32_t)},
         {4, 4 * sizeof(uint32_t), sizeof(uint32_t)},
-        {5, 5 * sizeof(uint32_t), sizeof(uint32_t)}
+        {5, 5 * sizeof(uint32_t), sizeof(uint32_t)},
+        {6, 6 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
     VkSpecializationInfo poolSpecialization{};
     poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());
@@ -1243,9 +1247,15 @@ void Application::createDescriptorSetLayout() {
     rippleFieldBinding.binding = 22;
     bindings.push_back(rippleFieldBinding);
 
+    // Thin Film Fresnel Texture
     VkDescriptorSetLayoutBinding thinFilmBinding = backgroundBinding;
     thinFilmBinding.binding = 23;
     bindings.push_back(thinFilmBinding);
+
+    // Metal Fresnel Texture
+    VkDescriptorSetLayoutBinding metalBinding = backgroundBinding;
+    metalBinding.binding = 24;
+    bindings.push_back(metalBinding);
 
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
@@ -1284,7 +1294,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 11;
+    poolSizes[2].descriptorCount = setCount * 12;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1471,6 +1481,16 @@ void Application::createDescriptorSets() {
         thinFilmWrite.dstBinding = 23;
         thinFilmWrite.pImageInfo = &thinFilmInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &thinFilmWrite, 0, nullptr);
+
+        // Metallic Fresnel Descriptor
+        VkDescriptorImageInfo metalInfo{};
+        metalInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        metalInfo.imageView = metalTexture.view;
+        metalInfo.sampler = metalTexture.sampler;
+        VkWriteDescriptorSet metalWrite = fieldWrite;
+        metalWrite.dstBinding = 24;
+        metalWrite.pImageInfo = &metalInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &metalWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
