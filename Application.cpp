@@ -81,6 +81,8 @@ void Application::initVulkan() {
     createThinFilmPipeline();
     generateThinFilmCache();
     createMetalCache();
+    createMetalPipeline();
+    generateMetalCache();
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();
@@ -2186,6 +2188,7 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
+    destroyMetalPipeline();
     destroyMetalCache();
     destroyMaterialBuffer();
     destroyMatMapBuffer();
