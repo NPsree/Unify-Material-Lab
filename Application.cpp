@@ -94,6 +94,8 @@ void Application::initVulkan() {
 
     // Refraction Cache
     createRefractionCache();
+    createRefractionPipeline();
+    generateRefractionCache();
 
     createMatMapBuffer();
     createUniformBuffers();
@@ -2221,6 +2223,7 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
+    destroyRefractionPipeline();
     destroyRefractionCache();
     destroyMetalPipeline();
     destroyMetalCache();
