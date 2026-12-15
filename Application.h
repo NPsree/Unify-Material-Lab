@@ -203,6 +203,14 @@ private:
     VkPipelineLayout refractionLayout = VK_NULL_HANDLE;
     VkPipeline refractionPipeline = VK_NULL_HANDLE;
 
+    // Separable Shape Cache
+    uint32_t shapeResolution = 512;
+    static constexpr uint32_t shapeExponentCount = 32;
+    Texture shapeTexture{};
+    VkDescriptorSetLayout shapeSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout shapeLayout = VK_NULL_HANDLE;
+    VkPipeline shapePipeline = VK_NULL_HANDLE;
+
     // Composition Resources
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -371,6 +379,13 @@ private:
     void createRefractionPipeline();
     void destroyRefractionPipeline();
     void generateRefractionCache();
+
+    // Separable Shape Cache Methods
+    void createShapeCache();
+    void destroyShapeCache();
+    void createShapePipeline();
+    void destroyShapePipeline();
+    void generateShapeCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);

@@ -59,7 +59,7 @@ void Application::initVulkan() {
     bool metalCacheEnabled = !metalCacheEnv || std::strcmp(metalCacheEnv, "0") != 0;
     std::cout << "Metallic Fresnel cache: " << (metalCacheEnabled ? "ON" : "OFF") << '\n';
     const char* refractionCacheEnv = std::getenv("UNIFY_REFRACTION_CACHE");
-    bool refractionCacheEnabled = !refractionCacheEnv || std::strcmp(refractionCacheEnv, "0") != 0;
+    bool refractionCacheEnabled = !refractionCacheEnv || std::strcmp(refractionCacheEnv, "1") != 0;
     std::cout << "Refraction cache: " << (refractionCacheEnabled ? "ON" : "OFF") << '\n';
 
     std::array<uint32_t, 8> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled)};
@@ -101,6 +101,11 @@ void Application::initVulkan() {
     createRefractionCache();
     createRefractionPipeline();
     generateRefractionCache();
+
+    // Separable Shape Cache
+    createShapeCache();
+    createShapePipeline();
+    generateShapeCache();
 
     createMatMapBuffer();
     createUniformBuffers();
@@ -2247,6 +2252,8 @@ void Application::cleanup() {
     destroyRefractionCache();
     destroyMetalPipeline();
     destroyMetalCache();
+    destroyShapePipeline();
+    destroyShapeCache();
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;

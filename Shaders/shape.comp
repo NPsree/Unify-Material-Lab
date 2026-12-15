@@ -1,0 +1,22 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+#include "Include/Geometry/shapePower.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray shapeTexture;
+
+void main() {
+    uvec2 pixel = gl_GlobalInvocationID.xy;
+    ivec3 extent = imageSize(shapeTexture);
+
+    if (any(greaterThanEqual(pixel, uvec2(extent.xy)))) return;
+
+    float s = SHAPE_COORD_MAX * float(pixel.x) / float(extent.x - 1);
+    uint exponent = pixel.y;
+
+    float P = exponent == 0u ? 1.0 : pow(s, float(exponent));
+
+    imageStore(shapeTexture, ivec3(ivec2(pixel), 0), vec4(P, 0.0, 0.0, 0.0));
+}
