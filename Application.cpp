@@ -64,9 +64,12 @@ void Application::initVulkan() {
     const char* shapeCacheEnv = std::getenv("UNIFY_SHAPE_CACHE");
     bool shapeCacheEnabled = shapeCacheEnv && std::strcmp(shapeCacheEnv, "1") == 0;
     std::cout << "Shape cache: " << (shapeCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* spatialShapeCacheEnv = std::getenv("UNIFY_SPATIAL_SHAPE_CACHE");
+    bool spatialShapeCacheEnabled = spatialShapeCacheEnv && std::strcmp(spatialShapeCacheEnv, "1") == 0;
+    std::cout << "Spatial shape cache: " << (spatialShapeCacheEnabled ? "ON" : "OFF") << '\n';
 
-    std::array<uint32_t, 9> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled), static_cast<uint32_t>(shapeCacheEnabled)};
-    std::array<VkSpecializationMapEntry, 9> capacityEntries = {{
+    std::array<uint32_t, 10> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled), static_cast<uint32_t>(shapeCacheEnabled), static_cast<uint32_t>(spatialShapeCacheEnabled)};
+    std::array<VkSpecializationMapEntry, 10> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -75,7 +78,8 @@ void Application::initVulkan() {
         {5, 5 * sizeof(uint32_t), sizeof(uint32_t)},
         {6, 6 * sizeof(uint32_t), sizeof(uint32_t)},
         {7, 7 * sizeof(uint32_t), sizeof(uint32_t)},
-        {8, 8 * sizeof(uint32_t), sizeof(uint32_t)}
+        {8, 8 * sizeof(uint32_t), sizeof(uint32_t)},
+        {9, 9 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -432,6 +436,12 @@ void Application::updateElementBuffer() {
         render.rippleSpatial = glm::vec4(c_w, c_d, -2.0f * c_w, -2.0f * c_d);
         render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
         render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
+        render.spatialShape = glm::vec4(0.0f, 0.0f, -1.0f, 0.0f);
+        for (const auto& params : spatialShapeParameters) {
+            if (float(params.info.y) != G.exponents.x || float(params.info.z) != G.exponents.y) continue;
+            render.spatialShape = glm::vec4(1.0f / params.domain.x, 1.0f / params.domain.y, float(params.info.x), 1.0f / float(spatialShapeResolution));
+            break;
+        }
         render.disturbance = data.disturbance;
         if (rippleCacheEnabled && count > 0u) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
@@ -1301,6 +1311,11 @@ void Application::createDescriptorSetLayout() {
     shapeBinding.binding = 26;
     bindings.push_back(shapeBinding);
 
+    // Spatial Shape Texture
+    VkDescriptorSetLayoutBinding spatialShapeBinding = backgroundBinding;
+    spatialShapeBinding.binding = 27;
+    bindings.push_back(spatialShapeBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1338,7 +1353,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 14;
+    poolSizes[2].descriptorCount = setCount * 15;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1546,7 +1561,7 @@ void Application::createDescriptorSets() {
         refractionWrite.pImageInfo = &refractionInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &refractionWrite, 0, nullptr);
 
-        // Shape Cache Descriptor
+        // Separable Shape Cache Descriptor
         VkDescriptorImageInfo shapeInfo{};
         shapeInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         shapeInfo.imageView = shapeTexture.view;
@@ -1555,6 +1570,16 @@ void Application::createDescriptorSets() {
         shapeWrite.dstBinding = 26;
         shapeWrite.pImageInfo = &shapeInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &shapeWrite, 0, nullptr);
+
+        // Spatial Shape Cache Descriptor
+        VkDescriptorImageInfo spatialShapeInfo{};
+        spatialShapeInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        spatialShapeInfo.imageView = spatialShapeTexture.view;
+        spatialShapeInfo.sampler = spatialShapeTexture.sampler;
+        VkWriteDescriptorSet spatialShapeWrite = shapeWrite;
+        spatialShapeWrite.dstBinding = 27;
+        spatialShapeWrite.pImageInfo = &spatialShapeInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &spatialShapeWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};

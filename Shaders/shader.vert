@@ -19,6 +19,7 @@ layout(location = 7) out vec2 fragFieldUV;
 layout(location = 8) flat out uvec4 fragSurfaceInfo;
 layout(location = 9) flat out vec2 fragBoundary;
 layout(location = 10) flat out vec4 fragEmboss;
+layout(location = 11) flat out vec4 fragSpatialShape;
 
 void main() {
     vec2 corner = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
@@ -37,6 +38,7 @@ void main() {
         fragSurfaceInfo = uvec4(0u);
         fragBoundary = vec2(0.0);
         fragEmboss = vec4(0.0);
+        fragSpatialShape = vec4(0.0, 0.0, -1.0, 0.0);
 
         return;
     }
@@ -65,6 +67,7 @@ void main() {
     fragProfile = E.geometryProfile;
     fragRippleRange = E.rippleRange;
     fragGeometryInverse = E.geometryInverse;
+    fragSpatialShape = E.spatialShape;
     fragRect = vec4(E.rect.xy * 0.5 + 0.5, E.rect.zw * 0.5);
     vec2 p = E.drawRect.xy + corner * E.drawRect.zw;
     gl_Position = vec4(p, 0.0, 1.0);

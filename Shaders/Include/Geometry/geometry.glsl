@@ -1,20 +1,43 @@
 #include "shapeSampling.glsl"
 
 Function shape(vec2 point) {
-    float u     = point.x * geometryInverse.x;
-    float v     = point.y * geometryInverse.y;
-    float ct    = cos(t);
-    float st    = sin(t);
-    // float u_nx1 = powInt(u, shapeExponent.x);
-    // float v_ny1 = powInt(v, shapeExponent.y);
+    float u = point.x * geometryInverse.x;
+    float v = point.y * geometryInverse.y;
+
+    if (SPATIAL_SHAPE_CACHE_ENABLED != 0u && fragSpatialShape.z >= 0.0 && c == 0.0 && l == 0.0) {
+        vec2 p = abs(vec2(u, v)) * fragSpatialShape.xy;
+
+        if (all(lessThanEqual(p, vec2(1.0)))) {
+            float invResolution = fragSpatialShape.w;
+            vec2 uv = p * (1.0 - invResolution) + 0.5 * invResolution;
+
+            // vec3 Q = textureLod(spatialShapeTexture, vec3(uv, fragSpatialShape.z), 0.0).rgb;
+            int resolution = int(round(1.0 / invResolution));
+            ivec2 pixel = ivec2(round(p * float(resolution - 1)));
+            vec3 Q = texelFetch(spatialShapeTexture, ivec3(pixel, int(fragSpatialShape.z)), 0).rgb;
+
+            vec2 gradient = Q.yz * sign(vec2(u, v)) * geometryInverse.xy;
+
+            return Function(Q.x, gradient);
+        }
+    }
+
+    float ct = cos(t);
+    float st = sin(t);
+
     vec2 extent = vec2(textureSize(shapeTexture, 0).xy);
+
     float u_nx1 = resolveShapePower(u, shapeExponent.x, extent);
     float v_ny1 = resolveShapePower(v, shapeExponent.y, extent);
-    float u2    = u * u;
-    float v2    = v * v;
+
+    float u2 = u * u;
+    float v2 = v * v;
+
     float value = d * (u_nx1 * u + v_ny1 * v) + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;
-    float delx  = shapeGradientScale.x * u_nx1 + (3.0 * l * ct * u2 + c * ct) * geometryInverse.x;
-    float dely  = shapeGradientScale.y * v_ny1 + (3.0 * l * st * v2 + c * st) * geometryInverse.y;
+
+    float delx = shapeGradientScale.x * u_nx1 + (3.0 * l * ct * u2 + c * ct) * geometryInverse.x;
+    float dely = shapeGradientScale.y * v_ny1 + (3.0 * l * st * v2 + c * st) * geometryInverse.y;
+
     return Function(value, vec2(delx, dely));
 }
 

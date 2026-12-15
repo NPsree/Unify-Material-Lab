@@ -65,9 +65,10 @@ struct alignas(16) ElementRenderGPU {
     glm::vec4 geometryInverse;
 
     DisturbanceGPU disturbance;
+    glm::vec4 spatialShape;
 };
 
-static_assert(sizeof(ElementRenderGPU) == 160);
+static_assert(sizeof(ElementRenderGPU) == 176);
 static_assert(offsetof(ElementRenderGPU, rect) == 0);
 static_assert(offsetof(ElementRenderGPU, drawRect) == 16);
 static_assert(offsetof(ElementRenderGPU, geometryLens) == 32);
@@ -78,8 +79,9 @@ static_assert(offsetof(ElementRenderGPU, rippleSpatial) == 80);
 static_assert(offsetof(ElementRenderGPU, rippleDerived) == 96);
 static_assert(offsetof(ElementRenderGPU, geometryInverse) == 112);
 static_assert(offsetof(ElementRenderGPU, disturbance) == 128);
+static_assert(offsetof(ElementRenderGPU, spatialShape) == 160);
 
-inline constexpr uint32_t MAX_POOLED_ELEMENTS = 102;
+inline constexpr uint32_t MAX_POOLED_ELEMENTS = 93;
 inline constexpr size_t ELEMENT_POOL_SIZE = MAX_POOLED_ELEMENTS * sizeof(ElementRenderGPU);
 
 static_assert(ELEMENT_POOL_SIZE <= 16384);

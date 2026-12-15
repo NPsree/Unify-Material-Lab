@@ -14,12 +14,13 @@ struct ElementRenderGPU {
     vec4 geometryInverse;
 
     DisturbanceGPU disturbance;
+    vec4 spatialShape;
 };
 
-layout(constant_id = 2) const uint ELEMENT_POOL_CAPACITY = 102u;
+layout(constant_id = 2) const uint ELEMENT_POOL_CAPACITY = 93;
 
 layout(std140, set = 0, binding = 19) uniform ElementPool {
-    ElementRenderGPU elements[102];
+    ElementRenderGPU elements[93];
 } elementPool;
 
 layout(std430, set = 0, binding = 1) readonly buffer ElementBuffer {

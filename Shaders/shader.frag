@@ -18,6 +18,7 @@ layout(location = 7) in vec2 fragFieldUV;
 layout(location = 8) flat in uvec4 fragSurfaceInfo;
 layout(location = 9) flat in vec2 fragBoundary;
 layout(location = 10) flat in vec4 fragEmboss;
+layout(location = 11) flat in vec4 fragSpatialShape;
 
 #include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/uniforms.glsl"
@@ -38,12 +39,14 @@ layout(set = 0, binding = 23) uniform sampler2DArray thinFilmTexture;
 layout(set = 0, binding = 24) uniform sampler2DArray metalTexture;
 layout(set = 0, binding = 25) uniform sampler2DArray refractionTexture;
 layout(set = 0, binding = 26) uniform sampler2DArray shapeTexture;
+layout(set = 0, binding = 27) uniform sampler2DArray spatialShapeTexture;
 
 layout(constant_id = 4) const uint RIPPLE_CACHE_ENABLED = 1u;
 layout(constant_id = 5) const uint THIN_FILM_CACHE_ENABLED = 1u;
 layout(constant_id = 6) const uint METAL_CACHE_ENABLED = 1u;
 layout(constant_id = 7) const uint REFRACTION_CACHE_ENABLED = 1u;
 layout(constant_id = 8) const uint SHAPE_CACHE_ENABLED = 0u;
+layout(constant_id = 9) const uint SPATIAL_SHAPE_CACHE_ENABLED = 0u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
