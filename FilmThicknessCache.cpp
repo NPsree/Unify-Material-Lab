@@ -10,6 +10,10 @@ void Application::createFilmThicknessCache() {
 
     filmThicknessLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()) * 2u);
 
+    for (auto& history : filmThicknessHistory) history.assign(filmThicknessLayerCount, FilmThicknessCacheState{});
+    filmThicknessGenerated = 0;
+    filmThicknessReused = 0;
+
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
 
@@ -38,6 +42,17 @@ void Application::createFilmThicknessCache() {
 
 void Application::destroyFilmThicknessCache() {
     for (auto& texture : filmThicknessTextures) destroyTexture(texture);
+
+    uint64_t total = filmThicknessGenerated + filmThicknessReused;
+    double reuseRate = total > 0 ? 100.0 * static_cast<double>(filmThicknessReused) / total : 0.0;
+
+    std::cout << "\n========== FILM THICKNESS CACHE ==========\n";
+    std::cout << "Fields generated: " << filmThicknessGenerated << '\n';
+    std::cout << "Fields reused: " << filmThicknessReused << '\n';
+    std::cout << "Cache reuse rate: " << reuseRate << "%\n";
+    std::cout << "==========================================\n";
+
+    filmThicknessLayerCount = 0;
 }
 
 void Application::createFilmThicknessPipeline() {
@@ -168,4 +183,83 @@ void Application::destroyFilmThicknessDescriptors() {
     vkDestroyDescriptorPool(device->getDevice(), filmThicknessDescriptorPool, nullptr);
     filmThicknessDescriptorPool = VK_NULL_HANDLE;
     filmThicknessDescriptorSets.fill(VK_NULL_HANDLE);
+}
+
+void Application::recordFilmThicknessGeneration(VkCommandBuffer commandBuffer) {
+    static const char* reuse = std::getenv("UNIFY_FILM_THICKNESS_REUSE");
+    static const bool reuseEnabled = !reuse || std::strcmp(reuse, "0") != 0;
+
+    auto& history = filmThicknessHistory[currentFrame];
+    std::vector<const FilmThicknessParameters*> dirtyFields;
+
+    for (const auto& params : filmThicknessParameters) {
+        auto& cached = history.at(params.target.x);
+
+        bool valid = cached.valid
+            && cached.params.domain == params.domain
+            && cached.params.geometry == params.geometry
+            && cached.params.target == params.target;
+
+        if (valid && reuseEnabled) {
+            filmThicknessReused++;
+            continue;
+        }
+
+        dirtyFields.push_back(&params);
+        cached = {params, true};
+        filmThicknessGenerated++;
+    }
+
+    bool initialized = filmThicknessInitialized[currentFrame];
+
+    if (dirtyFields.empty() && initialized) return;
+
+    Texture& texture = filmThicknessTextures[currentFrame];
+
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = texture.image;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, filmThicknessLayerCount};
+
+    // Prepare texture for compute writes
+    barrier.oldLayout = initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.srcAccessMask = initialized ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT : 0;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+    VkPipelineStageFlags sourceStage = initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+
+    vkCmdPipelineBarrier(commandBuffer, sourceStage, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    // Generate dirty film noise fields
+    if (!dirtyFields.empty()) {
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, filmThicknessPipeline);
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, filmThicknessLayout, 0, 1, &filmThicknessDescriptorSets[currentFrame], 0, nullptr);
+
+        uint32_t groups = (filmThicknessResolution + 7u) / 8u;
+
+        VkMemoryBarrier writeBarrier{};
+        writeBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+        writeBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        writeBarrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+        for (size_t i = 0; i < dirtyFields.size(); i++) {
+            if (i > 0) vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &writeBarrier, 0, nullptr, 0, nullptr);
+
+            vkCmdPushConstants(commandBuffer, filmThicknessLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FilmThicknessParameters), dirtyFields[i]);
+            vkCmdDispatch(commandBuffer, groups, groups, 1);
+        }
+    }
+
+    // Make generated fields available to consumers
+    barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    filmThicknessInitialized[currentFrame] = true;
 }

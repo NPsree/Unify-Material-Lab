@@ -183,6 +183,13 @@ private:
     VkPipeline filmThicknessPipeline = VK_NULL_HANDLE;
     VkDescriptorPool filmThicknessDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> filmThicknessDescriptorSets{};
+    struct FilmThicknessCacheState {
+        FilmThicknessParameters params{};
+        bool valid = false;
+    };
+    std::array<std::vector<FilmThicknessCacheState>, MAX_FRAMES_IN_FLIGHT> filmThicknessHistory;
+    uint64_t filmThicknessGenerated = 0;
+    uint64_t filmThicknessReused = 0;
 
     // Thin-film Fresnel Cache
     struct alignas(16) ThinFilmParameters {

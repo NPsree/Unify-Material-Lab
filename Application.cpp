@@ -374,6 +374,7 @@ void Application::updateElementBuffer() {
 
     fieldParameters.clear();
     rippleParameters.clear();
+    filmThicknessParameters.clear();
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -475,6 +476,30 @@ void Application::updateElementBuffer() {
             params.target = glm::uvec4(static_cast<uint32_t>(i), 0u, 0u, 0u);
 
             fieldParameters.push_back(params);
+        }
+        if (filmThicknessCacheEnabled && (frameUniforms.testFlags & 32u) == 0u) {
+            glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
+            glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
+            auto prepareFilm = [&](uint32_t materialID, uint32_t slot) {
+                const MaterialProperties& material = materials.at(materialID);
+                if (material.type != MaterialType::Iridescent) return;
+                const FilmThicknessProperties& film = material.iridescent.film;
+                if (film.amplitude == 0.0f) return;
+                FilmThicknessParameters params{};
+                params.domain = glm::vec4(origin, span);
+                params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, frameUniforms.time * film.speed);
+                params.target = glm::uvec4(static_cast<uint32_t>(i) * 2u + slot, film.seed, 0u, 0u);
+                filmThicknessParameters.push_back(params);
+            };
+
+            if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+                const MatMapGPU& map = gpuMatMaps[data.surfaceID];
+                prepareFilm(map.info.y, 0u);
+                if (map.info.y != map.info.z) prepareFilm(map.info.z, 1u);
+            }
+            else {
+                prepareFilm(data.surfaceID, 0u);
+            }
         }
         if (i < elementPoolCapacity) {
             memcpy(elementPoolDst + i * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
@@ -634,6 +659,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     markGPUStage(commandBuffer, "MatMap field generation");
     recordRippleGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Ripple field generation");
+    recordFilmThicknessGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Film thickness generation");
     prepareBackdropForFrame(commandBuffer);
     markGPUStage(commandBuffer, "Backdrop preparation");
 
@@ -1066,7 +1093,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 6 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 7 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
