@@ -36,10 +36,12 @@ layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
 layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
 layout(set = 0, binding = 23) uniform sampler2DArray thinFilmTexture;
 layout(set = 0, binding = 24) uniform sampler2DArray metalTexture;
+layout(set = 0, binding = 25) uniform sampler2DArray refractionTexture;
 
 layout(constant_id = 4) const uint RIPPLE_CACHE_ENABLED = 1u;
 layout(constant_id = 5) const uint THIN_FILM_CACHE_ENABLED = 1u;
 layout(constant_id = 6) const uint METAL_CACHE_ENABLED = 1u;
+layout(constant_id = 7) const uint REFRACTION_CACHE_ENABLED = 1u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

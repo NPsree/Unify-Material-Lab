@@ -58,17 +58,22 @@ void Application::initVulkan() {
     const char* metalCacheEnv = std::getenv("UNIFY_METAL_CACHE");
     bool metalCacheEnabled = !metalCacheEnv || std::strcmp(metalCacheEnv, "0") != 0;
     std::cout << "Metallic Fresnel cache: " << (metalCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* refractionCacheEnv = std::getenv("UNIFY_REFRACTION_CACHE");
+    bool refractionCacheEnabled = !refractionCacheEnv || std::strcmp(refractionCacheEnv, "0") != 0;
+    std::cout << "Refraction cache: " << (refractionCacheEnabled ? "ON" : "OFF") << '\n';
 
-    std::array<uint32_t, 7> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled)};
-    std::array<VkSpecializationMapEntry, 7> capacityEntries = {{
+    std::array<uint32_t, 8> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled)};
+    std::array<VkSpecializationMapEntry, 8> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
         {3, 3 * sizeof(uint32_t), sizeof(uint32_t)},
         {4, 4 * sizeof(uint32_t), sizeof(uint32_t)},
         {5, 5 * sizeof(uint32_t), sizeof(uint32_t)},
-        {6, 6 * sizeof(uint32_t), sizeof(uint32_t)}
+        {6, 6 * sizeof(uint32_t), sizeof(uint32_t)},
+        {7, 7 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
+
     VkSpecializationInfo poolSpecialization{};
     poolSpecialization.mapEntryCount = static_cast<uint32_t>(capacityEntries.size());
     poolSpecialization.pMapEntries = capacityEntries.data();
@@ -1272,6 +1277,11 @@ void Application::createDescriptorSetLayout() {
     metalBinding.binding = 24;
     bindings.push_back(metalBinding);
 
+    // Refraction Texture
+    VkDescriptorSetLayoutBinding refractionBinding = backgroundBinding;
+    refractionBinding.binding = 25;
+    bindings.push_back(refractionBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1309,7 +1319,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 12;
+    poolSizes[2].descriptorCount = setCount * 13;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1506,6 +1516,16 @@ void Application::createDescriptorSets() {
         metalWrite.dstBinding = 24;
         metalWrite.pImageInfo = &metalInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &metalWrite, 0, nullptr);
+
+        // Refraction Descriptor
+        VkDescriptorImageInfo refractionInfo{};
+        refractionInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        refractionInfo.imageView = refractionTexture.view;
+        refractionInfo.sampler = refractionTexture.sampler;
+        VkWriteDescriptorSet refractionWrite = metalWrite;
+        refractionWrite.dstBinding = 25;
+        refractionWrite.pImageInfo = &refractionInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &refractionWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};

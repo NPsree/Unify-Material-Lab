@@ -1,3 +1,6 @@
+#ifndef UNIFY_REFRACTION_GLSL
+#define UNIFY_REFRACTION_GLSL
+
 const float REFRACTION_ETA_MIN = 0.25;
 const float REFRACTION_ETA_MAX = 0.95;
 
@@ -8,3 +11,5 @@ vec2 glassRayFactors(float cosI, float sin2, float eta) {
 
     return vec2(q * invD, invD);
 }
+
+#endif

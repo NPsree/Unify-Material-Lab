@@ -1,4 +1,5 @@
 #include "../Material/refraction.glsl"
+#include "../Material/refractionSampling.glsl"
 
 vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
@@ -27,6 +28,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
     float cosTheta = clamp(N.z, 0.0, 1.0);
     float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
+    vec3 refractionLookup = prepareRefractionLookup(cosTheta);
 
     vec2 commonDirection = backgroundDelta * N.xy;
 
@@ -53,8 +55,16 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             referencePath = max(-exitDelta * Rr.y, 0.0);
         }
         else {
-            vec3 T_ref = refract(I, N, 1.0 / mu_lambda(565.0));
-            referencePath = max(exitDelta / T_ref.z, 0.0);
+            float eta = 1.0 / mu_lambda(565.0);
+
+            if (canSampleRefraction(eta)) {
+                vec2 R = sampleRefractionFactors(eta, refractionLookup);
+                referencePath = max(-exitDelta * R.y, 0.0);
+            }
+            else {
+                vec3 T_ref = refract(I, N, eta);
+                referencePath = max(exitDelta / T_ref.z, 0.0);
+            }
         }
 
         float blurLevel = blurFromPath(referencePath, invBlurLength);
@@ -77,6 +87,13 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
 
             samplePoint = panelPoint + commonDirection * Q;
+        }
+        else if (canSampleRefraction(sampleData.optics.x)) {
+            vec2 R = sampleRefractionFactors(sampleData.optics.x, refractionLookup);
+
+            samplePoint = panelPoint + commonDirection * R.x;
+
+            if (!sharedOpticalPath) pathLength = max(-exitDelta * R.y, 0.0);
         }
         else {
             vec3 T = refract(I, N, sampleData.optics.x);

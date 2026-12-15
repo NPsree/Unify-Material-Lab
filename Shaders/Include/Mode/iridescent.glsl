@@ -81,12 +81,22 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
     float eta = material.opticalA.z;
-    vec3 T = refract(I, S.normal, eta);
-
     float bgZ = -b - gap;
-    float sBg = (bgZ - S.position.z) / T.z;
 
-    vec2 samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
+    vec2 samplePoint;
+
+    if (canSampleRefraction(eta)) {
+        vec3 lookup = prepareRefractionLookup(cosI);
+        vec2 R = sampleRefractionFactors(eta, lookup);
+
+        samplePoint = S.position.xy + (bgZ - S.position.z) * S.normal.xy * R.x + panelSize * 0.5;
+    }
+    else {
+        vec3 T = refract(I, S.normal, eta);
+        float sBg = (bgZ - S.position.z) / T.z;
+
+        samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
+    }
 
     vec3 background = sampleBlurred(samplePoint, blurLevel).rgb;
 
