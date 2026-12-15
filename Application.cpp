@@ -71,6 +71,7 @@ void Application::initVulkan() {
     createMaterialBuffer();
     createThinFilmCache();
     createThinFilmPipeline();
+    generateThinFilmCache();
     createMatMapBuffer();
     createUniformBuffers();
     createShaderProfileBuffers();

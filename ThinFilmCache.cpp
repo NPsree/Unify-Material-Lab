@@ -124,3 +124,131 @@ void Application::destroyThinFilmPipeline() {
     thinFilmLayout = VK_NULL_HANDLE;
     thinFilmSetLayout = VK_NULL_HANDLE;
 }
+
+void Application::generateThinFilmCache() {
+    VkDevice logicalDevice = device->getDevice();
+
+    auto check = [](VkResult result) {
+        if (result != VK_SUCCESS) throw std::runtime_error("Thin-film generation failed: " + std::to_string(result));
+    };
+
+    std::array<VkDescriptorPoolSize, 3> poolSizes{{
+        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1},
+        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1},
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1}
+    }};
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.pPoolSizes = poolSizes.data();
+    poolInfo.maxSets = 1;
+
+    VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+    check(vkCreateDescriptorPool(logicalDevice, &poolInfo, nullptr, &descriptorPool));
+
+    VkDescriptorSetAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = descriptorPool;
+    allocInfo.descriptorSetCount = 1;
+    allocInfo.pSetLayouts = &thinFilmSetLayout;
+
+    VkDescriptorSet descriptorSet;
+    check(vkAllocateDescriptorSets(logicalDevice, &allocInfo, &descriptorSet));
+
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageView = thinFilmTexture.view;
+    imageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+
+    VkDescriptorBufferInfo spectralInfo{};
+    spectralInfo.buffer = spectralBuffer;
+    spectralInfo.range = spectralBufferSize;
+
+    VkDescriptorBufferInfo spectralPoolInfo{};
+    spectralPoolInfo.buffer = spectralPoolBuffer;
+    spectralPoolInfo.range = SPECTRAL_POOL_SIZE;
+
+    std::array<VkWriteDescriptorSet, 3> writes{};
+
+    for (auto& write : writes) {
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = descriptorSet;
+        write.descriptorCount = 1;
+    }
+
+    writes[0].dstBinding = 1;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    writes[0].pImageInfo = &imageInfo;
+
+    writes[1].dstBinding = 10;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    writes[1].pBufferInfo = &spectralInfo;
+
+    writes[2].dstBinding = 16;
+    writes[2].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[2].pBufferInfo = &spectralPoolInfo;
+
+    vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+    VkCommandBufferAllocateInfo commandInfo{};
+    commandInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    commandInfo.commandPool = commandPool;
+    commandInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    commandInfo.commandBufferCount = 1;
+
+    VkCommandBuffer cmd;
+    check(vkAllocateCommandBuffers(logicalDevice, &commandInfo, &cmd));
+
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    check(vkBeginCommandBuffer(cmd, &beginInfo));
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = thinFilmTexture.image;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, thinFilmLayerCount};
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.srcAccessMask = 0;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    if (!thinFilmParameters.empty()) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, thinFilmPipeline);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, thinFilmLayout, 0, 1, &descriptorSet, 0, nullptr);
+
+        uint32_t groups = (thinFilmResolution + 7u) / 8u;
+
+        for (const auto& params : thinFilmParameters) {
+            vkCmdPushConstants(cmd, thinFilmLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(ThinFilmParameters), &params);
+            vkCmdDispatch(cmd, groups, groups, 1);
+        }
+    }
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    check(vkEndCommandBuffer(cmd));
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &cmd;
+
+    check(vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, VK_NULL_HANDLE));
+    check(vkQueueWaitIdle(device->getGraphicsQueue()));
+
+    vkFreeCommandBuffers(logicalDevice, commandPool, 1, &cmd);
+    vkDestroyDescriptorPool(logicalDevice, descriptorPool, nullptr);
+
+    std::cout << "Thin-film LUTs generated: " << thinFilmParameters.size() << '\n';
+}
+
+

@@ -333,6 +333,7 @@ private:
     void destroyThinFilmCache();
     void createThinFilmPipeline();
     void destroyThinFilmPipeline();
+    void generateThinFilmCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);
