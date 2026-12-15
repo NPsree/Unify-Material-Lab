@@ -43,6 +43,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     if (sharedOpticalPath) {
         float referencePath;
 
+        PROFILE_BEGIN(8);
         if (useInterpolation) {
             vec2 R0 = glassRayFactors(cosTheta, sin2, anchorEta.x);
             vec2 Rr = glassRayFactors(cosTheta, sin2, anchorEta.y);
@@ -66,6 +67,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
                 referencePath = max(exitDelta / T_ref.z, 0.0);
             }
         }
+        PROFILE_END(8);
 
         float blurLevel = blurFromPath(referencePath, invBlurLength);
 
@@ -83,6 +85,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         vec2 samplePoint;
         float pathLength = 0.0;
 
+        PROFILE_BEGIN(9);
         if (useInterpolation) {
             float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
 
@@ -105,12 +108,15 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
             if (!sharedOpticalPath) pathLength = max(exitDelta * invTz, 0.0);
         }
+        PROFILE_END(9);
 
         vec3 tex;
         float trans;
 
         if (sharedOpticalPath) {
+            PROFILE_BEGIN(11);
             tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+            PROFILE_END(11);
             // tex = sampleBlurLevel(0, sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw).rgb;
             // tex = sampleBackdrop(samplePoint).rgb;
             // tex = vec3(1.0);
@@ -119,8 +125,9 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         }
         else {
             float blurLevel = blurFromPath(pathLength, invBlurLength);
-
+            PROFILE_BEGIN(11);
             tex = sampleBlurred(samplePoint, blurLevel).rgb;
+            PROFILE_END(11);
             trans = transmission(pathLength, absorption, invAbsorptionLength);
         }
 

@@ -4,8 +4,8 @@ layout(std430, set = 0, binding = 13) buffer ShaderProfileBuffer {
     uint samples[];
 } profileBuffer;
 
-uint profileTicks[8];
-uint profileCalls[8];
+uint profileTicks[12];
+uint profileCalls[12];
 
 #define TIMER_BEGIN(ID) uint profileStart##ID = clock2x32ARB().x
 
@@ -35,7 +35,7 @@ uint profileCalls[8];
 #define PROFILE_STORE() storeShaderProfile()
 
 void initShaderProfile() {
-    for (uint i = 0u; i < 8u; i++) {
+    for (uint i = 0u; i < 12u; i++) {
         profileTicks[i] = 0u;
         profileCalls[i] = 0u;
     }
@@ -55,9 +55,9 @@ void storeShaderProfile() {
     if (any(notEqual(pixel, centre))) return;
 
     uint slot = cell.y * grid + cell.x;
-    uint offset = (fragElementID * grid * grid + slot) * 16u;
+    uint offset = (fragElementID * grid * grid + slot) * 24u;
 
-    for (uint i = 0u; i < 8u; i++) {
+    for (uint i = 0u; i < 12u; i++) {
         profileBuffer.samples[offset + i * 2u] = profileTicks[i];
         profileBuffer.samples[offset + i * 2u + 1u] = profileCalls[i];
     }

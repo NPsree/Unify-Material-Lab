@@ -80,6 +80,7 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
 
     vec3 reflection = sampleEnvironment(S.envUV, S.envDx, S.envDy);
 
+    PROFILE_BEGIN(10);
     float eta = material.opticalA.z;
     float bgZ = -b - gap;
 
@@ -97,9 +98,11 @@ vec3 shadeIridescent(SurfaceData S, MaterialGPU material) {
 
         samplePoint = S.position.xy + sBg * T.xy + panelSize * 0.5;
     }
+    PROFILE_END(10);
 
+    PROFILE_BEGIN(11);
     vec3 background = sampleBlurred(samplePoint, blurLevel).rgb;
-
+    PROFILE_END(11);
     vec3 reflected = reflection * F_C * reflectionStrength;
     vec3 transmitted = background * (1.0 - F_C) * transmissionStrength;
 
