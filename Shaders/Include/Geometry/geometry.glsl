@@ -1,3 +1,5 @@
+#include "shapeSampling.glsl"
+
 Function shape(vec2 point) {
     float u     = point.x * geometryInverse.x;
     float v     = point.y * geometryInverse.y;
@@ -5,8 +7,9 @@ Function shape(vec2 point) {
     float st    = sin(t);
     // float u_nx1 = powInt(u, shapeExponent.x);
     // float v_ny1 = powInt(v, shapeExponent.y);
-    float u_nx1 = sign(u) * pow(abs(u), float(shapeExponent.x));
-    float v_ny1 = sign(v) * pow(abs(v), float(shapeExponent.y));
+    vec2 extent = vec2(textureSize(shapeTexture, 0).xy);
+    float u_nx1 = resolveShapePower(u, shapeExponent.x, extent);
+    float v_ny1 = resolveShapePower(v, shapeExponent.y, extent);
     float u2    = u * u;
     float v2    = v * v;
     float value = d * (u_nx1 * u + v_ny1 * v) + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;

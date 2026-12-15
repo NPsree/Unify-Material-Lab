@@ -59,11 +59,14 @@ void Application::initVulkan() {
     bool metalCacheEnabled = !metalCacheEnv || std::strcmp(metalCacheEnv, "0") != 0;
     std::cout << "Metallic Fresnel cache: " << (metalCacheEnabled ? "ON" : "OFF") << '\n';
     const char* refractionCacheEnv = std::getenv("UNIFY_REFRACTION_CACHE");
-    bool refractionCacheEnabled = !refractionCacheEnv || std::strcmp(refractionCacheEnv, "1") != 0;
+    bool refractionCacheEnabled = refractionCacheEnv && std::strcmp(refractionCacheEnv, "1") == 0;
     std::cout << "Refraction cache: " << (refractionCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* shapeCacheEnv = std::getenv("UNIFY_SHAPE_CACHE");
+    bool shapeCacheEnabled = shapeCacheEnv && std::strcmp(shapeCacheEnv, "1") == 0;
+    std::cout << "Shape cache: " << (shapeCacheEnabled ? "ON" : "OFF") << '\n';
 
-    std::array<uint32_t, 8> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled)};
-    std::array<VkSpecializationMapEntry, 8> capacityEntries = {{
+    std::array<uint32_t, 9> capacities = {materialPoolCapacity, matMapPoolCapacity, elementPoolCapacity, glassSamples, static_cast<uint32_t>(rippleCacheEnabled), static_cast<uint32_t>(thinFilmCacheEnabled), static_cast<uint32_t>(metalCacheEnabled), static_cast<uint32_t>(refractionCacheEnabled), static_cast<uint32_t>(shapeCacheEnabled)};
+    std::array<VkSpecializationMapEntry, 9> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -71,7 +74,8 @@ void Application::initVulkan() {
         {4, 4 * sizeof(uint32_t), sizeof(uint32_t)},
         {5, 5 * sizeof(uint32_t), sizeof(uint32_t)},
         {6, 6 * sizeof(uint32_t), sizeof(uint32_t)},
-        {7, 7 * sizeof(uint32_t), sizeof(uint32_t)}
+        {7, 7 * sizeof(uint32_t), sizeof(uint32_t)},
+        {8, 8 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -1287,6 +1291,11 @@ void Application::createDescriptorSetLayout() {
     refractionBinding.binding = 25;
     bindings.push_back(refractionBinding);
 
+    // Separable Shape Texture
+    VkDescriptorSetLayoutBinding shapeBinding = backgroundBinding;
+    shapeBinding.binding = 26;
+    bindings.push_back(shapeBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1324,7 +1333,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 13;
+    poolSizes[2].descriptorCount = setCount * 14;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1531,6 +1540,16 @@ void Application::createDescriptorSets() {
         refractionWrite.dstBinding = 25;
         refractionWrite.pImageInfo = &refractionInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &refractionWrite, 0, nullptr);
+
+        // Shape Cache Descriptor
+        VkDescriptorImageInfo shapeInfo{};
+        shapeInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        shapeInfo.imageView = shapeTexture.view;
+        shapeInfo.sampler = shapeTexture.sampler;
+        VkWriteDescriptorSet shapeWrite = refractionWrite;
+        shapeWrite.dstBinding = 26;
+        shapeWrite.pImageInfo = &shapeInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &shapeWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
