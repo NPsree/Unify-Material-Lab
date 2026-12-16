@@ -5,10 +5,12 @@ int main() {
 
     const char* elementDisturbanceEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE");
     const char* materialDisturbanceEnv = std::getenv("UNIFY_MATERIAL_DISTURBANCE");
+    const char* dualDisturbanceEnv = std::getenv("UNIFY_DUAL_MATERIAL_DISTURBANCE");
 
     bool elementDisturbanceEnabled = elementDisturbanceEnv && std::strcmp(elementDisturbanceEnv, "1") == 0;
     bool materialDisturbanceEnabled = materialDisturbanceEnv && std::strcmp(materialDisturbanceEnv, "1") == 0;
-
+    bool dualDisturbanceEnabled = dualDisturbanceEnv && std::strcmp(dualDisturbanceEnv, "1") == 0;
+    
     // ===================================================
     // GLASS MATERIALS
     // ===================================================
@@ -84,6 +86,15 @@ int main() {
         .type = MaterialType::Metal,
         .metal = {
             .reflectance = {1.0f, 0.33f, 0.799f}
+        },
+        .disturbance = {
+            .type = materialDisturbanceEnabled && dualDisturbanceEnabled ? DisturbanceType::GradientNoise : DisturbanceType::None,
+            .d_f = 0.05f,
+            .d_o = 0.1f,
+            .frequency = 4.0f,
+            .turbulence = 2.5f,
+            .speed = 0.2f,
+            .seed = 42
         },
         .roughness = 0.0
     });
