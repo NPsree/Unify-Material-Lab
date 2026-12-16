@@ -17,7 +17,7 @@ void Application::createElementDisturbanceCache() {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
 
-    if (elementDisturbanceLayerCount > properties.limits.maxImageArrayLayers) throw std::runtime_error("Insufficient film thickness texture layers!");
+    if (elementDisturbanceLayerCount > properties.limits.maxImageArrayLayers) throw std::runtime_error("Insufficient element disturbance texture layers!");
 
     VkExtent2D extent = {elementDisturbanceResolution, elementDisturbanceResolution};
 
@@ -34,10 +34,10 @@ void Application::createElementDisturbanceCache() {
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         samplerInfo.maxLod = 0.0f;
 
-        if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &texture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create film thickness sampler!");
+        if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &texture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create element disturbance sampler!");
     }
 
-    std::cout << "Film thickness cache: " << MAX_FRAMES_IN_FLIGHT << " x " << elementDisturbanceLayerCount << " layers | " << elementDisturbanceResolution << " x " << elementDisturbanceResolution << '\n';
+    std::cout << "Element disturbance cache: " << MAX_FRAMES_IN_FLIGHT << " x " << elementDisturbanceLayerCount << " layers | " << elementDisturbanceResolution << " x " << elementDisturbanceResolution << '\n';
 }
 
 void Application::destroyElementDisturbanceCache() {
@@ -46,7 +46,7 @@ void Application::destroyElementDisturbanceCache() {
     uint64_t total = elementDisturbancesGenerated + elementDisturbancesReused;
     double reuseRate = total > 0 ? 100.0 * static_cast<double>(elementDisturbancesReused) / total : 0.0;
 
-    std::cout << "\n========== FILM THICKNESS CACHE ==========\n";
+    std::cout << "\n========== ELEMENT DISTURBANCE CACHE ==========\n";
     std::cout << "Fields generated: " << elementDisturbancesGenerated << '\n';
     std::cout << "Fields reused: " << elementDisturbancesReused << '\n';
     std::cout << "Cache reuse rate: " << reuseRate << "%\n";
@@ -124,7 +124,7 @@ void Application::createElementDisturbancePipeline() {
     vkDestroyShaderModule(logicalDevice, module, nullptr);
     check(result);
 
-    std::cout << "Film thickness compute pipeline created\n";
+    std::cout << "Element disturbance compute pipeline created\n";
 }
 
 void Application::destroyElementDisturbancePipeline() {
@@ -256,7 +256,7 @@ void Application::recordElementDisturbanceGeneration(VkCommandBuffer commandBuff
 
     vkCmdPipelineBarrier(commandBuffer, sourceStage, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
-    // Generate dirty film noise fields
+    // Generate dirty element disturbance noise fields
     if (!dirtyFields.empty()) {
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, elementDisturbancePipeline);
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, elementDisturbanceLayout, 0, 1, &elementDisturbanceDescriptorSets[currentFrame], 0, nullptr);

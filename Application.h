@@ -9,6 +9,140 @@ public:
 private:
 
     // ====================================================================================================================================================//
+    // STRUCTS                                                                                                                                             // 
+    // ====================================================================================================================================================//
+
+    // Blur Structs
+    struct BlurPassWorkload {
+        uint64_t dispatches = 0;
+        uint64_t pixels = 0;
+        uint64_t workgroups = 0;
+        uint64_t skipped = 0;
+    };
+
+    struct GPUWorkload {
+        uint64_t captureRequests = 0;
+        uint64_t captures = 0;
+        uint64_t capturePixels = 0;
+
+        std::array<BlurPassWorkload, 14> blur{};
+    };
+
+    struct BlurPass {
+        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+        VkImage destination = VK_NULL_HANDLE;
+        VkExtent2D extent{};
+        uint32_t upsample = 0;
+        int32_t sourcePass = -1;
+    };
+
+    struct BlurTargets {
+        std::array<Texture, 4> down{};
+        std::array<Texture, 6> intermediate{};
+        std::array<Texture, 4> output{};
+        std::array<BlurPass, 14> passes{};
+    };
+
+    // Field Cache Structs
+    struct alignas(16) FieldParameters {
+        glm::uvec4 info;
+        glm::vec4 pattern;
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(FieldParameters) == 80);
+    
+    struct FieldCacheState {
+        FieldParameters params{};
+        float time = 0.0f;
+        uint32_t flags = 0;
+        bool valid = false;
+    };
+
+    // Ripple Cache Structs
+    struct alignas(16) RippleParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::vec4 spatial;
+        glm::vec4 derived;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(RippleParameters) == 80);
+
+    // Film Thickness Cache Structs
+    struct alignas(16) FilmThicknessParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(FilmThicknessParameters) == 48);
+
+    struct FilmThicknessCacheState {
+        FilmThicknessParameters params{};
+        bool valid = false;
+    };
+
+    // Element Disturbance Cache Structs
+    struct alignas(16) DisturbanceParameters {
+        glm::vec4 domain;
+        glm::vec4 geometry;
+        glm::vec4 pattern;
+        glm::uvec4 target;
+    };
+    static_assert(sizeof(DisturbanceParameters) == 64);
+    
+    struct DisturbanceCacheState {
+        DisturbanceParameters params{};
+        bool valid = false;
+    };
+
+    // Thin - Film Fresnel Cache Structs
+    struct alignas(16) ThinFilmParameters {
+        glm::uvec4 info;
+        glm::vec4 optics;
+        glm::vec4 coefficients;
+    };
+    static_assert(sizeof(ThinFilmParameters) == 48);
+
+    // Metallic Fresnel Cache Structs
+    struct alignas(16) MetalParameters {
+        glm::uvec4 info;
+        glm::vec4 opticalA;
+        glm::vec4 opticalB;
+    };
+    static_assert(sizeof(MetalParameters) == 48);
+
+    // Spatial Shape Cache Structs
+    struct alignas(16) SpatialShapeParameters {
+        glm::uvec4 info;
+        glm::vec4 domain;
+    };
+    static_assert(sizeof(SpatialShapeParameters) == 32);
+
+    // Composition Structs
+    struct RenderLayer {
+        std::vector<uint32_t> elements;
+        bool needsBackdrop = false;
+    };
+
+    struct BackdropCacheState {
+        bool initialized = false;
+        VkRect2D validRegion{};
+        std::array<VkRect2D, 14> validBlurRegions{};
+    };
+
+    struct BackdropFrameHistory {
+        bool valid = false;
+        float time = 0.0f;
+        std::vector<RenderLayer> layers;
+        std::vector<uint8_t> elementData;
+        std::vector<uint8_t> animatedElements;
+        std::vector<glm::vec4> drawBounds;
+    };
+
+
+    // ====================================================================================================================================================//
     // MEMBERS                                                                                                                                             // 
     // ====================================================================================================================================================//
 
@@ -59,21 +193,6 @@ private:
     std::array<std::vector<std::string>, MAX_FRAMES_IN_FLIGHT> gpuStageLabels{};
     std::map<std::string, double> gpuStageTotals;
     uint64_t profileFrameCount = 0;
-    struct BlurPassWorkload {
-        uint64_t dispatches = 0;
-        uint64_t pixels = 0;
-        uint64_t workgroups = 0;
-        uint64_t skipped = 0;
-    };
-
-    struct GPUWorkload {
-        uint64_t captureRequests = 0;
-        uint64_t captures = 0;
-        uint64_t capturePixels = 0;
-
-        std::array<BlurPassWorkload, 14> blur{};
-    };
-
     std::array<GPUWorkload, MAX_FRAMES_IN_FLIGHT> frameWorkloads{};
     GPUWorkload workloadTotals{};
 
@@ -98,39 +217,10 @@ private:
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
     VkPipeline blurPipeline = VK_NULL_HANDLE;
-
-    struct BlurPass {
-        VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
-        VkImage destination = VK_NULL_HANDLE;
-        VkExtent2D extent{};
-        uint32_t upsample = 0;
-        int32_t sourcePass = -1;
-    };
-
-    struct BlurTargets {
-        std::array<Texture, 4> down{};
-        std::array<Texture, 6> intermediate{};
-        std::array<Texture, 4> output{};
-        std::array<BlurPass, 14> passes{};
-    };
     std::vector<BlurTargets> blurTargets;
     VkDescriptorPool blurDescriptorPool = VK_NULL_HANDLE;
 
     // Procedural Field Cache
-    struct alignas(16) FieldParameters {
-        glm::uvec4 info;
-        glm::vec4 pattern;
-        glm::vec4 domain;
-        glm::vec4 geometry;
-        glm::uvec4 target;
-    };
-    static_assert(sizeof(FieldParameters) == 80);
-    struct FieldCacheState {
-        FieldParameters params{};
-        float time = 0.0f;
-        uint32_t flags = 0;
-        bool valid = false;
-    };
     std::array<std::vector<FieldCacheState>, MAX_FRAMES_IN_FLIGHT> fieldHistory;
     uint64_t fieldsGenerated = 0;
     uint64_t fieldsReused = 0;
@@ -146,14 +236,6 @@ private:
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> fieldDescriptorSets{};
 
     // Ripple Field Cache
-    struct alignas(16) RippleParameters {
-        glm::vec4 domain;
-        glm::vec4 geometry;
-        glm::vec4 spatial;
-        glm::vec4 derived;
-        glm::uvec4 target;
-    };
-    static_assert(sizeof(RippleParameters) == 80);
     uint32_t rippleResolution = 256;
     bool rippleCacheEnabled = true;
     std::vector<RippleParameters> rippleParameters;
@@ -166,12 +248,6 @@ private:
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> rippleDescriptorSets{};
 
     // Film Thickness Cache
-    struct alignas(16) FilmThicknessParameters {
-        glm::vec4 domain;
-        glm::vec4 geometry;
-        glm::uvec4 target;
-    };
-    static_assert(sizeof(FilmThicknessParameters) == 48);
     uint32_t filmThicknessResolution = 256;
     uint32_t filmThicknessLayerCount = 0;
     bool filmThicknessCacheEnabled = true;
@@ -183,26 +259,11 @@ private:
     VkPipeline filmThicknessPipeline = VK_NULL_HANDLE;
     VkDescriptorPool filmThicknessDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> filmThicknessDescriptorSets{};
-    struct FilmThicknessCacheState {
-        FilmThicknessParameters params{};
-        bool valid = false;
-    };
     std::array<std::vector<FilmThicknessCacheState>, MAX_FRAMES_IN_FLIGHT> filmThicknessHistory;
     uint64_t filmThicknessGenerated = 0;
     uint64_t filmThicknessReused = 0;
 
     // Element Disturbance Cache
-    struct alignas(16) DisturbanceParameters {
-        glm::vec4 domain;
-        glm::vec4 geometry;
-        glm::vec4 pattern;
-        glm::uvec4 target;
-    };
-    static_assert(sizeof(DisturbanceParameters) == 64);
-    struct DisturbanceCacheState {
-        DisturbanceParameters params{};
-        bool valid = false;
-    };
     uint32_t elementDisturbanceResolution = 256;
     uint32_t elementDisturbanceLayerCount = 0;
     bool elementDisturbanceCacheEnabled = true;
@@ -218,13 +279,23 @@ private:
     VkDescriptorPool elementDisturbanceDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> elementDisturbanceDescriptorSets{};
 
+    // Material Disturbance Cache
+    uint32_t materialDisturbanceResolution = 256;
+    uint32_t materialDisturbanceLayerCount = 0;
+    bool materialDisturbanceCacheEnabled = true;
+    std::vector<DisturbanceParameters> materialDisturbanceParameters;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> materialDisturbanceTextures{};
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> materialDisturbanceInitialized{};
+    std::array<std::vector<DisturbanceCacheState>, MAX_FRAMES_IN_FLIGHT> materialDisturbanceHistory;
+    uint64_t materialDisturbancesGenerated = 0;
+    uint64_t materialDisturbancesReused = 0;
+    VkDescriptorSetLayout materialDisturbanceSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout materialDisturbanceLayout = VK_NULL_HANDLE;
+    VkPipeline materialDisturbancePipeline = VK_NULL_HANDLE;
+    VkDescriptorPool materialDisturbanceDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> materialDisturbanceDescriptorSets{};
+
     // Thin-film Fresnel Cache
-    struct alignas(16) ThinFilmParameters {
-        glm::uvec4 info;
-        glm::vec4 optics;
-        glm::vec4 coefficients;
-    };
-    static_assert(sizeof(ThinFilmParameters) == 48);
     uint32_t thinFilmResolution = 256;
     uint32_t thinFilmLayerCount = 0;
     Texture thinFilmTexture{};
@@ -234,12 +305,6 @@ private:
     VkPipeline thinFilmPipeline = VK_NULL_HANDLE;
 
     // Metallic Fresnel Cache
-    struct alignas(16) MetalParameters {
-        glm::uvec4 info;
-        glm::vec4 opticalA;
-        glm::vec4 opticalB;
-    };
-    static_assert(sizeof(MetalParameters) == 48);
     uint32_t metalResolution = 256;
     uint32_t metalLayerCount = 0;
     uint32_t metalCacheHeight = 1;
@@ -265,11 +330,6 @@ private:
     VkPipeline shapePipeline = VK_NULL_HANDLE;
 
     // Spatial Shape Cache
-    struct alignas(16) SpatialShapeParameters {
-        glm::uvec4 info;
-        glm::vec4 domain;
-    };
-    static_assert(sizeof(SpatialShapeParameters) == 32);
     uint32_t spatialShapeResolution = 512;
     uint32_t spatialShapeLayerCount = 0;
     Texture spatialShapeTexture{};
@@ -280,26 +340,6 @@ private:
 
 
     // Composition Resources
-    struct RenderLayer {
-        std::vector<uint32_t> elements;
-        bool needsBackdrop = false;
-    };
-
-    struct BackdropCacheState {
-        bool initialized = false;
-        VkRect2D validRegion{};
-        std::array<VkRect2D, 14> validBlurRegions{};
-    };
-
-    struct BackdropFrameHistory {
-        bool valid = false;
-        float time = 0.0f;
-        std::vector<RenderLayer> layers;
-        std::vector<uint8_t> elementData;
-        std::vector<uint8_t> animatedElements;
-        std::vector<glm::vec4> drawBounds;
-    };
-
     bool temporalBackdropCache = false;
     std::vector<BackdropCacheState> backdropCacheStates;
     std::array<BackdropFrameHistory, MAX_FRAMES_IN_FLIGHT> backdropHistory{};
@@ -444,6 +484,15 @@ private:
     void createElementDisturbanceDescriptors();
     void destroyElementDisturbanceDescriptors();
     void recordElementDisturbanceGeneration(VkCommandBuffer commandBuffer);
+
+    // Material Disturbance Cache Methods
+    void createMaterialDisturbanceCache();
+    void destroyMaterialDisturbanceCache();
+    void createMaterialDisturbancePipeline();
+    void destroyMaterialDisturbancePipeline();
+    void createMaterialDisturbanceDescriptors();
+    void destroyMaterialDisturbanceDescriptors();
+    void recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuffer);
 
     // Thin-film Fresnel Cache Methods
     void createThinFilmCache();

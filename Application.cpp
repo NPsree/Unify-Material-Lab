@@ -170,6 +170,11 @@ void Application::initVulkan() {
     createElementDisturbancePipeline();
     createElementDisturbanceDescriptors();
 
+    // Material Disturbance Cache
+    createMaterialDisturbanceCache();
+    createMaterialDisturbancePipeline();
+    createMaterialDisturbanceDescriptors();
+
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -402,6 +407,7 @@ void Application::updateElementBuffer() {
     rippleParameters.clear();
     filmThicknessParameters.clear();
     elementDisturbanceParameters.clear();
+    materialDisturbanceParameters.clear();
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -491,6 +497,32 @@ void Application::updateElementBuffer() {
             params.target = glm::uvec4(static_cast<uint32_t>(i), D.type, D.seed, 0u);
 
             elementDisturbanceParameters.push_back(params);
+        }
+        if (materialDisturbanceCacheEnabled && (frameUniforms.testFlags & 2u) == 0u) {
+            glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
+            glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
+            auto prepareMaterialDisturbance = [&](uint32_t materialID, uint32_t slot) {
+                const DisturbanceProperties& properties = materials.at(materialID).disturbance;
+                DisturbanceGPU D = packDisturbance(properties);
+                if (D.type == static_cast<uint32_t>(DisturbanceType::None)) return;
+                if (D.params.x == 0.0f && D.params.y == 0.0f) return;
+                bool animated = D.speed != 0.0f;
+                if (D.type == static_cast<uint32_t>(DisturbanceType::Marble) && D.params.w <= 0.0f) animated = false;
+                DisturbanceParameters params{};
+                params.domain = glm::vec4(origin, span);
+                params.geometry = glm::vec4(G.panelSize, invPanelLength, 0.0f);
+                params.pattern = glm::vec4(D.params.z, D.params.w, D.speed, animated ? frameUniforms.time * D.speed : 0.0f);
+                params.target = glm::uvec4(static_cast<uint32_t>(i) * 2u + slot, D.type, D.seed, 0u);
+                materialDisturbanceParameters.push_back(params);
+            };
+            if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+                const MatMapGPU& map = gpuMatMaps[data.surfaceID];
+                prepareMaterialDisturbance(map.info.y, 0u);
+                if (map.info.y != map.info.z) prepareMaterialDisturbance(map.info.z, 1u);
+            }
+            else {
+                prepareMaterialDisturbance(data.surfaceID, 0u);
+            }
         }
         if (rippleCacheEnabled && count > 0u) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
@@ -708,6 +740,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     markGPUStage(commandBuffer, "Element disturbance generation");
     prepareBackdropForFrame(commandBuffer);
     markGPUStage(commandBuffer, "Backdrop preparation");
+    recordMaterialDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Material disturbance generation");
 
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
@@ -1138,7 +1172,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 8 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 9 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -2405,6 +2439,9 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyMaterialDisturbanceDescriptors();
+    destroyMaterialDisturbancePipeline();
+    destroyMaterialDisturbanceCache();
     destroyElementDisturbanceDescriptors();
     destroyElementDisturbancePipeline();
     destroyElementDisturbanceCache();
