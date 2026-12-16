@@ -122,6 +122,7 @@ compile_shader(shape.comp shape.spv)
 compile_shader(spatialShape.comp spatialShape.spv)
 compile_shader(filmThickness.comp filmThickness.spv)
 compile_shader(disturbance.comp disturbance.spv)
+compile_shader(blendedDisturbance.comp blendedDisturbance.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -138,6 +139,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/spatialShape.spv"
     "${SHADER_BINARY_DIR}/filmThickness.spv"
     "${SHADER_BINARY_DIR}/disturbance.spv"
+    "${SHADER_BINARY_DIR}/blendedDisturbance.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

@@ -148,15 +148,7 @@ DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
 
         if (!activeA && !activeB) return empty;
 
-        Function P = M.field;
-
-        if (embossActive(M.emboss)) P.value += 0.5 * (M.emboss.w + embossCutoffWidth(M));
-
-        if (testEnabled(TEST_HARD_DISTURBANCE)) {
-            W.value = P.value > 0.0 ? 1.0 : 0.0;
-        } else {
-            W = quinticTransition(P, M.disturbanceBlendWidth);
-        }
+        W = materialDisturbanceWeight(M, testEnabled(TEST_HARD_DISTURBANCE));
 
         if (W.value <= 0.0) {
             W = zero;

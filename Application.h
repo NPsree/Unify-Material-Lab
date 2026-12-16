@@ -97,6 +97,15 @@ private:
         bool valid = false;
     };
 
+    // Blended Material Disturbance Cache Structs
+    struct alignas(16) BlendedDisturbanceParameters {
+        glm::uvec4 target;
+        glm::vec4 coefficients;
+        glm::vec4 emboss;
+        glm::vec4 boundary;
+    };
+    static_assert(sizeof(BlendedDisturbanceParameters) == 64);
+
     // Thin - Film Fresnel Cache Structs
     struct alignas(16) ThinFilmParameters {
         glm::uvec4 info;
@@ -294,6 +303,19 @@ private:
     VkPipeline materialDisturbancePipeline = VK_NULL_HANDLE;
     VkDescriptorPool materialDisturbanceDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> materialDisturbanceDescriptorSets{};
+
+    // Blended Material Disturbance Cache
+    uint32_t blendedDisturbanceResolution = 256;
+    uint32_t blendedDisturbanceLayerCount = 0;
+    bool blendedDisturbanceCacheEnabled = true;
+    std::vector<BlendedDisturbanceParameters> blendedDisturbanceParameters;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceTextures{};
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceInitialized{};
+    VkDescriptorSetLayout blendedDisturbanceSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout blendedDisturbanceLayout = VK_NULL_HANDLE;
+    VkPipeline blendedDisturbancePipeline = VK_NULL_HANDLE;
+    VkDescriptorPool blendedDisturbanceDescriptorPool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceDescriptorSets{};
 
     // Thin-film Fresnel Cache
     uint32_t thinFilmResolution = 256;
@@ -493,6 +515,15 @@ private:
     void createMaterialDisturbanceDescriptors();
     void destroyMaterialDisturbanceDescriptors();
     void recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuffer);
+
+    // Blended Material Disturbance Cache Methods
+    void createBlendedDisturbanceCache();
+    void destroyBlendedDisturbanceCache();
+    void createBlendedDisturbancePipeline();
+    void destroyBlendedDisturbancePipeline();
+    void createBlendedDisturbanceDescriptors();
+    void destroyBlendedDisturbanceDescriptors();
+    void recordBlendedDisturbanceGeneration(VkCommandBuffer commandBuffer);
 
     // Thin-film Fresnel Cache Methods
     void createThinFilmCache();

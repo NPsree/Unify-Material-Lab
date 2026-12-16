@@ -1,0 +1,83 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/uniforms.glsl"
+#include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/Helpers/maths.glsl"
+#include "Include/Helpers/interpolation.glsl"
+#include "Include/Disturbance/properties.glsl"
+#include "Include/Disturbance/contribution.glsl"
+#include "Include/MatMap/matmaps.glsl"
+#include "Include/MatMap/relief.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray blendedDisturbanceTexture;
+
+layout(set = 0, binding = 2) uniform sampler2DArray fieldTexture;
+layout(set = 0, binding = 3) uniform sampler2DArray materialDisturbanceTexture;
+
+layout(push_constant) uniform BlendedDisturbanceParameters {
+    uvec4 target;
+    vec4 coefficients;
+    vec4 emboss;
+    vec4 boundary;
+} blendParams;
+
+Function sampleDisturbance(vec2 uv, uint layer) {
+    vec3 cached = textureLod(materialDisturbanceTexture, vec3(uv, float(layer)), 0.0).rgb;
+
+    return Function(cached.x, cached.yz);
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 extent = imageSize(blendedDisturbanceTexture);
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+
+    uint elementID = blendParams.target.x;
+    uint baseLayer = elementID * 2u;
+    uint patchLayer = baseLayer + 1u;
+
+    if (patchLayer >= uint(extent.z)) return;
+
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
+
+    bool mixedMaterials = blendParams.target.y != 0u;
+    bool activeA = (blendParams.target.z & 1u) != 0u;
+    bool activeB = (blendParams.target.z & 2u) != 0u;
+    bool hardTransition = blendParams.target.w != 0u;
+
+    Function zero = Function(0.0, vec2(0.0));
+
+    DisturbanceContribution A = DisturbanceContribution(zero, zero);
+    DisturbanceContribution B = DisturbanceContribution(zero, zero);
+
+    Function W = zero;
+
+    if (mixedMaterials) {
+        vec3 cached = textureLod(fieldTexture, vec3(uv, float(elementID)), 0.0).rgb;
+
+        Function P = Function(cached.x, cached.yz);
+
+        MatMapSample M = MatMapSample(0u, 1u, P, 0.0, blendParams.boundary.x, blendParams.emboss);
+
+        W = materialDisturbanceWeight(M, hardTransition);
+    }
+
+    if (activeA && W.value < 1.0) {
+        A = evaluateDisturbance(sampleDisturbance(uv, baseLayer), blendParams.coefficients.xy);
+    }
+
+    if (activeB && mixedMaterials && W.value > 0.0) {
+        B = evaluateDisturbance(sampleDisturbance(uv, patchLayer), blendParams.coefficients.zw);
+    }
+
+    DisturbanceContribution D = blendDisturbances(A, B, W);
+
+    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(baseLayer)), vec4(D.field.value, D.field.gradient, 0.0));
+
+    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(patchLayer)), vec4(D.offset.value, D.offset.gradient, 0.0));
+}
