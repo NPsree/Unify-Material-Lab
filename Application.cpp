@@ -180,6 +180,11 @@ void Application::initVulkan() {
     createMaterialDisturbancePipeline();
     createMaterialDisturbanceDescriptors();
 
+    // Blended Material Disturbance Cache
+    createBlendedDisturbanceCache();
+    createBlendedDisturbancePipeline();
+    createBlendedDisturbanceDescriptors();
+
     createBlurDescriptors();
     createDescriptorPool();
     createDescriptorSets();
@@ -413,6 +418,7 @@ void Application::updateElementBuffer() {
     filmThicknessParameters.clear();
     elementDisturbanceParameters.clear();
     materialDisturbanceParameters.clear();
+    blendedDisturbanceParameters.clear();
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -527,6 +533,33 @@ void Application::updateElementBuffer() {
             }
             else {
                 prepareMaterialDisturbance(data.surfaceID, 0u);
+            }
+        }
+        if (blendedDisturbanceCacheEnabled && materialDisturbanceCacheEnabled && (frameUniforms.testFlags & 2u) == 0u) {
+            uint32_t baseMaterial = data.surfaceID;
+            uint32_t patchMaterial = data.surfaceID;
+            glm::vec4 emboss(0.0f);
+            float blendWidth = 0.0f;
+            if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+                const MatMapGPU& map = gpuMatMaps[data.surfaceID];
+                baseMaterial = map.info.y;
+                patchMaterial = map.info.z;
+                emboss = map.emboss;
+                blendWidth = map.boundary.y;
+            }
+            DisturbanceGPU A = packDisturbance(materials.at(baseMaterial).disturbance);
+            DisturbanceGPU B = packDisturbance(materials.at(patchMaterial).disturbance);
+            bool mixedMaterials = baseMaterial != patchMaterial;
+            bool activeA = A.type != static_cast<uint32_t>(DisturbanceType::None) && (A.params.x != 0.0f || A.params.y != 0.0f);
+            bool activeB = mixedMaterials && B.type != static_cast<uint32_t>(DisturbanceType::None) && (B.params.x != 0.0f || B.params.y != 0.0f);
+            if (activeA || activeB) {
+                uint32_t activeMask = (activeA ? 1u : 0u) | (activeB ? 2u : 0u);
+                BlendedDisturbanceParameters params{};
+                params.target = glm::uvec4(static_cast<uint32_t>(i), mixedMaterials ? 1u : 0u, activeMask, (frameUniforms.testFlags & 128u) != 0u ? 1u : 0u);
+                params.coefficients = glm::vec4(glm::vec2(A.params), glm::vec2(B.params));
+                params.emboss = emboss;
+                params.boundary = glm::vec4(blendWidth, 0.0f, 0.0f, 0.0f);
+                blendedDisturbanceParameters.push_back(params);
             }
         }
         if (rippleCacheEnabled && count > 0u) {
@@ -747,6 +780,8 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     markGPUStage(commandBuffer, "Backdrop preparation");
     recordMaterialDisturbanceGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Material disturbance generation");
+    recordBlendedDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Blended disturbance generation");
 
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
@@ -1177,7 +1212,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 9 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 10 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -2459,6 +2494,9 @@ void Application::cleanup() {
     destroyShaderProfileBuffers();
     destroyNoiseCache();
     destroyBlurTargets();
+    destroyBlendedDisturbanceDescriptors();
+    destroyBlendedDisturbancePipeline();
+    destroyBlendedDisturbanceCache();
     destroyMaterialDisturbanceDescriptors();
     destroyMaterialDisturbancePipeline();
     destroyMaterialDisturbanceCache();

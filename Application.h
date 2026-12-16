@@ -58,6 +58,7 @@ private:
         float time = 0.0f;
         uint32_t flags = 0;
         bool valid = false;
+        uint64_t revision = 0;
     };
 
     // Ripple Cache Structs
@@ -95,6 +96,7 @@ private:
     struct DisturbanceCacheState {
         DisturbanceParameters params{};
         bool valid = false;
+        uint64_t revision = 0;
     };
 
     // Blended Material Disturbance Cache Structs
@@ -105,6 +107,14 @@ private:
         glm::vec4 boundary;
     };
     static_assert(sizeof(BlendedDisturbanceParameters) == 64);
+
+    struct BlendedDisturbanceCacheState {
+        BlendedDisturbanceParameters params{};
+        uint64_t fieldRevision = 0;
+        uint64_t baseRevision = 0;
+        uint64_t patchRevision = 0;
+        bool valid = false;
+    };
 
     // Thin - Film Fresnel Cache Structs
     struct alignas(16) ThinFilmParameters {
@@ -316,6 +326,9 @@ private:
     VkPipeline blendedDisturbancePipeline = VK_NULL_HANDLE;
     VkDescriptorPool blendedDisturbanceDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceDescriptorSets{};
+    std::array<std::vector<BlendedDisturbanceCacheState>, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceHistory;
+    uint64_t blendedDisturbancesGenerated = 0;
+    uint64_t blendedDisturbancesReused = 0;
 
     // Thin-film Fresnel Cache
     uint32_t thinFilmResolution = 256;

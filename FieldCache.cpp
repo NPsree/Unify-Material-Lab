@@ -203,7 +203,7 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
             continue;
         }
         dirtyFields.push_back(&params);
-        cached = {params, time, flags, true};
+        cached = {params, time, flags, true, cached.revision + 1u};
         fieldsGenerated++;
     }
     if (dirtyFields.empty() && fieldInitialized[currentFrame]) return;
@@ -246,7 +246,7 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
     fieldInitialized[currentFrame] = true;
 }

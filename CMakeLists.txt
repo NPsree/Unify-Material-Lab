@@ -37,6 +37,7 @@ add_executable(unify-material-lab
     FilmThicknessCache.cpp
     ElementDisturbanceCache.cpp
     MaterialDisturbanceCache.cpp
+    BlendedDisturbanceCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE

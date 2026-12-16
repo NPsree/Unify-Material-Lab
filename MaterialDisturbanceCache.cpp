@@ -228,7 +228,7 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
         }
 
         dirtyFields.push_back(&params);
-        cached = {params, true};
+        cached = {params, true, cached.revision + 1u};
         materialDisturbancesGenerated++;
     }
 
