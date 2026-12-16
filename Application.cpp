@@ -76,8 +76,11 @@ void Application::initVulkan() {
     const char* materialDisturbanceCacheEnv = std::getenv("UNIFY_MATERIAL_DISTURBANCE_CACHE");
     materialDisturbanceCacheEnabled = !materialDisturbanceCacheEnv || std::strcmp(materialDisturbanceCacheEnv, "0") != 0;
     std::cout << "Material disturbance cache: " << (materialDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
-    
-    std::array<uint32_t, 13> capacities = {
+    const char* blendedDisturbanceCacheEnv = std::getenv("UNIFY_BLENDED_DISTURBANCE_CACHE");
+    blendedDisturbanceCacheEnabled = materialDisturbanceCacheEnabled && (!blendedDisturbanceCacheEnv || std::strcmp(blendedDisturbanceCacheEnv, "0") != 0);
+    std::cout << "Blended disturbance cache: " << (blendedDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
+
+    std::array<uint32_t, 14> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -90,9 +93,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(spatialShapeCacheEnabled),
         static_cast<uint32_t>(filmThicknessCacheEnabled),
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
-        static_cast<uint32_t>(materialDisturbanceCacheEnabled)
+        static_cast<uint32_t>(materialDisturbanceCacheEnabled),
+        static_cast<uint32_t>(blendedDisturbanceCacheEnabled)
     };
-    std::array<VkSpecializationMapEntry, 13> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 14> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -105,7 +109,8 @@ void Application::initVulkan() {
         {9, 9 * sizeof(uint32_t), sizeof(uint32_t)},
         {10, 10 * sizeof(uint32_t), sizeof(uint32_t)},
         {11, 11 * sizeof(uint32_t), sizeof(uint32_t)},
-        {12, 12 * sizeof(uint32_t), sizeof(uint32_t)}
+        {12, 12 * sizeof(uint32_t), sizeof(uint32_t)},
+        {13, 13 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -535,7 +540,7 @@ void Application::updateElementBuffer() {
                 prepareMaterialDisturbance(data.surfaceID, 0u);
             }
         }
-        if (blendedDisturbanceCacheEnabled && materialDisturbanceCacheEnabled && (frameUniforms.testFlags & 2u) == 0u) {
+        if (blendedDisturbanceCacheEnabled && materialDisturbanceCacheEnabled && (frameUniforms.testFlags & (2u | 128u)) == 0u) {
             uint32_t baseMaterial = data.surfaceID;
             uint32_t patchMaterial = data.surfaceID;
             glm::vec4 emboss(0.0f);
@@ -1482,6 +1487,11 @@ void Application::createDescriptorSetLayout() {
     materialDisturbanceBinding.binding = 30;
     bindings.push_back(materialDisturbanceBinding);
 
+    // Blended Disturbance Texture
+    VkDescriptorSetLayoutBinding blendedDisturbanceBinding = backgroundBinding;
+    blendedDisturbanceBinding.binding = 31;
+    bindings.push_back(blendedDisturbanceBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1532,7 +1542,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 18;
+    poolSizes[2].descriptorCount = setCount * 19;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1789,6 +1799,16 @@ void Application::createDescriptorSets() {
         materialDisturbanceWrite.dstBinding = 30;
         materialDisturbanceWrite.pImageInfo = &materialDisturbanceInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &materialDisturbanceWrite, 0, nullptr);
+
+        // Blended Disturbance Cache Descriptor
+        VkDescriptorImageInfo blendedDisturbanceInfo{};
+        blendedDisturbanceInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        blendedDisturbanceInfo.imageView = blendedDisturbanceTextures[frame].view;
+        blendedDisturbanceInfo.sampler = blendedDisturbanceTextures[frame].sampler;
+        VkWriteDescriptorSet blendedDisturbanceWrite = fieldWrite;
+        blendedDisturbanceWrite.dstBinding = 31;
+        blendedDisturbanceWrite.pImageInfo = &blendedDisturbanceInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &blendedDisturbanceWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};

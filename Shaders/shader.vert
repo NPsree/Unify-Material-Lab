@@ -57,12 +57,19 @@ void main() {
     }
     
     bool elementDisturbed = disturbanceActive(E.disturbance);
-    bool materialDisturbed = disturbanceActive(loadMaterialDisturbance(fragSurfaceInfo.x));
-    if (!materialDisturbed && fragSurfaceInfo.x != fragSurfaceInfo.y) {
-        materialDisturbed = disturbanceActive(loadMaterialDisturbance(fragSurfaceInfo.y));
+    DisturbanceGPU A = loadMaterialDisturbance(fragSurfaceInfo.x);
+    DisturbanceGPU B = A;
+    bool activeA = disturbanceActive(A);
+    bool activeB = false;
+    if (fragSurfaceInfo.x != fragSurfaceInfo.y) {
+        B = loadMaterialDisturbance(fragSurfaceInfo.y);
+        activeB = disturbanceActive(B);
     }
-    fragSurfaceInfo.w = uint(elementDisturbed) | (uint(materialDisturbed) << 1u);
-    
+    bool materialDisturbed = activeA || activeB;
+    bool materialFieldActive = (activeA && A.params.x != 0.0) || (activeB && B.params.x != 0.0);
+    bool materialOffsetActive = (activeA && A.params.y != 0.0) || (activeB && B.params.y != 0.0);
+    fragSurfaceInfo.w = uint(elementDisturbed) | (uint(materialDisturbed) << 1u) | (uint(materialFieldActive) << 2u) | (uint(materialOffsetActive) << 3u);
+
     fragLens = E.geometryLens;
     fragProfile = E.geometryProfile;
     fragRippleRange = E.rippleRange;

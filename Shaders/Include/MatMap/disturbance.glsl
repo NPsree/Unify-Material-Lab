@@ -179,3 +179,26 @@ DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
 
     return blendDisturbances(D1, D2, W);
 }
+
+DisturbanceContribution resolveBlendedDisturbance(vec2 point, MatMapSample M) {
+    if (BLENDED_DISTURBANCE_CACHE_ENABLED == 0u || MATERIAL_DISTURBANCE_CACHE_ENABLED == 0u || testEnabled(TEST_HARD_DISTURBANCE)) return resolveMaterialDisturbance(point, M);
+
+    Function zero = Function(0.0, vec2(0.0));
+    DisturbanceContribution D = DisturbanceContribution(zero, zero);
+
+    uint layer = fragElementID * 2u;
+
+    if ((fragSurfaceInfo.w & 4u) != 0u) {
+        vec3 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+
+        D.field = Function(cached.x, cached.yz);
+    }
+
+    if ((fragSurfaceInfo.w & 8u) != 0u) {
+        vec3 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer + 1u)), 0.0).rgb;
+
+        D.offset = Function(cached.x, cached.yz);
+    }
+
+    return D;
+}

@@ -18,7 +18,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     PROFILE_BEGIN(4);
     DisturbanceContribution materialDisturbance = DisturbanceContribution(zero, zero);
     if ((fragSurfaceInfo.w & 2u) != 0u && !testEnabled(TEST_NO_MATERIAL_DISTURBANCE)) {
-        materialDisturbance = resolveMaterialDisturbance(p, M);
+        materialDisturbance = resolveBlendedDisturbance(p, M);
     }
     PROFILE_END(4);
 
