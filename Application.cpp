@@ -73,8 +73,11 @@ void Application::initVulkan() {
     const char* elementDisturbanceCacheEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE_CACHE");
     elementDisturbanceCacheEnabled = !elementDisturbanceCacheEnv || std::strcmp(elementDisturbanceCacheEnv, "0") != 0;
     std::cout << "Element disturbance cache: " << (elementDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
-
-    std::array<uint32_t, 12> capacities = {
+    const char* materialDisturbanceCacheEnv = std::getenv("UNIFY_MATERIAL_DISTURBANCE_CACHE");
+    materialDisturbanceCacheEnabled = !materialDisturbanceCacheEnv || std::strcmp(materialDisturbanceCacheEnv, "0") != 0;
+    std::cout << "Material disturbance cache: " << (materialDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
+    
+    std::array<uint32_t, 13> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -86,9 +89,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(shapeCacheEnabled), 
         static_cast<uint32_t>(spatialShapeCacheEnabled),
         static_cast<uint32_t>(filmThicknessCacheEnabled),
-        static_cast<uint32_t>(elementDisturbanceCacheEnabled)
+        static_cast<uint32_t>(elementDisturbanceCacheEnabled),
+        static_cast<uint32_t>(materialDisturbanceCacheEnabled)
     };
-    std::array<VkSpecializationMapEntry, 12> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 13> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -100,7 +104,8 @@ void Application::initVulkan() {
         {8, 8 * sizeof(uint32_t), sizeof(uint32_t)},
         {9, 9 * sizeof(uint32_t), sizeof(uint32_t)},
         {10, 10 * sizeof(uint32_t), sizeof(uint32_t)},
-        {11, 11 * sizeof(uint32_t), sizeof(uint32_t)}
+        {11, 11 * sizeof(uint32_t), sizeof(uint32_t)},
+        {12, 12 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -1437,6 +1442,11 @@ void Application::createDescriptorSetLayout() {
     elementDisturbanceBinding.binding = 29;
     bindings.push_back(elementDisturbanceBinding);
 
+    // Material Disturbance Texture
+    VkDescriptorSetLayoutBinding materialDisturbanceBinding = backgroundBinding;
+    materialDisturbanceBinding.binding = 30;
+    bindings.push_back(materialDisturbanceBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1487,7 +1497,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 17;
+    poolSizes[2].descriptorCount = setCount * 18;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1734,6 +1744,16 @@ void Application::createDescriptorSets() {
         elementDisturbanceWrite.dstBinding = 29;
         elementDisturbanceWrite.pImageInfo = &elementDisturbanceInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &elementDisturbanceWrite, 0, nullptr);
+
+        // Material Disturbance Cache Descriptor
+        VkDescriptorImageInfo materialDisturbanceInfo{};
+        materialDisturbanceInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        materialDisturbanceInfo.imageView = materialDisturbanceTextures[frame].view;
+        materialDisturbanceInfo.sampler = materialDisturbanceTextures[frame].sampler;
+        VkWriteDescriptorSet materialDisturbanceWrite = fieldWrite;
+        materialDisturbanceWrite.dstBinding = 30;
+        materialDisturbanceWrite.pImageInfo = &materialDisturbanceInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &materialDisturbanceWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};

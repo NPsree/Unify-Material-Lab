@@ -115,11 +115,27 @@
 //     return result;
 // }
 
+DisturbanceContribution evaluateMaterialDisturbance(vec2 point, DisturbanceGPU properties, uint slot) {
+    if (MATERIAL_DISTURBANCE_CACHE_ENABLED == 0u) return evaluateDisturbance(point, properties);
+
+    if (!disturbanceActive(properties)) {
+        Function zero = Function(0.0, vec2(0.0));
+        return DisturbanceContribution(zero, zero);
+    }
+
+    uint layer = fragElementID * 2u + slot;
+
+    vec3 cached = textureLod(materialDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+
+    return evaluateDisturbance(Function(cached.x, cached.yz), properties);
+}
+
 DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
     Function zero = Function(0.0, vec2(0.0));
     DisturbanceContribution empty = DisturbanceContribution(zero, zero);
 
     DisturbanceGPU primary = loadMaterialDisturbance(M.baseMaterial);
+    uint primarySlot = 0u;
 
     Function W = zero;
     bool evaluateSecondary = false;
@@ -146,9 +162,11 @@ DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
             W = zero;
         } else if (W.value >= 1.0) {
             primary = B;
+            primarySlot = 1u;
             W = zero;
         } else if (!activeA) {
             primary = B;
+            primarySlot = 1u;
             W = Function(1.0 - W.value, -W.gradient);
         } else {
             evaluateSecondary = activeB;
@@ -157,14 +175,14 @@ DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
 
     if (!disturbanceActive(primary)) return empty;
 
-    DisturbanceContribution D1 = evaluateDisturbance(point, primary);
+    DisturbanceContribution D1 = evaluateMaterialDisturbance(point, primary, primarySlot);
 
     if (W.value <= 0.0) return D1;
 
     DisturbanceContribution D2 = empty;
 
     if (evaluateSecondary) {
-        D2 = evaluateDisturbance(point, loadMaterialDisturbance(M.patchMaterial));
+        D2 = evaluateMaterialDisturbance(point, loadMaterialDisturbance(M.patchMaterial), 1u);
     }
 
     return blendDisturbances(D1, D2, W);
