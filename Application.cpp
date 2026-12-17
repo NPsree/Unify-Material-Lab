@@ -15,6 +15,9 @@ namespace {
 }
 
 void Application::initVulkan() {
+    const char* deferredEnv = std::getenv("UNIFY_DEFERRED_ACQUIRE");
+    deferredAcquire = !headless && deferredEnv && std::strcmp(deferredEnv, "1") == 0;
+    std::cout << "Deferred acquisition: " << (deferredAcquire ? "ON" : "OFF") << '\n';
     instance = new VulkanInstance(headless);
     if (!headless) createSurface();
     device = new Device(instance->getInstance(), surface);
@@ -728,7 +731,7 @@ void Application::destroyElementBuffers() {
 }
 
 void Application::createCommandBuffers() {
-    commandBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+    commandBuffers.resize(MAX_FRAMES_IN_FLIGHT * (deferredAcquire ? 2 : 1));
     VkCommandBufferAllocateInfo allocInfo{};
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.commandPool = commandPool;
@@ -798,7 +801,7 @@ void Application::recreateSwapChain() {
     createRenderFinishedSemaphores();
 }
 
-void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex) {
+void Application::recordScene(VkCommandBuffer commandBuffer) {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     beginInfo.flags = 0; // Optional
@@ -1032,6 +1035,26 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
     if (temporalBackdropCache) previous = std::move(nextHistory);
 
     prepareSceneForPresentation(commandBuffer);
+}
+
+void Application::recordPresentation(VkCommandBuffer commandBuffer, uint32_t imageIndex) {
+    uint32_t queryIndex = currentFrame * timestampStride;
+
+    VkRenderPassBeginInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassInfo.renderArea.offset = {0, 0};
+    renderPassInfo.renderArea.extent = swapChain->getExtent();
+
+    VkClearValue clearColor = {{{0.0f, 0.0f, 0.0f, 1.0f}}};
+
+    VkViewport viewport{};
+    viewport.width = static_cast<float>(swapChain->getExtent().width);
+    viewport.height = static_cast<float>(swapChain->getExtent().height);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+
+    VkRect2D scissor{};
+    scissor.extent = swapChain->getExtent();    
     renderPassInfo.renderPass = swapChain->getRenderPass();
     renderPassInfo.framebuffer = swapChain->getSwapChainFrameBuffers()[imageIndex];
     renderPassInfo.clearValueCount = 1;
@@ -1080,7 +1103,8 @@ void Application::drawOffscreenFrame() {
     updateElementBuffer();
     vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
     vkResetCommandBuffer(commandBuffers[currentFrame], 0);
-    recordCommandBuffer(commandBuffers[currentFrame], currentFrame);
+    recordScene(commandBuffers[currentFrame]);
+    recordPresentation(commandBuffers[currentFrame], currentFrame);
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.commandBufferCount = 1;
@@ -1102,24 +1126,72 @@ void Application::drawFrame() {
     fenceTime += elapsedMs(t);
     readGPUTimestamps();
     readShaderProfile(currentFrame);
+    VkDevice logicalDevice = device->getDevice();
+    VkCommandBuffer sceneCommand = commandBuffers[currentFrame];
+    VkCommandBuffer finalCommand = sceneCommand;
+
+    auto beginScene = [&]() {
+        updateUniformBuffer();
+        updateElementBuffer();
+        if (vkResetCommandBuffer(sceneCommand, 0) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to reset scene command buffer!");
+        }
+        recordScene(sceneCommand);
+    };
+
+    if (deferredAcquire) {
+        beginScene();
+
+        if (vkEndCommandBuffer(sceneCommand) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to end scene command buffer!");
+        }
+
+        VkSubmitInfo sceneSubmit{};
+        sceneSubmit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        sceneSubmit.commandBufferCount = 1;
+        sceneSubmit.pCommandBuffers = &sceneCommand;
+
+        if (vkQueueSubmit(device->getGraphicsQueue(), 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to submit scene rendering!");
+        }
+    }
+
     uint32_t imageIndex;
+
     t = ProfileClock::now();
-    VkResult result = vkAcquireNextImageKHR(device->getDevice(), swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
+    VkResult result = vkAcquireNextImageKHR(logicalDevice, swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
     acquireTime += elapsedMs(t);
+
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+        framebufferResized = false;
         recreateSwapChain();
         return;
     }
     else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-        throw std::runtime_error("failed to acquire swap chain image!");
+        throw std::runtime_error("Failed to acquire swapchain image!");
     }
 
-    updateUniformBuffer();
-    updateElementBuffer();
-    vkResetFences(device->getDevice(), 1, &inFlightFences[currentFrame]);
+    if (deferredAcquire) {
+        finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
 
-    vkResetCommandBuffer(commandBuffers[currentFrame], 0);
-    recordCommandBuffer(commandBuffers[currentFrame], imageIndex);
+        if (vkResetCommandBuffer(finalCommand, 0) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to reset presentation command buffer!");
+        }
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+        if (vkBeginCommandBuffer(finalCommand, &beginInfo) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to begin presentation command buffer!");
+        }
+    }
+    else {
+        beginScene();
+    }
+
+    recordPresentation(finalCommand, imageIndex);
+
+    vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
 
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1130,7 +1202,7 @@ void Application::drawFrame() {
     submitInfo.pWaitSemaphores = waitSemaphores;
     submitInfo.pWaitDstStageMask = waitStages;
     submitInfo.commandBufferCount = 1;
-    submitInfo.pCommandBuffers = &commandBuffers[currentFrame];
+    submitInfo.pCommandBuffers = &finalCommand;
 
     VkSemaphore signalSemaphores[] = { renderFinishedSemaphores[imageIndex] };
     submitInfo.signalSemaphoreCount = 1;

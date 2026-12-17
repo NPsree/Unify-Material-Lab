@@ -166,6 +166,7 @@ private:
     // ====================================================================================================================================================//
 
     bool headless = false;
+    bool deferredAcquire = false;
     double benchmarkDuration = 20.0;
     Window* window = nullptr;
     VulkanInstance* instance;
@@ -460,7 +461,8 @@ private:
     void destroyRenderFinishedSemaphores();
     void recreateSwapChain();
 
-    void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
+    void recordScene(VkCommandBuffer commandBuffer);
+    void recordPresentation(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
     void drawOffscreenFrame();
     void mainLoop();
