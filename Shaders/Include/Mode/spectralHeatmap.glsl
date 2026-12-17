@@ -4,23 +4,28 @@ vec3 heatmapColour(float t) {
     return clamp(2.0 - abs(4.0 * t - vec3(4.0, 2.0, 0.0)), 0.0, 1.0);
 }
 
-const uint sampleBudget[5] = uint[5](1u, 3u, 6u, 12u, 18u);
-
-const vec3 budgetColours[5] = vec3[5](
+const vec3 budgetColours[7] = vec3[7](
     vec3(0.0, 0.0, 1.0),
     vec3(0.0, 1.0, 1.0),
     vec3(0.0, 1.0, 0.0),
     vec3(1.0, 1.0, 0.0),
-    vec3(1.0, 0.0, 0.0)
+    vec3(1.0, 0.5, 0.0),
+    vec3(1.0, 0.0, 0.0),
+    vec3(1.0, 0.0, 1.0)
 );
 
 uint spectralTier(float spread) {
-    if (spread < 0.5) return 0u;
-    if (spread < 2.0) return 1u;
-    if (spread < 5.0) return 2u;
-    if (spread < 10.0) return 3u;
+    uint offset;
+    uint samples = adaptiveSpectralSamples(spread, 64u, offset);
 
-    return 4u;
+    if (samples == 1u) return 0u;
+    if (samples == 3u) return 1u;
+    if (samples == 6u) return 2u;
+    if (samples == 12u) return 3u;
+    if (samples == 18u) return 4u;
+    if (samples == 32u) return 5u;
+
+    return 6u;
 }
 
 void recordSpectralBudget(uint stage, uint count) {
@@ -47,17 +52,23 @@ float materialSpectralSpread(uint materialID, SurfaceData S) {
             loadGlassProperties(material);
 
             uint tier = spectralTier(spread);
-            uint original = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
-            uint proposed = min(sampleBudget[tier], original);
 
-            vec3 T = refract(vec3(0.0, 0.0, -1.0), S.normal, 1.0 / mu_lambda(565.0));
+            uint offset;
+            uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
+            uint original = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
+
+            uint selected = SPECTRAL_MODE == 0u ? original : adaptiveSpectralSamples(spread, maximum, offset);
+
+            vec3 T = refract(vec3(0.0, 0.0, -1.0), S.normal, material.opticalA.z);
             float path = max((-b - S.position.z) / T.z, 0.0);
             float blur = blurFromPath(path, invBlurLength);
 
             uint lookups = fract(blur) == 0.0 ? 1u : 2u;
 
-            recordSpectralBudget(5u, original * lookups);
-            recordSpectralBudget(6u, proposed * lookups);
+            recordSpectralBudget(tier, 1u);
+            recordSpectralBudget(7u, selected);
+            recordSpectralBudget(8u, original * lookups);
+            recordSpectralBudget(9u, selected * lookups);
         }
     #endif
 
@@ -82,9 +93,7 @@ vec3 spectralHeatmap(MatMapSample M, SurfaceData S, float coverage) {
     if (spread < 0.0) return vec3(0.0);
 
     if (SPECTRAL_BUDGET != 0u) {
-        uint tier = spectralTier(spread);
-        recordSpectralBudget(tier, 1u);
-        return budgetColours[tier];
+        return budgetColours[spectralTier(spread)];
     }
 
     return heatmapColour(spread / max(float(SPECTRAL_HEATMAP_PX), 1.0));
