@@ -84,8 +84,11 @@ void Application::initVulkan() {
     const char* spatialEmbossCacheEnv = std::getenv("UNIFY_SPATIAL_EMBOSS_CACHE");
     spatialEmbossCacheEnabled = spatialEmbossCacheEnv && std::strcmp(spatialEmbossCacheEnv, "1") == 0;
     uint32_t embossMode = spatialEmbossCacheEnabled ? 2u : (embossCacheEnabled ? 1u : 0u);
+    const char* heatmapEnv = std::getenv("UNIFY_SPECTRAL_HEATMAP_PX");
+    uint32_t spectralHeatmap = heatmapEnv ? static_cast<uint32_t>(std::clamp(std::strtol(heatmapEnv, nullptr, 10), 0L, 65535L)) : 0u;
+    if (spectralHeatmap > 0u) std::cout << "Spectral heatmap: 0 - " << spectralHeatmap << " px\n";
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 15> capacities = {
+    std::array<uint32_t, 16> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -100,9 +103,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
         static_cast<uint32_t>(materialDisturbanceCacheEnabled),
         static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
-        static_cast<uint32_t>(embossMode)
+        static_cast<uint32_t>(embossMode),
+        spectralHeatmap
     };
-    std::array<VkSpecializationMapEntry, 15> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 16> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -117,7 +121,8 @@ void Application::initVulkan() {
         {11, 11 * sizeof(uint32_t), sizeof(uint32_t)},
         {12, 12 * sizeof(uint32_t), sizeof(uint32_t)},
         {13, 13 * sizeof(uint32_t), sizeof(uint32_t)},
-        {14, 14 * sizeof(uint32_t), sizeof(uint32_t)}
+        {14, 14 * sizeof(uint32_t), sizeof(uint32_t)},
+        {15, 15 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};

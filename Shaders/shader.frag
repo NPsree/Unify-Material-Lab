@@ -57,6 +57,7 @@ layout(constant_id = 11) const uint ELEMENT_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 12) const uint MATERIAL_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 13) const uint BLENDED_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 14) const uint EMBOSS_CACHE_MODE = 0u;
+layout(constant_id = 15) const uint SPECTRAL_HEATMAP_PX = 0u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
@@ -114,10 +115,11 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Mode/metal.glsl"
 #include "Include/Mode/iridescent.glsl"
 #include "Include/Material/shading.glsl"
+#include "Include/Mode/spectralHeatmap.glsl"
 
 void main() {
     if (fragElementID == 0xffffffffu) {
-        fragColor = sampleBackground(gl_FragCoord.xy / frame.resolution);
+        fragColor = SPECTRAL_HEATMAP_PX > 0u ? vec4(0.0, 0.0, 0.0, 1.0) : sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
 
@@ -152,6 +154,13 @@ void main() {
     if (S.fieldValue <= 0.0) {
         PROFILE_STORE(); 
         discard;
+    }
+
+    if (SPECTRAL_HEATMAP_PX > 0u) {
+        vec3 colour = spectralHeatmap(M, S, coverage);
+        PROFILE_STORE();
+        fragColor = vec4(colour * S.opacity, S.opacity);
+        return;
     }
 
     PROFILE_BEGIN(7);
