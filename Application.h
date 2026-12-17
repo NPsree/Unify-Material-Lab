@@ -428,6 +428,7 @@ private:
     std::array<void*, MAX_FRAMES_IN_FLIGHT> shaderProfileMapped{};
     std::vector<uint64_t> shaderProfileTotals;
     std::vector<uint64_t> shaderProfileCounts;
+    bool spectralBudget = false;
 
     // Noise Lattice Cache
     VkDeviceSize noiseCacheBytes = 0;

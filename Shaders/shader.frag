@@ -22,6 +22,7 @@ layout(location = 11) flat in vec4 fragSpatialShape;
 
 #include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/uniforms.glsl"
+layout(constant_id = 16) const uint SPECTRAL_BUDGET = 0u;
 #include "Include/profiler.glsl"
 #include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
@@ -119,7 +120,7 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 
 void main() {
     if (fragElementID == 0xffffffffu) {
-        fragColor = SPECTRAL_HEATMAP_PX > 0u ? vec4(0.0, 0.0, 0.0, 1.0) : sampleBackground(gl_FragCoord.xy / frame.resolution);
+        fragColor = (SPECTRAL_HEATMAP_PX > 0u || SPECTRAL_BUDGET != 0u) ? vec4(0.0, 0.0, 0.0, 1.0) : sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }
 
@@ -156,7 +157,7 @@ void main() {
         discard;
     }
 
-    if (SPECTRAL_HEATMAP_PX > 0u) {
+    if (SPECTRAL_HEATMAP_PX > 0u || SPECTRAL_BUDGET != 0u) {
         vec3 colour = spectralHeatmap(M, S, coverage);
         PROFILE_STORE();
         fragColor = vec4(colour * S.opacity, S.opacity);

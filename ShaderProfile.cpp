@@ -48,6 +48,47 @@ void Application::readShaderProfile(uint32_t frameIndex) {
 void Application::printShaderProfile() {
     if (shaderProfileBytes == 0) return;
 
+    if (spectralBudget) {
+        constexpr uint32_t budgets[5] = {1, 3, 6, 12, 18};
+        std::array<uint64_t, 7> counts{};
+        for (size_t element = 0; element < shaderProfileCounts.size() / 12; element++) {
+            for (uint32_t i = 0; i < 7; i++) {
+                counts[i] += shaderProfileCounts[element * 12 + i];
+            }
+        }
+
+        uint64_t total = 0;
+        double weighted = 0.0;
+
+        for (uint32_t i = 0; i < 5; i++) {
+            total += counts[i];
+            weighted += static_cast<double>(counts[i]) * budgets[i];
+        }
+        std::cout << "\n========== SPECTRAL BUDGET ==========\n";
+
+        if (total == 0) {
+            std::cout << "No glass fragments recorded\n";
+            return;
+        }
+
+        for (uint32_t i = 0; i < 5; i++) {
+            double percentage = 100.0 * counts[i] / total;
+            std::cout << budgets[i] << " samples | Fragments: " << counts[i] << " | " << percentage << "%\n";
+        }
+
+        std::cout << "\nTotal glass fragments: " << total << '\n';
+        std::cout << "Average proposed positions: " << weighted / total << '\n';
+        std::cout << "Original spectral lookups: " << counts[5] << '\n';
+        std::cout << "Proposed spectral lookups: " << counts[6] << '\n';
+
+        if (counts[5] != 0) {
+            double reduction = 100.0 * (1.0 - static_cast<double>(counts[6]) / counts[5]);
+            std::cout << "Estimated lookup reduction: " << reduction << "%\n";
+        }
+        std::cout << "=====================================\n";
+        return;
+    }
+
     #ifdef UNIFY_PROFILE_NOISE
 
     static constexpr const char* names[12] = {
