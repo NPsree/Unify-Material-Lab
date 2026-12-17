@@ -20,7 +20,7 @@ int main() {
         .glass = {
             .refractiveIndex = 1.3f,
             .dispersion = 0.009f,
-            .spectralSamples = 6,
+            .spectralSamples = 18,
             .blurStrength = .5f,
             .blurPower = 6.0f,
             .tint = {0.2f, 0.7f, 1.0f},
@@ -33,7 +33,7 @@ int main() {
         .type = MaterialType::Glass,
         .glass = {
             .dispersion = 0.1f,
-            .spectralSamples = 6,
+            .spectralSamples = 18,
             .blurStrength = .7f,
             .blurPower = 6.0f,
             .tint = {0.3f, 1.0f, 0.1f},
@@ -49,7 +49,7 @@ int main() {
         .glass = {
             .refractiveIndex = 1.33f,
             .dispersion = 0.005f,
-            .spectralSamples = 6,
+            .spectralSamples = 18,
             .blurStrength = 0.4f,
             .absorptionStrength = 0.3f,
             .absorptionPower = 4.5f
@@ -61,7 +61,7 @@ int main() {
         .type = MaterialType::Glass,
         .glass = {
             .dispersion = 0.1f,
-            .spectralSamples = 6,
+            .spectralSamples = 18,
             .blurStrength = 0.5f,
             .tint = {1.0f, 0.71f, 0.29f},
             .absorptionStrength = 0.003f,

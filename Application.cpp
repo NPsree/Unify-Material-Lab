@@ -144,24 +144,32 @@ void Application::initVulkan() {
     generateMetalCache();
 
     // Refraction Cache
-    createRefractionCache();
-    createRefractionPipeline();
-    generateRefractionCache();
+    if (refractionCacheEnabled) {
+        createRefractionCache();
+        createRefractionPipeline();
+        generateRefractionCache();
+    }
 
     // Universal Emboss Cache
-    createEmbossCache();
-    createEmbossPipeline();
-    generateEmbossCache();
+    if (embossMode == 1u) {
+        createEmbossCache();
+        createEmbossPipeline();
+        generateEmbossCache();
+    }
 
     // Separable Shape Cache
-    createShapeCache();
-    createShapePipeline();
-    generateShapeCache();
+    if (shapeCacheEnabled) {
+        createShapeCache();
+        createShapePipeline();
+        generateShapeCache();
+    }
 
     // Spatial Shape Cache
-    createSpatialShapeCache();
-    createSpatialShapePipeline();
-    generateSpatialShapeCache();
+    if (spatialShapeCacheEnabled) {
+        createSpatialShapeCache();
+        createSpatialShapePipeline();
+        generateSpatialShapeCache();
+    }
 
     createMatMapBuffer();
     createUniformBuffers();
@@ -1759,35 +1767,21 @@ void Application::createDescriptorSets() {
         metalWrite.pImageInfo = &metalInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &metalWrite, 0, nullptr);
 
-        // Refraction Descriptor
-        VkDescriptorImageInfo refractionInfo{};
-        refractionInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        refractionInfo.imageView = refractionTexture.view;
-        refractionInfo.sampler = refractionTexture.sampler;
-        VkWriteDescriptorSet refractionWrite = metalWrite;
-        refractionWrite.dstBinding = 25;
-        refractionWrite.pImageInfo = &refractionInfo;
-        vkUpdateDescriptorSets(device->getDevice(), 1, &refractionWrite, 0, nullptr);
+        auto bindOptionalCache = [&](uint32_t binding, const Texture& texture) {
+            const Texture& source = texture.view != VK_NULL_HANDLE ? texture : fieldTextures[frame];
+            VkDescriptorImageInfo info{};
+            info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            info.imageView = source.view;
+            info.sampler = source.sampler;
+            VkWriteDescriptorSet write = fieldWrite;
+            write.dstBinding = binding;
+            write.pImageInfo = &info;
+            vkUpdateDescriptorSets(device->getDevice(), 1, &write, 0, nullptr);
+        };
 
-        // Separable Shape Cache Descriptor
-        VkDescriptorImageInfo shapeInfo{};
-        shapeInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        shapeInfo.imageView = shapeTexture.view;
-        shapeInfo.sampler = shapeTexture.sampler;
-        VkWriteDescriptorSet shapeWrite = refractionWrite;
-        shapeWrite.dstBinding = 26;
-        shapeWrite.pImageInfo = &shapeInfo;
-        vkUpdateDescriptorSets(device->getDevice(), 1, &shapeWrite, 0, nullptr);
-
-        // Spatial Shape Cache Descriptor
-        VkDescriptorImageInfo spatialShapeInfo{};
-        spatialShapeInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        spatialShapeInfo.imageView = spatialShapeTexture.view;
-        spatialShapeInfo.sampler = spatialShapeTexture.sampler;
-        VkWriteDescriptorSet spatialShapeWrite = shapeWrite;
-        spatialShapeWrite.dstBinding = 27;
-        spatialShapeWrite.pImageInfo = &spatialShapeInfo;
-        vkUpdateDescriptorSets(device->getDevice(), 1, &spatialShapeWrite, 0, nullptr);
+        bindOptionalCache(25, refractionTexture);
+        bindOptionalCache(26, shapeTexture);
+        bindOptionalCache(27, spatialShapeTexture);
 
         // Film Thickness Cache Descriptor
         VkDescriptorImageInfo filmThicknessInfo{};
@@ -1829,15 +1823,7 @@ void Application::createDescriptorSets() {
         blendedDisturbanceWrite.pImageInfo = &blendedDisturbanceInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &blendedDisturbanceWrite, 0, nullptr);
 
-        // Universal Emboss Cache Descriptor
-        VkDescriptorImageInfo embossInfo{};
-        embossInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        embossInfo.imageView = embossTexture.view;
-        embossInfo.sampler = embossTexture.sampler;
-        VkWriteDescriptorSet embossWrite = fieldWrite;
-        embossWrite.dstBinding = 32;
-        embossWrite.pImageInfo = &embossInfo;
-        vkUpdateDescriptorSets(device->getDevice(), 1, &embossWrite, 0, nullptr);
+        bindOptionalCache(32, embossTexture);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
@@ -2567,16 +2553,26 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
-    destroyEmbossPipeline();
-    destroyEmbossCache();
-    destroyRefractionPipeline();
-    destroyRefractionCache();
+    if (embossTexture.image != VK_NULL_HANDLE) {
+        destroyEmbossPipeline();
+        destroyEmbossCache();
+    }
+
+    if (refractionTexture.image != VK_NULL_HANDLE) {
+        destroyRefractionPipeline();
+        destroyRefractionCache();
+    }
     destroyMetalPipeline();
     destroyMetalCache();
-    destroyShapePipeline();
-    destroyShapeCache();
-    destroySpatialShapePipeline();
-    destroySpatialShapeCache();
+    if (shapeTexture.image != VK_NULL_HANDLE) {
+        destroyShapePipeline();
+        destroyShapeCache();
+    }
+
+    if (spatialShapeTexture.image != VK_NULL_HANDLE) {
+        destroySpatialShapePipeline();
+        destroySpatialShapeCache();
+    }
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;

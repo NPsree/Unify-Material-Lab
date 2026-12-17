@@ -3,6 +3,7 @@
 void Application::createRippleCache() {
     rippleInitialized.fill(false);
     rippleParameters.clear();
+    rippleLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()));
 
     const char* resolution = std::getenv("UNIFY_RIPPLE_RESOLUTION");
 
@@ -11,7 +12,7 @@ void Application::createRippleCache() {
     VkExtent2D extent = {rippleResolution, rippleResolution};
 
     for (auto& texture : rippleTextures) {
-        texture = createStorageTexture(extent, fieldLayerCount, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
+        texture = createStorageTexture(extent, rippleLayerCount, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
 
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -26,11 +27,12 @@ void Application::createRippleCache() {
         if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &texture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create ripple sampler!");
     }
 
-    std::cout << "Ripple cache: " << MAX_FRAMES_IN_FLIGHT << " x " << fieldLayerCount << " layers | " << rippleResolution << " x " << rippleResolution << '\n';
+    std::cout << "Ripple cache: " << MAX_FRAMES_IN_FLIGHT << " x " << rippleLayerCount << " layers | " << rippleResolution << " x " << rippleResolution << '\n';
 }
 
 void Application::destroyRippleCache() {
     for (auto& texture : rippleTextures) destroyTexture(texture);
+    rippleLayerCount = 0;
 }
 
 void Application::createRipplePipeline() {
@@ -218,7 +220,7 @@ void Application::recordRippleGeneration(VkCommandBuffer commandBuffer) {
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = texture.image;
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, fieldLayerCount};
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, rippleLayerCount};
 
     // Prepare texture for compute writes
     barrier.oldLayout = initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;

@@ -257,6 +257,7 @@ private:
 
     // Ripple Field Cache
     uint32_t rippleResolution = 256;
+    uint32_t rippleLayerCount = 0;
     bool rippleCacheEnabled = true;
     std::vector<RippleParameters> rippleParameters;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> rippleTextures{};
