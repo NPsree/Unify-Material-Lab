@@ -9,9 +9,3 @@ Function materialDisturbanceWeight(MatMapSample M, bool hardTransition) {
     return quinticTransition(P, M.disturbanceBlendWidth);
 }
 
-Function embossField(MatMapSample M) {
-    if (testEnabled(TEST_NO_EMBOSS)) return Function(0.0, vec2(0.0));
-    if (!embossActive(M.emboss)) return Function(0.0, vec2(0.0));
-    if (testEnabled(TEST_HARD_EMBOSS)) return Function(M.field.value > 0.0 ? 1.0 : 0.0, vec2(0.0));
-    return filteredEmbossTransition(M.field, M.emboss.w);
-}

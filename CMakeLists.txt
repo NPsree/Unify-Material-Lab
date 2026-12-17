@@ -38,6 +38,7 @@ add_executable(unify-material-lab
     ElementDisturbanceCache.cpp
     MaterialDisturbanceCache.cpp
     BlendedDisturbanceCache.cpp
+    EmbossCache.cpp
 )
 
 target_link_libraries(unify-material-lab PRIVATE
@@ -124,6 +125,7 @@ compile_shader(spatialShape.comp spatialShape.spv)
 compile_shader(filmThickness.comp filmThickness.spv)
 compile_shader(disturbance.comp disturbance.spv)
 compile_shader(blendedDisturbance.comp blendedDisturbance.spv)
+compile_shader(emboss.comp emboss.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -141,6 +143,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/filmThickness.spv"
     "${SHADER_BINARY_DIR}/disturbance.spv"
     "${SHADER_BINARY_DIR}/blendedDisturbance.spv"
+    "${SHADER_BINARY_DIR}/emboss.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

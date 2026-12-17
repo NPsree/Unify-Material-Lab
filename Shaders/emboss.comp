@@ -1,0 +1,32 @@
+#version 450
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray embossTexture;
+
+float cubicSmooth(float u) {
+    return u * u * (3.0 - 2.0 * u);
+}
+
+float cubicIntegral(float u) {
+    if (u <= 0.0) return 0.0;
+    if (u >= 1.0) return u - 0.5;
+    return u * u * u * (1.0 - 0.5 * u);
+}
+
+void main() {
+    int x = int(gl_GlobalInvocationID.x);
+    ivec3 extent = imageSize(embossTexture);
+
+    if (x >= extent.x) return;
+
+    float u = mix(-0.1, 1.1, float(x) / float(extent.x - 1));
+
+    float lower = u - 0.1;
+    float upper = u + 0.1;
+
+    float value = 5.0 * (cubicIntegral(upper) - cubicIntegral(lower));
+    float slope = 5.0 * (cubicSmooth(clamp(upper, 0.0, 1.0)) - cubicSmooth(clamp(lower, 0.0, 1.0)));
+
+    imageStore(embossTexture, ivec3(x, 0, 0), vec4(value, slope, 0.0, 0.0));
+}

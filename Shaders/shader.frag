@@ -44,6 +44,7 @@ layout(set = 0, binding = 28) uniform sampler2DArray filmThicknessTexture;
 layout(set = 0, binding = 29) uniform sampler2DArray elementDisturbanceTexture;
 layout(set = 0, binding = 30) uniform sampler2DArray materialDisturbanceTexture;
 layout(set = 0, binding = 31) uniform sampler2DArray blendedDisturbanceTexture;
+layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
 
 layout(constant_id =  4) const uint RIPPLE_CACHE_ENABLED = 1u;
 layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
@@ -55,6 +56,7 @@ layout(constant_id = 10) const uint FILM_THICKNESS_CACHE_ENABLED = 1u;
 layout(constant_id = 11) const uint ELEMENT_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 12) const uint MATERIAL_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 13) const uint BLENDED_DISTURBANCE_CACHE_ENABLED = 1u;
+layout(constant_id = 14) const uint EMBOSS_CACHE_ENABLED = 0u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
@@ -75,6 +77,7 @@ layout(constant_id = 13) const uint BLENDED_DISTURBANCE_CACHE_ENABLED = 1u;
 #include "Include/MatMap/field.glsl"
 #include "Include/MatMap/resolver.glsl"
 #include "Include/MatMap/relief.glsl"
+#include "Include/MatMap/emboss.glsl"
 #include "Include/MatMap/coverage.glsl"
 
 #include "Include/Helpers/colour.glsl"

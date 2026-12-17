@@ -373,6 +373,12 @@ private:
     VkPipelineLayout spatialShapeLayout = VK_NULL_HANDLE;
     VkPipeline spatialShapePipeline = VK_NULL_HANDLE;
 
+    // Universal Emboss Cache
+    uint32_t embossResolution = 256;
+    Texture embossTexture{};
+    VkDescriptorSetLayout embossSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout embossLayout = VK_NULL_HANDLE;
+    VkPipeline embossPipeline = VK_NULL_HANDLE;
 
     // Composition Resources
     bool temporalBackdropCache = false;
@@ -572,6 +578,13 @@ private:
     void createSpatialShapePipeline();
     void destroySpatialShapePipeline();
     void generateSpatialShapeCache();
+
+    // Universal Emboss Cache Methods
+    void createEmbossCache();
+    void destroyEmbossCache();
+    void createEmbossPipeline();
+    void destroyEmbossPipeline();
+    void generateEmbossCache();
 
     // Composition Methods
     Texture createCompositionImage(VkImageUsageFlags usage);

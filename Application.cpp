@@ -79,8 +79,10 @@ void Application::initVulkan() {
     const char* blendedDisturbanceCacheEnv = std::getenv("UNIFY_BLENDED_DISTURBANCE_CACHE");
     blendedDisturbanceCacheEnabled = materialDisturbanceCacheEnabled && (!blendedDisturbanceCacheEnv || std::strcmp(blendedDisturbanceCacheEnv, "0") != 0);
     std::cout << "Blended disturbance cache: " << (blendedDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
-
-    std::array<uint32_t, 14> capacities = {
+    const char* embossCacheEnv = std::getenv("UNIFY_EMBOSS_CACHE");
+    bool embossCacheEnabled = embossCacheEnv && std::strcmp(embossCacheEnv, "1") == 0;
+    std::cout << "Emboss cache: " << (embossCacheEnabled ? "ON" : "OFF") << '\n';
+    std::array<uint32_t, 15> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -94,9 +96,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(filmThicknessCacheEnabled),
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
         static_cast<uint32_t>(materialDisturbanceCacheEnabled),
-        static_cast<uint32_t>(blendedDisturbanceCacheEnabled)
+        static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
+        static_cast<uint32_t>(embossCacheEnabled)
     };
-    std::array<VkSpecializationMapEntry, 14> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 15> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -110,7 +113,8 @@ void Application::initVulkan() {
         {10, 10 * sizeof(uint32_t), sizeof(uint32_t)},
         {11, 11 * sizeof(uint32_t), sizeof(uint32_t)},
         {12, 12 * sizeof(uint32_t), sizeof(uint32_t)},
-        {13, 13 * sizeof(uint32_t), sizeof(uint32_t)}
+        {13, 13 * sizeof(uint32_t), sizeof(uint32_t)},
+        {14, 14 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -140,6 +144,11 @@ void Application::initVulkan() {
     createRefractionCache();
     createRefractionPipeline();
     generateRefractionCache();
+
+    // Universal Emboss Cache
+    createEmbossCache();
+    createEmbossPipeline();
+    generateEmbossCache();
 
     // Separable Shape Cache
     createShapeCache();
@@ -1492,6 +1501,11 @@ void Application::createDescriptorSetLayout() {
     blendedDisturbanceBinding.binding = 31;
     bindings.push_back(blendedDisturbanceBinding);
 
+    // Emboss Functional Texture
+    VkDescriptorSetLayoutBinding embossBinding = backgroundBinding;
+    embossBinding.binding = 32;
+    bindings.push_back(embossBinding);
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1542,7 +1556,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 19;
+    poolSizes[2].descriptorCount = setCount * 20;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -1809,6 +1823,16 @@ void Application::createDescriptorSets() {
         blendedDisturbanceWrite.dstBinding = 31;
         blendedDisturbanceWrite.pImageInfo = &blendedDisturbanceInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &blendedDisturbanceWrite, 0, nullptr);
+
+        // Universal Emboss Cache Descriptor
+        VkDescriptorImageInfo embossInfo{};
+        embossInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        embossInfo.imageView = embossTexture.view;
+        embossInfo.sampler = embossTexture.sampler;
+        VkWriteDescriptorSet embossWrite = fieldWrite;
+        embossWrite.dstBinding = 32;
+        embossWrite.pImageInfo = &embossInfo;
+        vkUpdateDescriptorSets(device->getDevice(), 1, &embossWrite, 0, nullptr);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
@@ -2538,6 +2562,8 @@ void Application::cleanup() {
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();
+    destroyEmbossPipeline();
+    destroyEmbossCache();
     destroyRefractionPipeline();
     destroyRefractionCache();
     destroyMetalPipeline();
