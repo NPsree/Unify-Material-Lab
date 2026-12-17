@@ -18,6 +18,9 @@ void Application::initVulkan() {
     const char* deferredEnv = std::getenv("UNIFY_DEFERRED_ACQUIRE");
     deferredAcquire = !headless && deferredEnv && std::strcmp(deferredEnv, "1") == 0;
     std::cout << "Deferred acquisition: " << (deferredAcquire ? "ON" : "OFF") << '\n';
+    const char* splitEnv = std::getenv("UNIFY_SPLIT_SUBMIT");
+    splitSubmit = deferredAcquire || (!headless && splitEnv && std::strcmp(splitEnv, "1") == 0);
+    std::cout << "Split submission: " << (splitSubmit ? "ON" : "OFF") << '\n';
     instance = new VulkanInstance(headless);
     if (!headless) createSurface();
     device = new Device(instance->getInstance(), surface);
@@ -731,7 +734,7 @@ void Application::destroyElementBuffers() {
 }
 
 void Application::createCommandBuffers() {
-    commandBuffers.resize(MAX_FRAMES_IN_FLIGHT * (deferredAcquire ? 2 : 1));
+    commandBuffers.resize(MAX_FRAMES_IN_FLIGHT * (splitSubmit ? 2 : 1));
     VkCommandBufferAllocateInfo allocInfo{};
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.commandPool = commandPool;
@@ -1139,7 +1142,7 @@ void Application::drawFrame() {
         recordScene(sceneCommand);
     };
 
-    if (deferredAcquire) {
+    auto submitScene = [&]() {
         beginScene();
 
         if (vkEndCommandBuffer(sceneCommand) != VK_SUCCESS) {
@@ -1154,7 +1157,9 @@ void Application::drawFrame() {
         if (vkQueueSubmit(device->getGraphicsQueue(), 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
             throw std::runtime_error("Failed to submit scene rendering!");
         }
-    }
+    };
+
+    if (deferredAcquire) submitScene();
 
     uint32_t imageIndex;
 
@@ -1171,7 +1176,8 @@ void Application::drawFrame() {
         throw std::runtime_error("Failed to acquire swapchain image!");
     }
 
-    if (deferredAcquire) {
+    if (splitSubmit) {
+        if (!deferredAcquire) submitScene();
         finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
 
         if (vkResetCommandBuffer(finalCommand, 0) != VK_SUCCESS) {

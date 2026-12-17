@@ -167,6 +167,7 @@ private:
 
     bool headless = false;
     bool deferredAcquire = false;
+    bool splitSubmit = false;
     double benchmarkDuration = 20.0;
     Window* window = nullptr;
     VulkanInstance* instance;
