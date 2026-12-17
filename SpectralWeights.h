@@ -183,7 +183,7 @@ inline std::vector<SpectralSampleGPU> computeAdaptiveGlassSamples(int maximum, f
             }
 
             absorption /= glm::max(weight, glm::vec3(0.000001f));
-
+            if (count == 64) absorption = glm::vec3(reference[i].optics.y);
             float denominator = std::max(totalWeight, 0.000001f);
 
             float eta = etaSum / denominator;

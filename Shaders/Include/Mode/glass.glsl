@@ -19,35 +19,100 @@ float spectralSpread(SurfaceData S, MaterialGPU material) {
 }
 
 uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
-    if (spread < 0.5 || maximum <= 1u) {
+    if (spread < 5.0 || maximum <= 1u) {
         offset = 0u;
         return 1u;
     }
 
-    if (spread < 2.0 || maximum <= 3u) {
+    if (spread < 15.0 || maximum <= 3u) {
         offset = 1u;
         return min(3u, maximum);
     }
 
-    if (spread < 5.0 || maximum <= 6u) {
+    if (spread < 24.0 || maximum <= 6u) {
         offset = 4u;
         return min(6u, maximum);
     }
 
-    if (spread < 10.0 || maximum <= 12u) {
+    if (spread < 36.0 || maximum <= 12u) {
         offset = 10u;
         return min(12u, maximum);
     }
 
-    if (spread < 18.0 || maximum <= 18u) {
+    if (spread < 52.0 || maximum <= 18u) {
         offset = 22u;
         return min(18u, maximum);
     }
 
-    if (spread < 32.0 || maximum <= 32u) {
+    if (spread < 96.0 || maximum <= 32u) {
         offset = 40u;
         return min(32u, maximum);
     }
+
+    // Looser spread
+    // if (spread < 10.0 || maximum <= 1u) {
+    //     offset = 0u;
+    //     return 1u;
+    // }
+
+    // if (spread < 20.0 || maximum <= 3u) {
+    //     offset = 1u;
+    //     return min(3u, maximum);
+    // }
+
+    // if (spread < 42.0 || maximum <= 6u) {
+    //     offset = 4u;
+    //     return min(6u, maximum);
+    // }
+
+    // if (spread < 72.0 || maximum <= 12u) {
+    //     offset = 10u;
+    //     return min(12u, maximum);
+    // }
+
+    // if (spread < 90.0 || maximum <= 18u) {
+    //     offset = 22u;
+    //     return min(18u, maximum);
+    // }
+
+    // if (spread < 128.0 || maximum <= 32u) {
+    //     offset = 40u;
+    //     return min(32u, maximum);
+    // }
+
+
+    // Tighter spread
+
+    // if (spread < 2.0 || maximum <= 1u) {
+    //     offset = 0u;
+    //     return 1u;
+    // }
+
+    // if (spread < 6.0 || maximum <= 3u) {
+    //     offset = 1u;
+    //     return min(3u, maximum);
+    // }
+
+    // if (spread < 12.0 || maximum <= 6u) {
+    //     offset = 4u;
+    //     return min(6u, maximum);
+    // }
+
+    // if (spread < 24.0 || maximum <= 12u) {
+    //     offset = 10u;
+    //     return min(12u, maximum);
+    // }
+
+    // if (spread < 36.0 || maximum <= 18u) {
+    //     offset = 22u;
+    //     return min(18u, maximum);
+    // }
+
+    // if (spread < 64.0 || maximum <= 32u) {
+    //     offset = 40u;
+    //     return min(32u, maximum);
+    // }
+
 
     offset = 72u;
     return min(64u, maximum);
@@ -139,61 +204,93 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         absorptionPath = pow(referencePath * invAbsorptionLength, t_power);
     }
 
-    for (uint i = 0u; i < samples; i++) {
-        SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
-        vec3 spectralWeight = sampleData.weight.rgb;
-        vec3 absorption = SPECTRAL_MODE == 0u ? vec3(sampleData.optics.y) : sampleData.optics.yzw;
+    const bool splitSpectralLoop = false;
+    if (splitSpectralLoop && SPECTRAL_MODE != 0u && samples == 64u && sharedOpticalPath && !useInterpolation) {
+        for (uint i = 0u; i < 64u; i++) {
+            SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
 
-        vec2 samplePoint;
-        float pathLength = 0.0;
+            vec2 samplePoint;
 
-        PROFILE_BEGIN(9);
-        if (useInterpolation) {
-            float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
+            PROFILE_BEGIN(9);
 
-            samplePoint = panelPoint + commonDirection * Q;
-        }
-        else if (canSampleRefraction(sampleData.optics.x)) {
-            vec2 R = sampleRefractionFactors(sampleData.optics.x, refractionLookup);
+            if (canSampleRefraction(sampleData.optics.x)) {
+                vec2 R = sampleRefractionFactors(sampleData.optics.x, refractionLookup);
+                samplePoint = panelPoint + commonDirection * R.x;
+            }
+            else {
+                vec3 T = refract(I, N, sampleData.optics.x);
+                float invTz = 1.0 / T.z;
 
-            samplePoint = panelPoint + commonDirection * R.x;
+                samplePoint = panelPoint + backgroundDelta * invTz * T.xy;
+            }
 
-            if (!sharedOpticalPath) pathLength = max(-exitDelta * R.y, 0.0);
-        }
-        else {
-            vec3 T = refract(I, N, sampleData.optics.x);
+            PROFILE_END(9);
 
-            float invTz = 1.0 / T.z;
-            float sBg = backgroundDelta * invTz;
-
-            samplePoint = panelPoint + sBg * T.xy;
-
-            if (!sharedOpticalPath) pathLength = max(exitDelta * invTz, 0.0);
-        }
-        PROFILE_END(9);
-
-        vec3 tex;
-        vec3 trans;
-
-        if (sharedOpticalPath) {
             PROFILE_BEGIN(11);
-            tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+            vec3 tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
             PROFILE_END(11);
-            // tex = sampleBlurLevel(0, sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw).rgb;
-            // tex = sampleBackdrop(samplePoint).rgb;
-            // tex = vec3(1.0);
-            trans = exp(-absorption * absorptionPath);
-            // trans = 1.0;
-        }
-        else {
-            float blurLevel = blurFromPath(pathLength, invBlurLength);
-            PROFILE_BEGIN(11);
-            tex = sampleBlurred(samplePoint, blurLevel).rgb;
-            PROFILE_END(11);
-            trans = exp(-absorption * pow(pathLength * invAbsorptionLength, t_power));
-        }
 
-        rgbSum += tex * spectralWeight * trans;
+            float trans = exp(-sampleData.optics.y * absorptionPath);
+
+            rgbSum += tex * sampleData.weight.rgb * trans;
+        }
+    }
+    else {
+        for (uint i = 0u; i < samples; i++) {
+            SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
+            vec3 spectralWeight = sampleData.weight.rgb;
+            vec3 absorption = SPECTRAL_MODE == 0u ? vec3(sampleData.optics.y) : sampleData.optics.yzw;
+            vec2 samplePoint;
+            float pathLength = 0.0;
+
+            PROFILE_BEGIN(9);
+            if (useInterpolation) {
+                float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
+
+                samplePoint = panelPoint + commonDirection * Q;
+            }
+            else if (canSampleRefraction(sampleData.optics.x)) {
+                vec2 R = sampleRefractionFactors(sampleData.optics.x, refractionLookup);
+
+                samplePoint = panelPoint + commonDirection * R.x;
+
+                if (!sharedOpticalPath) pathLength = max(-exitDelta * R.y, 0.0);
+            }
+            else {
+                vec3 T = refract(I, N, sampleData.optics.x);
+
+                float invTz = 1.0 / T.z;
+                float sBg = backgroundDelta * invTz;
+
+                samplePoint = panelPoint + sBg * T.xy;
+
+                if (!sharedOpticalPath) pathLength = max(exitDelta * invTz, 0.0);
+            }
+            PROFILE_END(9);
+
+            vec3 tex;
+            vec3 trans;
+
+            if (sharedOpticalPath) {
+                PROFILE_BEGIN(11);
+                tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+                PROFILE_END(11);
+                // tex = sampleBlurLevel(0, sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw).rgb;
+                // tex = sampleBackdrop(samplePoint).rgb;
+                // tex = vec3(1.0);
+                trans = exp(-absorption * absorptionPath);
+                // trans = 1.0;
+            }
+            else {
+                float blurLevel = blurFromPath(pathLength, invBlurLength);
+                PROFILE_BEGIN(11);
+                tex = sampleBlurred(samplePoint, blurLevel).rgb;
+                PROFILE_END(11);
+                trans = exp(-absorption * pow(pathLength * invAbsorptionLength, t_power));
+            }
+
+            rgbSum += tex * spectralWeight * trans;
+        }
     }
 
     vec3 reflection = environmentStrength * sampleEnvironment(S.envUV, S.envDx, S.envDy);
