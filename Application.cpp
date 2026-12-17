@@ -110,8 +110,12 @@ void Application::initVulkan() {
     const char* budgetEnv = std::getenv("UNIFY_SPECTRAL_BUDGET");
     spectralBudget = budgetEnv && std::strcmp(budgetEnv, "1") == 0;
     if (spectralBudget) std::cout << "Spectral sample budget: ON\n";
+    const char* spectralBlurEnv = std::getenv("UNIFY_SPECTRAL_BLUR");
+    bool spectralBlur = spectralBlurEnv && std::strcmp(spectralBlurEnv, "1") == 0;
+    
+    std::cout << "Blur-aware spectral sampling: " << (spectralBlur ? "ON" : "OFF") << '\n';
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 19> capacities = {
+    std::array<uint32_t, 20> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -130,9 +134,10 @@ void Application::initVulkan() {
         spectralHeatmap,
         static_cast<uint32_t>(spectralBudget),
         spectralMode,
-        spectralMaximum
+        spectralMaximum,
+        static_cast<uint32_t>(spectralBlur)
     };
-    std::array<VkSpecializationMapEntry, 19> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 20> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -151,7 +156,8 @@ void Application::initVulkan() {
         {15, 15 * sizeof(uint32_t), sizeof(uint32_t)},
         {16, 16 * sizeof(uint32_t), sizeof(uint32_t)},
         {17, 17 * sizeof(uint32_t), sizeof(uint32_t)},
-        {18, 18 * sizeof(uint32_t), sizeof(uint32_t)}
+        {18, 18 * sizeof(uint32_t), sizeof(uint32_t)},
+        {19, 19 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};

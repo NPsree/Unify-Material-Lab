@@ -1,6 +1,8 @@
 #include "../Material/refraction.glsl"
 #include "../Material/refractionSampling.glsl"
 
+layout(constant_id = 19) const uint SPECTRAL_BLUR_ENABLED = 0u;
+
 float spectralSpread(SurfaceData S, MaterialGPU material) {
     float cosTheta = clamp(S.normal.z, 0.0, 1.0);
     float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
@@ -16,6 +18,25 @@ float spectralSpread(SurfaceData S, MaterialGPU material) {
     vec2 separation = backgroundDelta * S.normal.xy * (Q380 - Q750);
 
     return length(separation);
+}
+
+float effectiveSpectralSpread(float spread, float blurLevel) {
+    if (SPECTRAL_BLUR_ENABLED == 0u) return spread;
+    float reduction = min(blurLevel * 0.25, 0.5);
+    return spread - max(spread - 5.0, 0.0) * reduction;
+}
+
+float spectralReferencePath(vec3 N, float exitDelta, vec3 lookup) {
+    float eta = 1.0 / mu_lambda(565.0);
+
+    if (canSampleRefraction(eta)) {
+        vec2 R = sampleRefractionFactors(eta, lookup);
+        return max(-exitDelta * R.y, 0.0);
+    }
+
+    vec3 T = refract(vec3(0.0, 0.0, -1.0), N, eta);
+
+    return max(exitDelta / T.z, 0.0);
 }
 
 uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
@@ -123,19 +144,6 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = S.normal;
 
-    uint samples;
-    uint offset = material.info.w;
-    if (SPECTRAL_MODE == 0u) {
-        samples = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
-    }
-    else {
-        uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
-        float spread = spectralSpread(S, material);
-        uint tierOffset;
-        samples = adaptiveSpectralSamples(spread, maximum, tierOffset);
-        offset += tierOffset;
-    }
-
     vec3 rgbSum = vec3(0.0);
 
     float exitDelta = -b - P0.z;
@@ -166,6 +174,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     float absorptionPath = 0.0;
     int blurLower = 0;
     float blurFraction = 0.0;
+    float blurLevel = 0.0;
 
     if (sharedOpticalPath) {
         float referencePath;
@@ -183,20 +192,11 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             referencePath = max(-exitDelta * Rr.y, 0.0);
         }
         else {
-            float eta = 1.0 / mu_lambda(565.0);
-
-            if (canSampleRefraction(eta)) {
-                vec2 R = sampleRefractionFactors(eta, refractionLookup);
-                referencePath = max(-exitDelta * R.y, 0.0);
-            }
-            else {
-                vec3 T_ref = refract(I, N, eta);
-                referencePath = max(exitDelta / T_ref.z, 0.0);
-            }
+            referencePath = spectralReferencePath(N, exitDelta, refractionLookup);
         }
         PROFILE_END(8);
 
-        float blurLevel = blurFromPath(referencePath, invBlurLength);
+        blurLevel = blurFromPath(referencePath, invBlurLength);
 
         blurLower = int(floor(blurLevel));
         blurFraction = blurLevel - float(blurLower);
@@ -205,6 +205,19 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     }
 
     const bool splitSpectralLoop = false;
+    uint samples;
+    uint offset = material.info.w;
+    if (SPECTRAL_MODE == 0u) {
+        samples = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
+    }
+    else {
+        uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
+        float spread = spectralSpread(S, material);
+        spread = effectiveSpectralSpread(spread, blurLevel);
+        uint tierOffset;
+        samples = adaptiveSpectralSamples(spread, maximum, tierOffset);
+        offset += tierOffset;
+    }
     if (splitSpectralLoop && SPECTRAL_MODE != 0u && samples == 64u && sharedOpticalPath && !useInterpolation) {
         for (uint i = 0u; i < 64u; i++) {
             SpectralSampleGPU sampleData = loadSpectralSample(offset + i);

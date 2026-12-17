@@ -47,29 +47,35 @@ float materialSpectralSpread(uint materialID, SurfaceData S) {
 
     float spread = spectralSpread(S, material);
 
+    if (SPECTRAL_BUDGET == 0u) return spread;
+
+    loadGlassProperties(material);
+
+    float cosTheta = clamp(S.normal.z, 0.0, 1.0);
+    vec3 lookup = prepareRefractionLookup(cosTheta);
+
+    float path = spectralReferencePath(S.normal, -b - S.position.z, lookup);
+    float blur = blurFromPath(path, invBlurLength);
+
+    if (SPECTRAL_MODE != 0u) {
+        spread = effectiveSpectralSpread(spread, blur);
+    }
+
     #ifdef UNIFY_SHADER_PROFILE
-        if (SPECTRAL_BUDGET != 0u) {
-            loadGlassProperties(material);
+        uint tier = spectralTier(spread);
 
-            uint tier = spectralTier(spread);
+        uint offset;
+        uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
+        uint original = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
 
-            uint offset;
-            uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
-            uint original = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
+        uint selected = SPECTRAL_MODE == 0u ? original : adaptiveSpectralSamples(spread, maximum, offset);
 
-            uint selected = SPECTRAL_MODE == 0u ? original : adaptiveSpectralSamples(spread, maximum, offset);
+        uint lookups = fract(blur) == 0.0 ? 1u : 2u;
 
-            vec3 T = refract(vec3(0.0, 0.0, -1.0), S.normal, material.opticalA.z);
-            float path = max((-b - S.position.z) / T.z, 0.0);
-            float blur = blurFromPath(path, invBlurLength);
-
-            uint lookups = fract(blur) == 0.0 ? 1u : 2u;
-
-            recordSpectralBudget(tier, 1u);
-            recordSpectralBudget(7u, selected);
-            recordSpectralBudget(8u, original * lookups);
-            recordSpectralBudget(9u, selected * lookups);
-        }
+        recordSpectralBudget(tier, 1u);
+        recordSpectralBudget(7u, selected);
+        recordSpectralBudget(8u, original * lookups);
+        recordSpectralBudget(9u, selected * lookups);
     #endif
 
     return spread;
