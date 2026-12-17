@@ -138,9 +138,9 @@ void main() {
     MatMapSample M = resolveSurface(fragElementID, qt_TexCoord0);
     PROFILE_END(0);
 
-    PROFILE_BEGIN(1);
     float footprint = fwidth(M.field.value);
     float coverage = materialCoverage(M, footprint);
+    PROFILE_BEGIN(1);
     Function E = embossField(M);
     PROFILE_END(1);
 

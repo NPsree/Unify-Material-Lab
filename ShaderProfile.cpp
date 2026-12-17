@@ -69,7 +69,7 @@ void Application::printShaderProfile() {
 
     static constexpr const char* names[12] = {
         "MatMap resolution",
-        "Coverage and emboss",
+        "Emboss",
         "Ripple",
         "Element disturbance",
         "Material disturbance",

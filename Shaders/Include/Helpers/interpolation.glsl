@@ -110,7 +110,6 @@ Function filteredQuinticTransition(Function P, float width, float filterWidth) {
     return Function(value, slope * P.gradient);
 }
 
-
 Function3D trilinear(float n000, float n100, float n010, float n110, float n001, float n101, float n011, float n111, vec3 u, bool calculateGradient) {
     float x00 = mix(n000, n100, u.x);
     float x10 = mix(n010, n110, u.x);
@@ -141,4 +140,33 @@ Function blendFunctions(Function A, Function B, Function W) {
     vec2 gradient = mix(A.gradient, B.gradient, W.value) + (B.value - A.value) * W.gradient;
 
     return Function(value, gradient);
+}
+
+Function filteredEmbossTransition(Function P, float width) {
+    if (width <= 0.0) return cubicTransition(P, width);
+
+    float invWidth = 1.0 / width;
+    float u = 0.5 + P.value * invWidth;
+
+    if (u <= -0.1) return Function(0.0, vec2(0.0));
+    if (u >= 1.1) return Function(1.0, vec2(0.0));
+
+    float value;
+    float slope;
+
+    if (u >= 0.1 && u <= 0.9) {
+        value = cubicSmooth(u) + 0.01 * (1.0 - 2.0 * u);
+        slope = cubicDerivative(u) - 0.02;
+    }
+    else {
+        float v = min(u, 1.0 - u) + 0.1;
+        float v2 = v * v;
+
+        value = 5.0 * v2 * v * (1.0 - 0.5 * v);
+        slope = 5.0 * v2 * (3.0 - 2.0 * v);
+
+        if (u > 0.5) value = 1.0 - value;
+    }
+
+    return Function(value, slope * invWidth * P.gradient);
 }
