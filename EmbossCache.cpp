@@ -4,7 +4,7 @@ void Application::createEmbossCache() {
     const char* resolutionEnv = std::getenv("UNIFY_EMBOSS_RESOLUTION");
     if (resolutionEnv) embossResolution = std::clamp(static_cast<uint32_t>(std::strtoul(resolutionEnv, nullptr, 10)), 64u, 2048u);
 
-    VkExtent2D extent = {embossResolution, embossResolution};
+    VkExtent2D extent = {embossResolution, 1};
 
     embossTexture = createStorageTexture(extent, 1, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
 
@@ -20,7 +20,7 @@ void Application::createEmbossCache() {
 
     if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &embossTexture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create emboss sampler!");
 
-    std::cout << "Universal emboss cache: " << embossResolution << " x " << embossResolution << '\n';
+    std::cout << "Universal emboss cache: " << embossResolution << " x 1\n";
 }
 
 void Application::destroyEmbossCache() {
