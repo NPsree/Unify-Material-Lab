@@ -247,6 +247,7 @@ private:
     std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
     uint32_t fieldResolution = 256;
     uint32_t fieldLayerCount = 0;
+    bool spatialEmbossCacheEnabled = false;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> fieldTextures{};
     VkDescriptorSetLayout fieldSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout fieldLayout = VK_NULL_HANDLE;

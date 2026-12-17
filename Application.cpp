@@ -81,7 +81,10 @@ void Application::initVulkan() {
     std::cout << "Blended disturbance cache: " << (blendedDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
     const char* embossCacheEnv = std::getenv("UNIFY_EMBOSS_CACHE");
     bool embossCacheEnabled = embossCacheEnv && std::strcmp(embossCacheEnv, "1") == 0;
-    std::cout << "Emboss cache: " << (embossCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* spatialEmbossCacheEnv = std::getenv("UNIFY_SPATIAL_EMBOSS_CACHE");
+    spatialEmbossCacheEnabled = spatialEmbossCacheEnv && std::strcmp(spatialEmbossCacheEnv, "1") == 0;
+    uint32_t embossMode = spatialEmbossCacheEnabled ? 2u : (embossCacheEnabled ? 1u : 0u);
+    std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
     std::array<uint32_t, 15> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
@@ -97,7 +100,7 @@ void Application::initVulkan() {
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
         static_cast<uint32_t>(materialDisturbanceCacheEnabled),
         static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
-        static_cast<uint32_t>(embossCacheEnabled)
+        static_cast<uint32_t>(embossMode)
     };
     std::array<VkSpecializationMapEntry, 15> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
@@ -599,7 +602,9 @@ void Application::updateElementBuffer() {
             params.info = map.info;
             params.pattern = map.pattern;
             params.domain = glm::vec4(origin, span);
-            params.geometry = glm::vec4(G.panelSize, invPanelLength, 0.0f);
+            bool embossActive = map.emboss.x > 0.0f && (map.emboss.y != 0.0f || map.emboss.z != 0.0f);
+            float embossWidth = spatialEmbossCacheEnabled && embossActive ? map.emboss.w : 0.0f;
+            params.geometry = glm::vec4(G.panelSize, invPanelLength, embossWidth);
             params.target = glm::uvec4(static_cast<uint32_t>(i), 0u, 0u, 0u);
 
             fieldParameters.push_back(params);

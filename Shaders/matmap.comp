@@ -31,19 +31,21 @@ layout(push_constant) uniform FieldParameters {
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(fieldTexture);
-
     if (any(greaterThanEqual(pixel, extent.xy))) return;
     if (fieldParams.target.x >= uint(extent.z)) return;
-
     panelSize = fieldParams.geometry.xy;
     invPanelLength = fieldParams.geometry.z;
-
     vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
     uv = fieldParams.domain.xy + uv * fieldParams.domain.zw;
-
     MatMapGPU map = MatMapGPU(fieldParams.info, fieldParams.pattern, vec4(0.0), vec4(0.0));
-
     Function P = evaluateMatMapField(uv, map, true, false);
-
     imageStore(fieldTexture, ivec3(pixel, int(fieldParams.target.x)), vec4(P.value, P.gradient, 0.0));
+
+    float embossWidth = fieldParams.geometry.w;
+    if (embossWidth > 0.0) {
+        Function E = filteredEmbossTransition(P, embossWidth);
+        int embossLayer = int(fieldParams.target.x) + extent.z / 2;
+        imageStore(fieldTexture, ivec3(pixel, embossLayer), vec4(E.value, E.gradient, 0.0));
+    }
+
 }

@@ -56,7 +56,7 @@ layout(constant_id = 10) const uint FILM_THICKNESS_CACHE_ENABLED = 1u;
 layout(constant_id = 11) const uint ELEMENT_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 12) const uint MATERIAL_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 13) const uint BLENDED_DISTURBANCE_CACHE_ENABLED = 1u;
-layout(constant_id = 14) const uint EMBOSS_CACHE_ENABLED = 0u;
+layout(constant_id = 14) const uint EMBOSS_CACHE_MODE = 0u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"

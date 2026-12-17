@@ -5,6 +5,7 @@ void Application::createFieldCache() {
     fieldParameters.clear();
     fieldLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()));
     for (auto& history : fieldHistory) history.assign(fieldLayerCount, FieldCacheState{});
+    if (spatialEmbossCacheEnabled) fieldLayerCount *= 2u;
     fieldsGenerated = 0;
     fieldsReused = 0;
     VkPhysicalDeviceProperties properties{};
