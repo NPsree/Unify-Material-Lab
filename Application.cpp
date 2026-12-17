@@ -21,6 +21,9 @@ void Application::initVulkan() {
     const char* splitEnv = std::getenv("UNIFY_SPLIT_SUBMIT");
     splitSubmit = deferredAcquire || (!headless && splitEnv && std::strcmp(splitEnv, "1") == 0);
     std::cout << "Split submission: " << (splitSubmit ? "ON" : "OFF") << '\n';
+    const char* batchEnv = std::getenv("UNIFY_BATCH_SUBMIT");
+    batchSubmit = splitSubmit && !deferredAcquire && batchEnv && std::strcmp(batchEnv, "1") == 0;
+    std::cout << "Batched submission: " << (batchSubmit ? "ON" : "OFF") << '\n';
     instance = new VulkanInstance(headless);
     if (!headless) createSurface();
     device = new Device(instance->getInstance(), surface);
@@ -1142,6 +1145,8 @@ void Application::drawFrame() {
         recordScene(sceneCommand);
     };
 
+    VkSubmitInfo sceneSubmit{};
+
     auto submitScene = [&]() {
         beginScene();
 
@@ -1149,10 +1154,11 @@ void Application::drawFrame() {
             throw std::runtime_error("Failed to end scene command buffer!");
         }
 
-        VkSubmitInfo sceneSubmit{};
         sceneSubmit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         sceneSubmit.commandBufferCount = 1;
         sceneSubmit.pCommandBuffers = &sceneCommand;
+
+        if (batchSubmit) return;
 
         if (vkQueueSubmit(device->getGraphicsQueue(), 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
             throw std::runtime_error("Failed to submit scene rendering!");
@@ -1214,8 +1220,17 @@ void Application::drawFrame() {
     submitInfo.signalSemaphoreCount = 1;
     submitInfo.pSignalSemaphores = signalSemaphores;
 
-    if (vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]) != VK_SUCCESS) {
-        throw std::runtime_error("failed to submit draw command buffer!");
+    if (batchSubmit) {
+        VkSubmitInfo batches[] = { sceneSubmit, submitInfo };
+
+        result = vkQueueSubmit(device->getGraphicsQueue(), 2, batches, inFlightFences[currentFrame]);
+    }
+    else {
+        result = vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]);
+    }
+
+    if (result != VK_SUCCESS) {
+        throw std::runtime_error("Failed to submit draw command buffers!");
     }
 
     if (timestampQueryPool != VK_NULL_HANDLE) {
