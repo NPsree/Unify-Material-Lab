@@ -2,6 +2,18 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "External/stb_image.h"
 
+namespace {
+    using ProfileClock = std::chrono::steady_clock;
+
+    double fenceTime = 0.0;
+    double acquireTime = 0.0;
+    double presentTime = 0.0;
+
+    double elapsedMs(ProfileClock::time_point start) {
+        return std::chrono::duration<double, std::milli>(ProfileClock::now() - start).count();
+    }
+}
+
 void Application::initVulkan() {
     instance = new VulkanInstance(headless);
     if (!headless) createSurface();
@@ -1059,7 +1071,9 @@ void Application::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t im
 
 void Application::drawOffscreenFrame() {
     VkDevice logicalDevice = device->getDevice();
+    auto t = ProfileClock::now();
     vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+    fenceTime += elapsedMs(t);
     readGPUTimestamps();
     readShaderProfile(currentFrame);
     updateUniformBuffer();
@@ -1083,11 +1097,15 @@ void Application::drawFrame() {
         drawOffscreenFrame();
         return;
     }
+    auto t = ProfileClock::now();
     vkWaitForFences(device->getDevice(), 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
+    fenceTime += elapsedMs(t);
     readGPUTimestamps();
     readShaderProfile(currentFrame);
     uint32_t imageIndex;
+    t = ProfileClock::now();
     VkResult result = vkAcquireNextImageKHR(device->getDevice(), swapChain->getSwapchain(), UINT64_MAX, imageAvailableSemaphores[currentFrame], VK_NULL_HANDLE, &imageIndex);
+    acquireTime += elapsedMs(t);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         recreateSwapChain();
         return;
@@ -1137,7 +1155,9 @@ void Application::drawFrame() {
     presentInfo.pSwapchains = swapChains;
     presentInfo.pImageIndices = &imageIndex;
 
+    t = ProfileClock::now();
     result = vkQueuePresentKHR(device->getPresentQueue(), &presentInfo);
+    presentTime += elapsedMs(t);
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || framebufferResized) {
         framebufferResized = false;
@@ -1194,6 +1214,13 @@ void Application::mainLoop() {
                 double avgGPUTime = gpuTimeSum / gpuTimeSamples;
                 std::cout << " | GPU: " << avgGPUTime << " ms";
             }
+            std::cout << " | Fence: " << fenceTime / frames << " ms";
+            std::cout << " | Acquire: " << acquireTime / frames << " ms";
+            std::cout << " | Present: " << presentTime / frames << " ms";
+
+            fenceTime = 0.0;
+            acquireTime = 0.0;
+            presentTime = 0.0;
             std::cout << '\n';
             gpuTimeSum = 0.0;
             gpuTimeSamples = 0;
