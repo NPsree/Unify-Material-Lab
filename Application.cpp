@@ -24,14 +24,34 @@ void Application::initVulkan() {
     const char* matMapLimitEnv = std::getenv("UNIFY_MATMAP_UBO_LIMIT");
     const char* elementLimitEnv = std::getenv("UNIFY_ELEMENT_UBO_LIMIT");
     const char* rippleLimitEnv = std::getenv("UNIFY_RIPPLE_UBO_LIMIT");
+    const char* spectralModeEnv = std::getenv("UNIFY_SPECTRAL_MODE");
+    const char* spectralMaxEnv = std::getenv("UNIFY_SPECTRAL_MAX");
     materialPoolCapacity = materialLimitEnv ? static_cast<uint32_t>(std::min(std::strtoul(materialLimitEnv, nullptr, 10), static_cast<unsigned long>(MAX_MATERIALS)))       : MAX_MATERIALS;
     matMapPoolCapacity   = matMapLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(matMapLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_MATMAPS)))         : MAX_MATMAPS;
     elementPoolCapacity  = elementLimitEnv  ? static_cast<uint32_t>(std::min(std::strtoul(elementLimitEnv , nullptr, 10), static_cast<unsigned long>(MAX_POOLED_ELEMENTS))) : MAX_POOLED_ELEMENTS;
     ripplePoolCapacity   = rippleLimitEnv   ? static_cast<uint32_t>(std::min(std::strtoul(rippleLimitEnv  , nullptr, 10), static_cast<unsigned long>(MAX_ACTIVE_RIPPLES)))  : MAX_ACTIVE_RIPPLES;
+    
+    if (spectralModeEnv) {
+        if (std::strcmp(spectralModeEnv, "fixed") == 0) spectralMode = 0u;
+        else if (std::strcmp(spectralModeEnv, "specialized") == 0) spectralMode = 1u;
+        else if (std::strcmp(spectralModeEnv, "dynamic") == 0) spectralMode = 2u;
+        else throw std::runtime_error("Invalid spectral sampling mode!");
+    }
+
+    if (spectralMaxEnv) {
+        spectralMaximum = static_cast<uint32_t>(std::clamp(std::strtol(spectralMaxEnv, nullptr, 10), 1L, 64L));
+    }
+
+    std::cout << "Spectral sampling: ";
+
+    if (spectralMode == 0u) std::cout << "Fixed\n";
+    else if (spectralMode == 1u) std::cout << "Adaptive specialised | Maximum: " << spectralMaximum << '\n';
+    else std::cout << "Adaptive dynamic | Per-material maximum\n";
+    
     uint32_t glassSamples = 0u;
     const char* spectralSpecEnv = std::getenv("UNIFY_SPECTRAL_SPECIALIZE");
     bool specializeSpectral = spectralSpecEnv && std::strcmp(spectralSpecEnv, "1") == 0;
-    if (specializeSpectral) {
+    if (specializeSpectral && spectralMode == 0u) {
         for (const auto& material : materials) {
             if (material.type != MaterialType::Glass) continue;
             uint32_t count = static_cast<uint32_t>(std::max(material.glass.spectralSamples, 2));
@@ -91,7 +111,7 @@ void Application::initVulkan() {
     spectralBudget = budgetEnv && std::strcmp(budgetEnv, "1") == 0;
     if (spectralBudget) std::cout << "Spectral sample budget: ON\n";
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 17> capacities = {
+    std::array<uint32_t, 19> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -108,9 +128,11 @@ void Application::initVulkan() {
         static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
         static_cast<uint32_t>(embossMode),
         spectralHeatmap,
-        static_cast<uint32_t>(spectralBudget)
+        static_cast<uint32_t>(spectralBudget),
+        spectralMode,
+        spectralMaximum
     };
-    std::array<VkSpecializationMapEntry, 17> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 19> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -127,7 +149,9 @@ void Application::initVulkan() {
         {13, 13 * sizeof(uint32_t), sizeof(uint32_t)},
         {14, 14 * sizeof(uint32_t), sizeof(uint32_t)},
         {15, 15 * sizeof(uint32_t), sizeof(uint32_t)},
-        {16, 16 * sizeof(uint32_t), sizeof(uint32_t)}
+        {16, 16 * sizeof(uint32_t), sizeof(uint32_t)},
+        {17, 17 * sizeof(uint32_t), sizeof(uint32_t)},
+        {18, 18 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -2266,9 +2290,18 @@ void Application::createMaterialBuffer() {
             data.opticalA.y = anchorEta(380.0f);
             data.opticalA.z = anchorEta(565.0f);
             data.opticalA.w = anchorEta(750.0f);
-            auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
-            data.info.y = static_cast<uint32_t>(samples.size());
-            data.info.w = allocateSpectralSamples(samples);
+            if (spectralMode == 0u) {
+                auto samples = computeGlassSpectralSamples(glass.spectralSamples, glass.refractiveIndex, glass.dispersion, data.glassTint);
+                data.info.y = static_cast<uint32_t>(samples.size());
+                data.info.w = allocateSpectralSamples(samples);
+            }
+            else {
+                uint32_t maximum = spectralMode == 1u ? spectralMaximum : static_cast<uint32_t>(std::clamp(glass.maxSpectralSamples, 1, 64));
+                auto samples = computeAdaptiveGlassSamples(static_cast<int>(maximum), glass.refractiveIndex, glass.dispersion, data.glassTint);
+                data.info.y = static_cast<uint32_t>(std::max(glass.spectralSamples, 2));
+                data.info.z = maximum;
+                data.info.w = allocateSpectralSamples(samples);
+            }
         }
 
         if (material.type == MaterialType::Iridescent) {

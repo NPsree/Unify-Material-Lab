@@ -4,23 +4,6 @@ vec3 heatmapColour(float t) {
     return clamp(2.0 - abs(4.0 * t - vec3(4.0, 2.0, 0.0)), 0.0, 1.0);
 }
 
-float spectralSpread(SurfaceData S, MaterialGPU material) {
-    float cosTheta = clamp(S.normal.z, 0.0, 1.0);
-    float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
-
-    float eta380 = material.opticalA.y;
-    float eta750 = material.opticalA.w;
-
-    float Q380 = glassRayFactors(cosTheta, sin2, eta380).x;
-    float Q750 = glassRayFactors(cosTheta, sin2, eta750).x;
-
-    float backgroundDelta = -b - S.position.z - material.glassRefraction.z;
-
-    vec2 separation = backgroundDelta * S.normal.xy * (Q380 - Q750);
-
-    return length(separation);
-}
-
 const uint sampleBudget[5] = uint[5](1u, 3u, 6u, 12u, 18u);
 
 const vec3 budgetColours[5] = vec3[5](

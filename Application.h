@@ -401,6 +401,8 @@ private:
     VkDeviceSize spectralBufferSize = 0;
     VkBuffer spectralPoolBuffer = VK_NULL_HANDLE;
     VkDeviceMemory spectralPoolMemory = VK_NULL_HANDLE;
+    uint32_t spectralMode = 1;
+    uint32_t spectralMaximum = 64;
 
     // Material Properties
     std::vector<MaterialProperties> materials{MaterialProperties{}};

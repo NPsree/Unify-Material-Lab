@@ -143,3 +143,60 @@ inline std::vector<SpectralSampleGPU> computeGlassSpectralSamples(int samples, f
 
     return result;
 }
+
+inline std::vector<SpectralSampleGPU> computeAdaptiveGlassSamples(int maximum, float mu, float dispersion, glm::vec4 tintParams) {
+    constexpr int tiers[] = {1, 3, 6, 12, 18, 32, 64};
+
+    maximum = std::clamp(maximum, 1, 64);
+
+    auto reference = computeGlassSpectralSamples(64, mu, dispersion, tintParams);
+
+    std::vector<SpectralSampleGPU> result;
+    result.reserve(136);
+
+    for (int tier : tiers) {
+        int count = std::min(tier, maximum);
+
+        for (int i = 0; i < count; i++) {
+            int first = i * 64 / count;
+            int last = (i + 1) * 64 / count;
+
+            glm::vec3 weight(0.0f);
+            glm::vec3 absorption(0.0f);
+
+            float etaSum = 0.0f;
+            float wavelengthSum = 0.0f;
+            float totalWeight = 0.0f;
+
+            for (int j = first; j < last; j++) {
+                const auto& sample = reference[j];
+
+                glm::vec3 rgb = glm::vec3(sample.weight);
+                float contribution = rgb.x + rgb.y + rgb.z;
+
+                weight += rgb;
+                absorption += rgb * sample.optics.y;
+
+                etaSum += sample.optics.x * contribution;
+                wavelengthSum += sample.weight.w * contribution;
+                totalWeight += contribution;
+            }
+
+            absorption /= glm::max(weight, glm::vec3(0.000001f));
+
+            float denominator = std::max(totalWeight, 0.000001f);
+
+            float eta = etaSum / denominator;
+            float wavelength = wavelengthSum / denominator;
+
+            result.push_back({
+                glm::vec4(weight, wavelength),
+                glm::vec4(eta, absorption)
+            });
+        }
+
+        if (count == maximum) break;
+    }
+
+    return result;
+}

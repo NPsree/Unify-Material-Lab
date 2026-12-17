@@ -1,13 +1,75 @@
 #include "../Material/refraction.glsl"
 #include "../Material/refractionSampling.glsl"
 
+float spectralSpread(SurfaceData S, MaterialGPU material) {
+    float cosTheta = clamp(S.normal.z, 0.0, 1.0);
+    float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
+
+    float eta380 = material.opticalA.y;
+    float eta750 = material.opticalA.w;
+
+    float Q380 = glassRayFactors(cosTheta, sin2, eta380).x;
+    float Q750 = glassRayFactors(cosTheta, sin2, eta750).x;
+
+    float backgroundDelta = -b - S.position.z - material.glassRefraction.z;
+
+    vec2 separation = backgroundDelta * S.normal.xy * (Q380 - Q750);
+
+    return length(separation);
+}
+
+uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
+    if (spread < 0.5 || maximum <= 1u) {
+        offset = 0u;
+        return 1u;
+    }
+
+    if (spread < 2.0 || maximum <= 3u) {
+        offset = 1u;
+        return min(3u, maximum);
+    }
+
+    if (spread < 5.0 || maximum <= 6u) {
+        offset = 4u;
+        return min(6u, maximum);
+    }
+
+    if (spread < 10.0 || maximum <= 12u) {
+        offset = 10u;
+        return min(12u, maximum);
+    }
+
+    if (spread < 18.0 || maximum <= 18u) {
+        offset = 22u;
+        return min(18u, maximum);
+    }
+
+    if (spread < 32.0 || maximum <= 32u) {
+        offset = 40u;
+        return min(32u, maximum);
+    }
+
+    offset = 72u;
+    return min(64u, maximum);
+}
+
 vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = S.normal;
 
-    uint samples = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
+    uint samples;
     uint offset = material.info.w;
+    if (SPECTRAL_MODE == 0u) {
+        samples = GLASS_SPECTRAL_SAMPLES != 0u ? GLASS_SPECTRAL_SAMPLES : material.info.y;
+    }
+    else {
+        uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
+        float spread = spectralSpread(S, material);
+        uint tierOffset;
+        samples = adaptiveSpectralSamples(spread, maximum, tierOffset);
+        offset += tierOffset;
+    }
 
     vec3 rgbSum = vec3(0.0);
 
@@ -80,7 +142,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     for (uint i = 0u; i < samples; i++) {
         SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
         vec3 spectralWeight = sampleData.weight.rgb;
-        float absorption = sampleData.optics.y;
+        vec3 absorption = SPECTRAL_MODE == 0u ? vec3(sampleData.optics.y) : sampleData.optics.yzw;
 
         vec2 samplePoint;
         float pathLength = 0.0;
@@ -111,7 +173,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         PROFILE_END(9);
 
         vec3 tex;
-        float trans;
+        vec3 trans;
 
         if (sharedOpticalPath) {
             PROFILE_BEGIN(11);
@@ -128,7 +190,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             PROFILE_BEGIN(11);
             tex = sampleBlurred(samplePoint, blurLevel).rgb;
             PROFILE_END(11);
-            trans = transmission(pathLength, absorption, invAbsorptionLength);
+            trans = exp(-absorption * pow(pathLength * invAbsorptionLength, t_power));
         }
 
         rgbSum += tex * spectralWeight * trans;

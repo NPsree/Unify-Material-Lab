@@ -13,6 +13,7 @@ struct GlassProperties {
     float dispersion          = 0.007f;
     float backgroundGap       = 50.0f;
     int spectralSamples       = 6;
+    int maxSpectralSamples    = 64;
 
     float blurStrength        = 2.0f;
     float blurPower           = 3.0f;
