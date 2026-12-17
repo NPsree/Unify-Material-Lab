@@ -8,7 +8,7 @@ struct alignas(16) SpectralSampleGPU {
 static_assert(sizeof(SpectralSampleGPU) == 32);
 static_assert(offsetof(SpectralSampleGPU, optics) == 16);
 
-inline constexpr uint32_t MAX_SPECTRAL_SAMPLES = 512;
+inline constexpr uint32_t MAX_SPECTRAL_SAMPLES = 2048;
 inline constexpr size_t SPECTRAL_POOL_SIZE = MAX_SPECTRAL_SAMPLES * sizeof(SpectralSampleGPU);
 
 inline float asymmetricGaussian(float lambda, float centre, float left, float right) {

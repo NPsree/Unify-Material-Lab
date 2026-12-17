@@ -1,4 +1,4 @@
-const uint MAX_SPECTRAL_SAMPLES = 512u;
+const uint MAX_SPECTRAL_SAMPLES = 2048u;
 layout(constant_id = 3) const uint GLASS_SPECTRAL_SAMPLES = 0u;
 layout(constant_id = 17) const uint SPECTRAL_MODE = 0u;
 layout(constant_id = 18) const uint SPECTRAL_MAXIMUM = 64u;
@@ -8,7 +8,7 @@ struct SpectralSampleGPU {
 };
 
 layout(std140, set = 0, binding = 16) uniform SpectralPool {
-    SpectralSampleGPU samples[512];
+    SpectralSampleGPU samples[MAX_SPECTRAL_SAMPLES];
 } spectralPool;
 
 layout(std430, set = 0, binding = 10) readonly buffer SpectralBuffer {
