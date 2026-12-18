@@ -722,6 +722,26 @@ void Application::updateElementBuffer() {
             memcpy(elementDst + (i - elementPoolCapacity) * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
         }
     }
+
+    if (stressBenchmark) {
+        uint32_t activeRipples = ripplePoolOffset + rippleOverflowOffset;
+        if (activeRipples != EM.count() * 10u) {
+            throw std::runtime_error("Stress benchmark failed to maintain maximum ripples!");
+        }
+        static bool reported = false;
+        if (!reported) {
+            std::cout << "\n========== STRESS WORKLOAD ==========\n";
+            std::cout << "Active ripples: " << activeRipples << '\n';
+            std::cout << "Ripple fields: " << rippleParameters.size() << '\n';
+            std::cout << "MatMap fields: " << fieldParameters.size() << '\n';
+            std::cout << "Element disturbances: " << elementDisturbanceParameters.size() << '\n';
+            std::cout << "Material disturbances: " << materialDisturbanceParameters.size() << '\n';
+            std::cout << "Blended disturbances: " << blendedDisturbanceParameters.size() << '\n';
+            std::cout << "Film thickness fields: " << filmThicknessParameters.size() << '\n';
+            std::cout << "=====================================\n";
+            reported = true;
+        }
+    }
 }
 
 void Application::destroyElementBuffers() {
@@ -1470,6 +1490,80 @@ void Application::run() {
         std::cout << "Native offscreen mode\n";
     }
 
+    const char* stressEnv = std::getenv("UNIFY_STRESS_BENCHMARK");
+    stressBenchmark = stressEnv && std::strcmp(stressEnv, "1") == 0;
+    if (stressBenchmark) {
+        if (matMaps.size() != 8) {
+            throw std::runtime_error("Stress benchmark expects eight MatMaps!");
+        }
+
+        if (std::getenv("UNIFY_FEATURE_TEST")) {
+            throw std::runtime_error("Disable UNIFY_FEATURE_TEST for stress benchmarking!");
+        }
+
+        EM = ElementManager{};
+
+        // Enable animated disturbances on every registered material
+        for (uint32_t i = 1; i < materials.size(); i++) {
+            auto& D = materials[i].disturbance;
+
+            D.type = DisturbanceType::Marble;
+            D.d_f = 0.12f;
+            D.d_o = 0.08f;
+            D.frequency = 4.0f + float(i % 4);
+            D.turbulence = 3.5f;
+            D.speed = 0.15f + 0.025f * float(i);
+            D.seed = 71u + i * 37u;
+        }
+
+        for (uint32_t i = 0; i < matMaps.size(); i++) {
+            auto& map = matMaps[i];
+
+            map.emboss.enabled = true;
+            map.emboss.e_f = 0.2f;
+            map.emboss.e_o = 0.1f;
+
+            map.cow.speed = 0.15f;
+            map.marble.speed = 0.15f;
+            map.ladybug.speed = 0.15f;
+
+            Element element("Stress " + std::to_string(i), -1.0f, -1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, {1.0f, 1.0f});
+
+            element.setGeometry({
+                .thickness = 60.0f,
+                .heightExponent = 2.0f,
+                .edgeSharpness = 2
+            });
+
+            element.setMatMap(MatMapID{i});
+
+            element.setRipple({
+                .amplitude = 0.65f,
+                .v_wave = 160.0f,
+                .c_o = 0.15f,
+                .c_f = 0.9f
+            });
+
+            element.setDisturbance({
+                .type = DisturbanceType::Marble,
+                .d_f = 0.15f,
+                .d_o = 0.1f,
+                .frequency = 5.0f,
+                .turbulence = 3.5f,
+                .speed = 0.2f,
+                .seed = 121u + i * 31u
+            });
+
+            EM.addElement(element);
+        }
+
+        std::cout << "\n========== ROUND 2 STRESS BENCHMARK ==========\n";
+        std::cout << "Elements: " << EM.count() << '\n';
+        std::cout << "MatMaps: " << matMaps.size() << '\n';
+        std::cout << "Target active ripples: " << EM.count() * 10 << '\n';
+        std::cout << "==============================================\n";
+    }
+
     initVulkan();
     mainLoop();
     cleanup();
@@ -2168,6 +2262,22 @@ void Application::updateUniformBuffer() {
     frameUniforms.width = static_cast<float>(extent.width);
     frameUniforms.height = static_cast<float>(extent.height);
     frameUniforms.time = test ? 3.0f : animationTime();
+    if (stressBenchmark) {
+        constexpr float interval = 0.1f;
+        uint32_t tick = static_cast<uint32_t>(frameUniforms.time / interval);
+        // Start with ten established ripple events per element
+        frameUniforms.time += 1.15f;
+        while (stressRippleTick <= tick + 9u) {
+            float eventTime = float(stressRippleTick) * interval;
+            for (uint32_t i = 0; i < EM.count(); i++) {
+                uint32_t sequence = stressRippleTick + i * 17u;
+                float x = 0.1f + 0.8f * float((sequence * 7u) % 23u) / 22.0f;
+                float y = 0.1f + 0.8f * float((sequence * 13u) % 29u) / 28.0f;
+                EM.benchmarkRipple(i, glm::vec2(x, y), eventTime);
+            }
+            stressRippleTick++;
+        }
+    }
     frameUniforms.brightness = 1.0f;
     frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
     memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));

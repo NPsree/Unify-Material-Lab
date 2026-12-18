@@ -171,6 +171,8 @@ private:
     bool batchSubmit = false;
     bool earlyWait = false;
     int splitAfter = -1;
+    bool stressBenchmark = false;
+    uint32_t stressRippleTick = 0;
     double benchmarkDuration = 20.0;
     Window* window = nullptr;
     VulkanInstance* instance;
