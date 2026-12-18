@@ -139,6 +139,14 @@ uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
     return min(64u, maximum);
 }
 
+uint spectralReferenceCount(uint samples, vec4 counts) {
+    if (samples == 12u && counts.x > 0.0) return uint(counts.x);
+    if (samples == 18u && counts.y > 0.0) return uint(counts.y);
+    if (samples == 32u && counts.z > 0.0) return uint(counts.z);
+    if (samples == 64u && counts.w > 0.0) return uint(counts.w);
+    return samples;
+}
+
 vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     vec3 P0 = S.position;
     vec3 I = vec3(0.0, 0.0, -1.0);
@@ -205,6 +213,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     }
 
     const bool splitSpectralLoop = false;
+    const int spectralTest = 0;
     uint samples;
     uint offset = material.info.w;
     if (SPECTRAL_MODE == 0u) {
@@ -217,8 +226,12 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
         uint tierOffset;
         samples = adaptiveSpectralSamples(spread, maximum, tierOffset);
         offset += tierOffset;
+        samples = spectralReferenceCount(samples, material.opticalB);
     }
-    if (splitSpectralLoop && SPECTRAL_MODE != 0u && samples == 64u && sharedOpticalPath && !useInterpolation) {
+    if (spectralTest == 4) {
+        rgbSum = vec3(float(samples) / 64.0, float(offset & 255u) / 255.0, fract(absorptionPath));
+    }
+    else if (splitSpectralLoop && SPECTRAL_MODE != 0u && samples == 64u && sharedOpticalPath && !useInterpolation) {
         for (uint i = 0u; i < 64u; i++) {
             SpectralSampleGPU sampleData = loadSpectralSample(offset + i);
 
@@ -286,12 +299,31 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
 
             if (sharedOpticalPath) {
                 PROFILE_BEGIN(11);
-                tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+                if (spectralTest == 0) {
+                    tex = sampleBlurred(samplePoint, blurLower, blurFraction).rgb;
+                }
+                else if (spectralTest == 1) {
+                    vec2 uv = sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw;
+                    tex = sampleBlurLevel(blurLower, uv).rgb;
+                }
+                else if (spectralTest == 2) {
+                    vec2 uv = sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw;
+                    tex = vec3(fract(uv), blurFraction);
+                }
+                else {
+                    tex = vec3(sampleData.optics.x);
+                }
                 PROFILE_END(11);
                 // tex = sampleBlurLevel(0, sourceRect.xy + (samplePoint / panelSize) * sourceRect.zw).rgb;
                 // tex = sampleBackdrop(samplePoint).rgb;
                 // tex = vec3(1.0);
-                trans = exp(-absorption * absorptionPath);
+                vec3 opticalDepth = absorption * absorptionPath;
+                if (spectralTest == 5) {
+                    trans = max(vec3(1.0) - opticalDepth, vec3(0.0));
+                }
+                else {
+                    trans = exp(-opticalDepth);
+                }
                 // trans = 1.0;
             }
             else {

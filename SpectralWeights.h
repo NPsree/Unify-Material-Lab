@@ -200,3 +200,71 @@ inline std::vector<SpectralSampleGPU> computeAdaptiveGlassSamples(int maximum, f
 
     return result;
 }
+
+inline glm::vec4 preintegrateGlassSamples(std::vector<SpectralSampleGPU>& samples) {
+    const auto source = samples;
+
+    auto fold = [&](int base, int count, int references) -> float {
+        if (base + count > static_cast<int>(source.size())) return 0.0f;
+
+        auto anchor = [&](int j) {
+            return j * (count - 1) / (references - 1);
+        };
+
+        auto eta = [&](int i) {
+            return source[base + i].optics.x;
+        };
+
+        for (int j = 0; j < references; j++) {
+            int centre = anchor(j);
+            int lower = anchor(std::max(j - 1, 0));
+            int upper = anchor(std::min(j + 1, references - 1));
+
+            glm::vec3 weight(0.0f);
+            glm::vec3 absorption(0.0f);
+
+            for (int i = lower; i <= upper; i++) {
+                const auto& sample = source[base + i];
+
+                float contribution = 1.0f;
+
+                if (i != centre) {
+                    int edge = i < centre ? lower : upper;
+                    float span = eta(edge) - eta(centre);
+
+                    if (std::abs(span) > 0.0000001f) {
+                        contribution = (eta(edge) - eta(i)) / span;
+                    }
+                    else {
+                        contribution = float(edge - i) / float(edge - centre);
+                    }
+
+                    contribution = std::clamp(contribution, 0.0f, 1.0f);
+                }
+
+                glm::vec3 rgb = glm::vec3(sample.weight) * contribution;
+
+                weight += rgb;
+                absorption += rgb * glm::vec3(sample.optics.y, sample.optics.z, sample.optics.w);
+            }
+
+            absorption /= glm::max(weight, glm::vec3(0.000001f));
+
+            samples[base + j] = {
+                glm::vec4(weight, source[base + centre].weight.w),
+                glm::vec4(eta(centre), absorption)
+            };
+        }
+
+        return static_cast<float>(references);
+    };
+
+    glm::vec4 counts(0.0f);
+
+    counts.x = fold(10, 12, 6);
+    counts.y = fold(22, 18, 6);
+    counts.z = fold(40, 32, 9);
+    counts.w = fold(72, 64, 12);
+
+    return counts;
+}

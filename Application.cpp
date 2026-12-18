@@ -2574,7 +2574,9 @@ void Application::createMaterialBuffer() {
     spectralPool.reserve(MAX_SPECTRAL_SAMPLES);
     const char* forceSSBOEnv = std::getenv("UNIFY_SPECTRAL_SSBO");
     bool forceSSBO = forceSSBOEnv && std::strcmp(forceSSBOEnv, "1") == 0;
-
+    const char* preintegrateEnv = std::getenv("UNIFY_SPECTRAL_PREINTEGRATE");
+    bool preintegrate = preintegrateEnv && std::strcmp(preintegrateEnv, "1") == 0;
+    std::cout << "Spectral preintegration: " << (preintegrate ? "ON" : "OFF") << '\n';
     // Spectral Samples Allocation Lambda
     auto allocateSpectralSamples = [&](const std::vector<SpectralSampleGPU>& samples) -> uint32_t {
         if (!forceSSBO && spectralPool.size() + samples.size() <= MAX_SPECTRAL_SAMPLES) {
@@ -2630,6 +2632,9 @@ void Application::createMaterialBuffer() {
             else {
                 uint32_t maximum = spectralMode == 1u ? spectralMaximum : static_cast<uint32_t>(std::clamp(glass.maxSpectralSamples, 1, 64));
                 auto samples = computeAdaptiveGlassSamples(static_cast<int>(maximum), glass.refractiveIndex, glass.dispersion, data.glassTint);
+                if (preintegrate) {
+                    data.opticalB = preintegrateGlassSamples(samples);
+                }
                 data.info.y = static_cast<uint32_t>(std::max(glass.spectralSamples, 2));
                 data.info.z = maximum;
                 data.info.w = allocateSpectralSamples(samples);

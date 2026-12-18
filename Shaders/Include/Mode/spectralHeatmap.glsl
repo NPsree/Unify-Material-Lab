@@ -70,6 +70,10 @@ float materialSpectralSpread(uint materialID, SurfaceData S) {
 
         uint selected = SPECTRAL_MODE == 0u ? original : adaptiveSpectralSamples(spread, maximum, offset);
 
+        if (SPECTRAL_MODE != 0u) {
+            selected = spectralReferenceCount(selected, material.opticalB);
+        }
+
         uint lookups = fract(blur) == 0.0 ? 1u : 2u;
 
         recordSpectralBudget(tier, 1u);
