@@ -28,7 +28,7 @@ void Application::initVulkan() {
     earlyWait = !headless && splitSubmit && !deferredAcquire && earlyWaitEnv && std::strcmp(earlyWaitEnv, "1") == 0;
     std::cout << "Early acquisition wait: " << (earlyWait ? "ON" : "OFF") << '\n';
     const char* splitAfterEnv = std::getenv("UNIFY_SPLIT_AFTER");
-    if (!headless && splitSubmit && !deferredAcquire && !earlyWait && !batchSubmit && splitAfterEnv) {
+    if (!headless && splitSubmit && !earlyWait && !batchSubmit && splitAfterEnv) {
         char* end = nullptr;
         long value = std::strtol(splitAfterEnv, &end, 10);
         if (end != splitAfterEnv && *end == '\0' && value >= 0 && value <= 3) {
