@@ -425,10 +425,13 @@ int main() {
         });
     }
     
-    EM.addElement(viewport);
-    EM.addElement(navigation);
-    EM.addElement(titlebar);
     EM.addElement(bar);
+    // EM.addElement(navigation);
+    // EM.addElement(titlebar);
+    // EM.addElement(navigation);
+    EM.addElement(titlebar);
+    EM.addElement(navigation);
+    EM.addElement(viewport);
 
 
     try {

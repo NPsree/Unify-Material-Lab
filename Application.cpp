@@ -19,11 +19,24 @@ void Application::initVulkan() {
     deferredAcquire = !headless && deferredEnv && std::strcmp(deferredEnv, "1") == 0;
     std::cout << "Deferred acquisition: " << (deferredAcquire ? "ON" : "OFF") << '\n';
     const char* splitEnv = std::getenv("UNIFY_SPLIT_SUBMIT");
-    splitSubmit = deferredAcquire || (!headless && splitEnv && std::strcmp(splitEnv, "1") == 0);
+    splitSubmit = deferredAcquire || (splitEnv && std::strcmp(splitEnv, "1") == 0);
     std::cout << "Split submission: " << (splitSubmit ? "ON" : "OFF") << '\n';
     const char* batchEnv = std::getenv("UNIFY_BATCH_SUBMIT");
     batchSubmit = splitSubmit && !deferredAcquire && batchEnv && std::strcmp(batchEnv, "1") == 0;
     std::cout << "Batched submission: " << (batchSubmit ? "ON" : "OFF") << '\n';
+    const char* earlyWaitEnv = std::getenv("UNIFY_EARLY_WAIT");
+    earlyWait = !headless && splitSubmit && !deferredAcquire && earlyWaitEnv && std::strcmp(earlyWaitEnv, "1") == 0;
+    std::cout << "Early acquisition wait: " << (earlyWait ? "ON" : "OFF") << '\n';
+    const char* splitAfterEnv = std::getenv("UNIFY_SPLIT_AFTER");
+    if (!headless && splitSubmit && !deferredAcquire && !earlyWait && !batchSubmit && splitAfterEnv) {
+        char* end = nullptr;
+        long value = std::strtol(splitAfterEnv, &end, 10);
+        if (end != splitAfterEnv && *end == '\0' && value >= 0 && value <= 3) {
+            splitAfter = static_cast<int>(value);
+        }
+    }
+    std::cout << "Split after layers: " << splitAfter << '\n';
+
     instance = new VulkanInstance(headless);
     if (!headless) createSurface();
     device = new Device(instance->getInstance(), surface);
@@ -807,7 +820,7 @@ void Application::recreateSwapChain() {
     createRenderFinishedSemaphores();
 }
 
-void Application::recordScene(VkCommandBuffer commandBuffer) {
+void Application::recordScene(VkCommandBuffer commandBuffer, const std::function<VkCommandBuffer()>& splitHere) {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     beginInfo.flags = 0; // Optional
@@ -986,6 +999,9 @@ void Application::recordScene(VkCommandBuffer commandBuffer) {
     dirtyBackdropRegion = {};
     validBlurRegions = {};
     for (uint32_t i = 0; i < layers.size(); i++) {
+        if (splitHere && static_cast<int>(i) == splitAfter) {
+            commandBuffer = splitHere();
+        }
         const auto& layer = layers[i];
         bool backdropUpdated = false;
         if (backdropSlotsPerFrame > 1 || temporalBackdropCache) {
@@ -1100,25 +1116,83 @@ void Application::recordPresentation(VkCommandBuffer commandBuffer, uint32_t ima
 
 void Application::drawOffscreenFrame() {
     VkDevice logicalDevice = device->getDevice();
+    VkQueue queue = device->getGraphicsQueue();
+
     auto t = ProfileClock::now();
     vkWaitForFences(logicalDevice, 1, &inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
     fenceTime += elapsedMs(t);
+
     readGPUTimestamps();
     readShaderProfile(currentFrame);
+
     updateUniformBuffer();
     updateElementBuffer();
+
+    VkCommandBuffer sceneCommand = commandBuffers[currentFrame];
+    VkCommandBuffer finalCommand = sceneCommand;
+
+    if (vkResetCommandBuffer(sceneCommand, 0) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to reset offscreen scene command buffer!");
+    }
+
+    recordScene(sceneCommand);
+
+    VkSubmitInfo sceneSubmit{};
+
+    if (splitSubmit) {
+        if (vkEndCommandBuffer(sceneCommand) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to end offscreen scene command buffer!");
+        }
+
+        sceneSubmit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        sceneSubmit.commandBufferCount = 1;
+        sceneSubmit.pCommandBuffers = &sceneCommand;
+
+        if (!batchSubmit) {
+            if (vkQueueSubmit(queue, 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
+                throw std::runtime_error("Failed to submit offscreen scene!");
+            }
+        }
+
+        finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
+
+        if (vkResetCommandBuffer(finalCommand, 0) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to reset offscreen presentation command buffer!");
+        }
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+        if (vkBeginCommandBuffer(finalCommand, &beginInfo) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to begin offscreen presentation command buffer!");
+        }
+    }
+
+    recordPresentation(finalCommand, currentFrame);
+
     vkResetFences(logicalDevice, 1, &inFlightFences[currentFrame]);
-    vkResetCommandBuffer(commandBuffers[currentFrame], 0);
-    recordScene(commandBuffers[currentFrame]);
-    recordPresentation(commandBuffers[currentFrame], currentFrame);
+
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.commandBufferCount = 1;
-    submitInfo.pCommandBuffers = &commandBuffers[currentFrame];
-    if (vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, inFlightFences[currentFrame]) != VK_SUCCESS) {
+    submitInfo.pCommandBuffers = &finalCommand;
+
+    VkResult result;
+
+    if (batchSubmit) {
+        VkSubmitInfo batches[] = { sceneSubmit, submitInfo };
+        result = vkQueueSubmit(queue, 2, batches, inFlightFences[currentFrame]);
+    }
+    else {
+        result = vkQueueSubmit(queue, 1, &submitInfo, inFlightFences[currentFrame]);
+    }
+
+    if (result != VK_SUCCESS) {
         throw std::runtime_error("Failed to submit offscreen frame!");
     }
+
     if (timestampQueryPool != VK_NULL_HANDLE) timestampPending[currentFrame] = true;
+
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 }
 
@@ -1142,19 +1216,24 @@ void Application::drawFrame() {
         if (vkResetCommandBuffer(sceneCommand, 0) != VK_SUCCESS) {
             throw std::runtime_error("Failed to reset scene command buffer!");
         }
-        recordScene(sceneCommand);
     };
+
+    VkSemaphore waitSemaphores[] = { imageAvailableSemaphores[currentFrame] };
+    VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 
     VkSubmitInfo sceneSubmit{};
 
     auto submitScene = [&]() {
-        beginScene();
-
         if (vkEndCommandBuffer(sceneCommand) != VK_SUCCESS) {
             throw std::runtime_error("Failed to end scene command buffer!");
         }
 
         sceneSubmit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        if (earlyWait) {
+            sceneSubmit.waitSemaphoreCount = 1;
+            sceneSubmit.pWaitSemaphores = waitSemaphores;
+            sceneSubmit.pWaitDstStageMask = waitStages;
+        }
         sceneSubmit.commandBufferCount = 1;
         sceneSubmit.pCommandBuffers = &sceneCommand;
 
@@ -1165,7 +1244,41 @@ void Application::drawFrame() {
         }
     };
 
-    if (deferredAcquire) submitScene();
+    auto splitHere = [&]() -> VkCommandBuffer {
+        submitScene();
+
+        finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
+
+        if (vkResetCommandBuffer(finalCommand, 0) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to reset presentation command buffer!");
+        }
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+        if (vkBeginCommandBuffer(finalCommand, &beginInfo) != VK_SUCCESS) {
+            throw std::runtime_error("Failed to begin presentation command buffer!");
+        }
+
+        return finalCommand;
+    };
+
+    auto recordWindowScene = [&]() {
+        beginScene();
+
+        if (splitAfter >= 0) {
+            recordScene(sceneCommand, splitHere);
+        }
+        else {
+            recordScene(sceneCommand);
+        }
+
+        if (splitSubmit && finalCommand == sceneCommand) {
+            splitHere();
+        }
+    };
+
+    if (deferredAcquire) recordWindowScene();
 
     uint32_t imageIndex;
 
@@ -1182,24 +1295,7 @@ void Application::drawFrame() {
         throw std::runtime_error("Failed to acquire swapchain image!");
     }
 
-    if (splitSubmit) {
-        if (!deferredAcquire) submitScene();
-        finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
-
-        if (vkResetCommandBuffer(finalCommand, 0) != VK_SUCCESS) {
-            throw std::runtime_error("Failed to reset presentation command buffer!");
-        }
-
-        VkCommandBufferBeginInfo beginInfo{};
-        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-
-        if (vkBeginCommandBuffer(finalCommand, &beginInfo) != VK_SUCCESS) {
-            throw std::runtime_error("Failed to begin presentation command buffer!");
-        }
-    }
-    else {
-        beginScene();
-    }
+    if (!deferredAcquire) recordWindowScene();
 
     recordPresentation(finalCommand, imageIndex);
 
@@ -1208,11 +1304,11 @@ void Application::drawFrame() {
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
-    VkSemaphore waitSemaphores[] = { imageAvailableSemaphores[currentFrame] };
-    VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-    submitInfo.waitSemaphoreCount = 1;
-    submitInfo.pWaitSemaphores = waitSemaphores;
-    submitInfo.pWaitDstStageMask = waitStages;
+    if (!earlyWait) {
+        submitInfo.waitSemaphoreCount = 1;
+        submitInfo.pWaitSemaphores = waitSemaphores;
+        submitInfo.pWaitDstStageMask = waitStages;
+    }
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &finalCommand;
 

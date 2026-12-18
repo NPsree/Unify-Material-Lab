@@ -169,6 +169,8 @@ private:
     bool deferredAcquire = false;
     bool splitSubmit = false;
     bool batchSubmit = false;
+    bool earlyWait = false;
+    int splitAfter = -1;
     double benchmarkDuration = 20.0;
     Window* window = nullptr;
     VulkanInstance* instance;
@@ -463,7 +465,7 @@ private:
     void destroyRenderFinishedSemaphores();
     void recreateSwapChain();
 
-    void recordScene(VkCommandBuffer commandBuffer);
+    void recordScene(VkCommandBuffer commandBuffer, const std::function<VkCommandBuffer()>& splitHere = {});
     void recordPresentation(VkCommandBuffer commandBuffer, uint32_t imageIndex);
     void drawFrame();
     void drawOffscreenFrame();
