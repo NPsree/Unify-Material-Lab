@@ -140,6 +140,7 @@ uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
 }
 
 uint spectralReferenceCount(uint samples, vec4 counts) {
+    if (all(equal(counts, vec4(2.0)))) return min(samples, 2u);
     if (samples == 12u && counts.x > 0.0) return uint(counts.x);
     if (samples == 18u && counts.y > 0.0) return uint(counts.y);
     if (samples == 32u && counts.z > 0.0) return uint(counts.z);

@@ -259,6 +259,16 @@ inline glm::vec4 preintegrateGlassSamples(std::vector<SpectralSampleGPU>& sample
         return static_cast<float>(references);
     };
 
+    const bool twoRayTest = false;
+    if (twoRayTest && source.size() == 136) {
+        fold(72, 64, 2);
+        for (int base : {1, 4, 10, 22, 40}) {
+            samples[base] = samples[72];
+            samples[base + 1] = samples[73];
+        }
+        return glm::vec4(2.0f);
+    }
+
     glm::vec4 counts(0.0f);
 
     counts.x = fold(10, 12, 6);
