@@ -94,3 +94,19 @@ Function field(vec2 point, Function R) {
 Function height(Function F, Function R) {
     return height(F, R, Function(0.0, vec2(0.0)), 0.0);
 }
+
+void cumulativeGeometry(vec2 p, Function R, Function E, float e_f, float e_o, DisturbanceContribution D, out Function F, out Function H) {
+    F = field(p, R, E, e_f);
+
+    F.value += D.field.value;
+    F.gradient += D.field.gradient;
+
+    H = height(F, R, E, e_o);
+
+    H.value += b * D.offset.value;
+    H.gradient += b * D.offset.gradient;
+}
+
+float signedEdgeDistance(Function F) {
+    return F.value / max(length(F.gradient), 0.00001);
+}

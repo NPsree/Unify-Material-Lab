@@ -389,6 +389,16 @@ private:
     VkPipelineLayout embossLayout = VK_NULL_HANDLE;
     VkPipeline embossPipeline = VK_NULL_HANDLE;
 
+    // Cumulative Surface Geometry Cache
+    bool surfaceCacheEnabled = false;
+    uint32_t surfaceResolution = 256;
+    uint32_t surfaceLayers = 0;
+    std::array<Texture, MAX_FRAMES_IN_FLIGHT> surfaceTextures{};
+    VkPipeline surfacePipeline = VK_NULL_HANDLE;
+    void createSurfaceCache(const VkSpecializationInfo& specialization);
+    void recordSurfaceGeneration(VkCommandBuffer commandBuffer);
+    void destroySurfaceCache();
+
     // Composition Resources
     bool temporalBackdropCache = false;
     std::vector<BackdropCacheState> backdropCacheStates;

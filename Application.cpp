@@ -146,10 +146,26 @@ void Application::initVulkan() {
     if (spectralBudget) std::cout << "Spectral sample budget: ON\n";
     const char* spectralBlurEnv = std::getenv("UNIFY_SPECTRAL_BLUR");
     bool spectralBlur = spectralBlurEnv && std::strcmp(spectralBlurEnv, "1") == 0;
-    
     std::cout << "Blur-aware spectral sampling: " << (spectralBlur ? "ON" : "OFF") << '\n';
+    const char* surfaceEnv = std::getenv("UNIFY_SURFACE_CACHE");
+    surfaceCacheEnabled = surfaceEnv && std::strcmp(surfaceEnv, "1") == 0;
+    if (surfaceCacheEnabled) {
+        const char* test = std::getenv("UNIFY_FEATURE_TEST");
+        bool hardDisturbance = test && (std::strtoul(test, nullptr, 10) & 128ul);
+        if (!rippleCacheEnabled || !elementDisturbanceCacheEnabled || !blendedDisturbanceCacheEnabled || hardDisturbance || shapeCacheEnabled || spatialShapeCacheEnabled || embossMode != 0u) {
+            throw std::runtime_error("Surface test requires cached ripples and disturbances, standard blending, and analytic shape and emboss.");
+        }
+        if (const char* res = std::getenv("UNIFY_SURFACE_RESOLUTION")) {
+            char* end = nullptr;
+            unsigned long value = std::strtoul(res, &end, 10);
+            if (*end || (value != 128 && value != 256 && value != 512 && value != 1024)) throw std::runtime_error("Choose surface resolution 128, 256, 512 or 1024.");
+            surfaceResolution = static_cast<uint32_t>(value);
+        }
+    }
+    std::cout << "Cumulative surface cache: " << (surfaceCacheEnabled ? "ON" : "OFF") << '\n';
+    
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 20> capacities = {
+    std::array<uint32_t, 21> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -169,9 +185,10 @@ void Application::initVulkan() {
         static_cast<uint32_t>(spectralBudget),
         spectralMode,
         spectralMaximum,
-        static_cast<uint32_t>(spectralBlur)
+        static_cast<uint32_t>(spectralBlur),
+        static_cast<uint32_t>(surfaceCacheEnabled)
     };
-    std::array<VkSpecializationMapEntry, 20> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 21> capacityEntries = {{
         {0, 0, sizeof(uint32_t)},
         {1, sizeof(uint32_t), sizeof(uint32_t)},
         {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -191,7 +208,8 @@ void Application::initVulkan() {
         {16, 16 * sizeof(uint32_t), sizeof(uint32_t)},
         {17, 17 * sizeof(uint32_t), sizeof(uint32_t)},
         {18, 18 * sizeof(uint32_t), sizeof(uint32_t)},
-        {19, 19 * sizeof(uint32_t), sizeof(uint32_t)}
+        {19, 19 * sizeof(uint32_t), sizeof(uint32_t)},
+        {20, 20 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -283,6 +301,9 @@ void Application::initVulkan() {
     createBlendedDisturbanceCache();
     createBlendedDisturbancePipeline();
     createBlendedDisturbanceDescriptors();
+
+    // Cumulative Surface Cache
+    if (surfaceCacheEnabled) createSurfaceCache(poolSpecialization);
 
     createBlurDescriptors();
     createDescriptorPool();
@@ -903,6 +924,10 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
     markGPUStage(commandBuffer, "Material disturbance generation");
     recordBlendedDisturbanceGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Blended disturbance generation");
+    if (surfaceCacheEnabled) {
+        recordSurfaceGeneration(commandBuffer);
+        markGPUStage(commandBuffer, "Surface generation");
+    }
 
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
@@ -1589,7 +1614,7 @@ void Application::createTimestampQueryPool() {
     }
     const char* env = std::getenv("UNIFY_PROFILE_GPU");
     detailedGPUProfile = env && std::strcmp(env, "1") == 0;
-    timestampStride = detailedGPUProfile ? 10 + 16 * static_cast<uint32_t>(EM.count()) : 2;
+    timestampStride = detailedGPUProfile ? 11 + 16 * static_cast<uint32_t>(EM.count()) : 2;
     if (detailedGPUProfile) {
         for (auto& labels : gpuStageLabels) labels.reserve(timestampStride);
     }
@@ -1869,6 +1894,21 @@ void Application::createDescriptorSetLayout() {
     embossBinding.binding = 32;
     bindings.push_back(embossBinding);
 
+    // Cumulative Geometry Cache
+    VkDescriptorSetLayoutBinding surfaceBinding = backgroundBinding;
+    surfaceBinding.binding = 33;
+    bindings.push_back(surfaceBinding);
+    bindings.push_back({34, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+
+    for (auto& binding : bindings) {
+        switch (binding.binding) {
+            case 0: case 1: case 8: case 9: case 17: case 18: case 19:
+            case 21: case 22: case 26: case 27: case 29: case 31: case 32:
+                binding.stageFlags |= VK_SHADER_STAGE_COMPUTE_BIT;
+                break;
+        }
+    }
+
     // Storage Buffer Limit Validation
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
@@ -1907,7 +1947,7 @@ void Application::createDescriptorSetLayout() {
 
 void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
-    std::array<VkDescriptorPoolSize, 3> poolSizes{};
+    std::array<VkDescriptorPoolSize, 4> poolSizes{};
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = setCount * 6;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -1919,7 +1959,8 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 20;
+    poolSizes[2].descriptorCount = setCount * 21;
+    poolSizes[3] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, setCount};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
@@ -2174,6 +2215,22 @@ void Application::createDescriptorSets() {
         vkUpdateDescriptorSets(device->getDevice(), 1, &blendedDisturbanceWrite, 0, nullptr);
 
         bindOptionalCache(32, embossTexture);
+
+        // Cumulative Surface Cache
+        bindOptionalCache(33, surfaceTextures[frame]);
+        if (surfaceCacheEnabled) {
+            VkDescriptorImageInfo outputInfo{};
+            outputInfo.imageView = surfaceTextures[frame].view;
+            outputInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            VkWriteDescriptorSet outputWrite{};
+            outputWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            outputWrite.dstSet = descriptorSets[i];
+            outputWrite.dstBinding = 34;
+            outputWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            outputWrite.descriptorCount = 1;
+            outputWrite.pImageInfo = &outputInfo;
+            vkUpdateDescriptorSets(device->getDevice(), 1, &outputWrite, 0, nullptr);
+        }
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
@@ -2902,6 +2959,7 @@ void Application::cleanup() {
         vkDestroyQueryPool(device->getDevice(), timestampQueryPool, nullptr);
     }
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
+    if (surfaceCacheEnabled) destroySurfaceCache();
     pipeline->DeletePipeline(device);
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);

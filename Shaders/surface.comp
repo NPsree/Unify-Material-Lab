@@ -1,0 +1,92 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/uniforms.glsl"
+#include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/Helpers/maths.glsl"
+#include "Include/Helpers/interpolation.glsl"
+#include "Include/Disturbance/properties.glsl"
+#include "Include/Disturbance/contribution.glsl"
+#include "Include/element.glsl"
+#include "Include/Material/materials.glsl"
+#include "Include/Geometry/rippleCoefficients.glsl"
+#include "Include/MatMap/matmaps.glsl"
+
+layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
+layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
+layout(set = 0, binding = 26) uniform sampler2DArray shapeTexture;
+layout(set = 0, binding = 27) uniform sampler2DArray spatialShapeTexture;
+layout(set = 0, binding = 29) uniform sampler2DArray elementDisturbanceTexture;
+layout(set = 0, binding = 31) uniform sampler2DArray blendedDisturbanceTexture;
+layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
+layout(rgba16f, set = 0, binding = 34) uniform writeonly image2DArray surfaceOutput;
+
+const uint SHAPE_CACHE_ENABLED = 0u;
+const uint SPATIAL_SHAPE_CACHE_ENABLED = 0u;
+const uint EMBOSS_CACHE_MODE = 0u;
+uint fragElementID;
+vec2 fragFieldUV;
+vec4 fragSpatialShape;
+
+#include "Include/MatMap/emboss.glsl"
+#include "Include/Geometry/geometry.glsl"
+
+Function readField(sampler2DArray src, uint layer) {
+    vec3 v = textureLod(src, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+    return Function(v.x, v.yz);
+}
+
+void main() {
+    ivec3 pixel = ivec3(gl_GlobalInvocationID);
+    ivec3 extent = imageSize(surfaceOutput);
+    if (any(greaterThanEqual(pixel, extent))) return;
+
+    uint id = gl_GlobalInvocationID.z;
+    fragElementID = id;
+    fragFieldUV = (vec2(pixel.xy) + 0.5) / vec2(extent.xy);
+    ElementRenderGPU el = loadElement(id);
+
+    // The cache covers the padded draw rectangle. Shape coordinates use the original panel.
+    panelSize = el.rect.zw * 0.5 * frame.resolution;
+    vec2 uv = (el.drawRect.xy + fragFieldUV * el.drawRect.zw - el.rect.xy) / el.rect.zw;
+    vec2 p = (uv - 0.5) * panelSize;
+    shapeGradientScale = el.geometryLens.xy;
+    shapeExponent = uvec2(el.geometryProfile.xy);
+    geometryInverse = el.geometryInverse;
+    b = el.geometryLens.z;
+    fragSpatialShape = el.spatialShape;
+    loadRippleProperties(el.rippleSpatial, el.rippleDerived);
+
+    Function zero = Function(0.0, vec2(0.0));
+    MatMapSample M = MatMapSample(el.surface.x, el.surface.x, zero, 0.0, 0.0, vec4(0.0));
+    if (el.surface.y == SURFACE_MATMAP) {
+        MatMapGPU map = loadMatMap(el.surface.x);
+        M = MatMapSample(map.info.y, map.info.z, readField(fieldTexture, id), map.boundary.x, map.boundary.y, map.emboss);
+    }
+    Function E = embossField(M);
+    Function R = zero;
+    if (el.rippleRange.y != 0u) R = readField(rippleTexture, id);
+
+    DisturbanceContribution D = DisturbanceContribution(zero, zero);
+    if (disturbanceActive(el.disturbance) && !testEnabled(TEST_NO_ELEMENT_DISTURBANCE)) {
+        D = evaluateDisturbance(readField(elementDisturbanceTexture, id), el.disturbance);
+    }
+    if (!testEnabled(TEST_NO_MATERIAL_DISTURBANCE)) {
+        DisturbanceGPU A = loadMaterialDisturbance(M.baseMaterial);
+        DisturbanceGPU B = loadMaterialDisturbance(M.patchMaterial);
+        vec2 a = disturbanceActive(A) ? abs(A.params.xy) : vec2(0.0);
+        vec2 dB = disturbanceActive(B) ? abs(B.params.xy) : vec2(0.0);
+        DisturbanceContribution blended = DisturbanceContribution(zero, zero);
+        if (a.x + dB.x > 0.0) blended.field = readField(blendedDisturbanceTexture, id * 2u);
+        if (a.y + dB.y > 0.0) blended.offset = readField(blendedDisturbanceTexture, id * 2u + 1u);
+        D = addDisturbances(D, blended);
+    }
+
+    Function F, H;
+    cumulativeGeometry(p, R, E, M.emboss.y, M.emboss.z, D, F, H);
+    vec4 result = vec4(H.value, H.gradient, signedEdgeDistance(F));
+    imageStore(surfaceOutput, pixel, clamp(result, vec4(-65504.0), vec4(65504.0)));
+}
