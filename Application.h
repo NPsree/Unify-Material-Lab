@@ -648,7 +648,7 @@ private:
 
     // Visibility Analysis Methods
     void analyseVisibility(const uint32_t* data);
-    void replayVisibility(int s);
+    void replayVisibility(int s, bool includeOverlay, bool expandBlur);
 
     // Shader Profiling Methods
     void createShaderProfileBuffers();

@@ -319,7 +319,7 @@ void Application::analyseVisibility(const uint32_t* data) {
     std::cout << "=========================================\n";
 }
 
-void Application::replayVisibility(int s) {
+void Application::replayVisibility(int s, bool includeOverlay, bool expandBlur) {
     const int w = int(visSize.width);
     const int h = int(visSize.height);
 
@@ -341,15 +341,20 @@ void Application::replayVisibility(int s) {
     std::array<glm::vec2, 5> halo{};
 
     for (int q = 0; q < 5; ++q) {
-        halo[q] = getBlurFootprint(q);
+        halo[q] = expandBlur ? getBlurFootprint(q) : glm::vec2(0.0f);
     }
 
+    uint64_t overlayFragments = 0;
     uint64_t all = 0;
     uint64_t hidden = 0;
     uint64_t calls = 0;
     uint64_t unused = 0;
 
     std::cout << "\n========== DEPENDENCY REPLAY ==========\n";
+    char test = includeOverlay ? (expandBlur ? 'A' : 'B') : (expandBlur ? 'C' : 'D');
+    std::cout << "Test: " << test << '\n';
+    std::cout << "Metallic overlay: " << (includeOverlay ? "ON" : "OFF") << '\n';
+    std::cout << "Blur footprint: " << (expandBlur ? "ON" : "OFF") << '\n';
     std::cout << "Tile resolution: " << s << " x " << s << '\n';
 
     for (int k = int(visLayers.size()) - 1; k >= 0; --k) {
@@ -363,6 +368,7 @@ void Application::replayVisibility(int s) {
         uint64_t saved = 0;
 
         for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+            if (!includeOverlay && *it == 8u) continue;
             visReplay = {*it, uint32_t(s), uint32_t(n), 0u};
 
             visReplay.insert(visReplay.end(), need.begin(), need.end());
@@ -384,6 +390,11 @@ void Application::replayVisibility(int s) {
             // Resolve direct visibility
             for (int i = 0; i < n; ++i) {
                 auto* a = d + 4 + n + 3 * i;
+                
+                if (*it == 8u) {
+                    if (a[2]) throw std::runtime_error("Overlay reads the backdrop");
+                    overlayFragments += a[0];
+                }
 
                 shaded += a[0];
                 reads += a[2];
@@ -458,6 +469,13 @@ void Application::replayVisibility(int s) {
     }
 
     visReplay.clear();
+
+    const uint64_t common = all - overlayFragments;
+
+    std::cout << "\nOverlay fragments: " << overlayFragments << '\n';
+    std::cout << "Underlying fragments: " << common << '\n';
+    std::cout << "Underlying skippable fragments: " << hidden << '\n';
+    std::cout << "Underlying fragment reduction: " << (common ? 100.0 * hidden / common : 0.0) << "%\n";
 
     std::cout << "\nTotal shaded fragments: " << all << '\n';
     std::cout << "Total skippable fragments: " << hidden << '\n';

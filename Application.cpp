@@ -1450,10 +1450,16 @@ void Application::mainLoop() {
 
             if (extent.width == visSize.width && extent.height == visSize.height) {
                 analyseVisibility(static_cast<const uint32_t*>(shaderProfileMapped[slot]));
-            if (headless && std::getenv("UNIFY_VIS_REPLAY")) {
-                replayVisibility(8);
-                replayVisibility(4);
-            }
+                if (headless && std::getenv("UNIFY_VIS_REPLAY")) {
+                    if (!stressBenchmark || EM.count() != 9 || visLayers.empty() || visLayers.back().elements.empty() || visLayers.back().elements.back() != 8u) {
+                        throw std::runtime_error("Visibility comparison expects metallic element 8 as the final draw");
+                    }
+
+                    replayVisibility(8, true, true);
+                    replayVisibility(8, true, false);
+                    replayVisibility(8, false, true);
+                    replayVisibility(8, false, false);
+                }
             }
 
             visLayers.clear();
