@@ -1542,8 +1542,8 @@ void Application::run() {
     const char* stressEnv = std::getenv("UNIFY_STRESS_BENCHMARK");
     stressBenchmark = stressEnv && std::strcmp(stressEnv, "1") == 0;
     if (stressBenchmark) {
-        if (matMaps.size() != 8) {
-            throw std::runtime_error("Stress benchmark expects eight MatMaps!");
+        if (matMaps.empty()) {
+            throw std::runtime_error("Stress benchmark requires registered MatMaps!");
         }
 
         if (std::getenv("UNIFY_FEATURE_TEST")) {
