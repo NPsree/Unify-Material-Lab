@@ -1,5 +1,10 @@
 #include "Common.h"
 
+namespace {
+    const char* const temporalEnv = std::getenv("UNIFY_TEMPORAL_MARBLE");
+    const bool temporalMarble = temporalEnv && std::strcmp(temporalEnv, "1") == 0;
+}
+
 void Application::createMaterialDisturbanceCache() {
     materialDisturbanceInitialized.fill(false);
     materialDisturbanceParameters.clear();
@@ -10,6 +15,8 @@ void Application::createMaterialDisturbanceCache() {
 
     materialDisturbanceLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()) * 2u);
     for (auto& history : materialDisturbanceHistory) history.assign(materialDisturbanceLayerCount, DisturbanceCacheState{});
+    if (temporalMarble) materialDisturbanceLayerCount *= 5u;
+    std::cout << "Temporal marble cache: " << (temporalMarble ? "ON" : "OFF") << '\n';
     materialDisturbancesGenerated = 0;
     materialDisturbancesReused = 0;
 
@@ -93,7 +100,8 @@ void Application::createMaterialDisturbancePipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &materialDisturbanceLayout));
 
-    std::ifstream file(UNIFY_SHADER_DIR "/disturbance.spv", std::ios::ate | std::ios::binary);
+    const char* path = temporalMarble ? UNIFY_SHADER_DIR "/disturbance_temporal.spv" : UNIFY_SHADER_DIR "/disturbance.spv";
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
     if (!file) throw std::runtime_error("Failed to open materialDisturbance.spv!");
 
     auto size = static_cast<std::streamsize>(file.tellg());
@@ -211,7 +219,8 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
     static const bool reuseEnabled = !reuse || std::strcmp(reuse, "0") != 0;
 
     auto& history = materialDisturbanceHistory[currentFrame];
-    std::vector<const DisturbanceParameters*> dirtyFields;
+    std::vector<DisturbanceParameters> dirtyFields;
+    dirtyFields.reserve(materialDisturbanceParameters.size());
 
     for (const auto& params : materialDisturbanceParameters) {
         auto& cached = history.at(params.target.x);
@@ -227,7 +236,19 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
             continue;
         }
 
-        dirtyFields.push_back(&params);
+        auto job = params;
+        if (temporalMarble && params.target.y == static_cast<uint32_t>(DisturbanceType::Marble) && params.pattern.z != 0.0f && params.pattern.y > 0.0f) {
+            bool same = reuseEnabled
+                && cached.valid
+                && cached.params.domain == params.domain
+                && cached.params.geometry == params.geometry
+                && cached.params.target == params.target
+                && glm::vec3(cached.params.pattern) == glm::vec3(params.pattern);
+
+            job.target.w = same ? 2u : 1u;
+            job.geometry.w = same ? cached.params.pattern.w : 0.0f;
+        }
+        dirtyFields.push_back(job);
         cached = {params, true, cached.revision + 1u};
         materialDisturbancesGenerated++;
     }
@@ -237,7 +258,7 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
     if (dirtyFields.empty() && initialized) return;
 
     Texture& texture = materialDisturbanceTextures[currentFrame];
-
+    const VkAccessFlags access = temporalMarble ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT;
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -249,7 +270,7 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
     barrier.oldLayout = initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     barrier.srcAccessMask = initialized ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT : 0;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = access;
 
     VkPipelineStageFlags sourceStage = initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 
@@ -264,13 +285,13 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
 
         VkMemoryBarrier writeBarrier{};
         writeBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-        writeBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-        writeBarrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        writeBarrier.srcAccessMask = access;
+        writeBarrier.dstAccessMask = access;
 
         for (size_t i = 0; i < dirtyFields.size(); i++) {
             if (i > 0) vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &writeBarrier, 0, nullptr, 0, nullptr);
 
-            vkCmdPushConstants(commandBuffer, materialDisturbanceLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(DisturbanceParameters), dirtyFields[i]);
+            vkCmdPushConstants(commandBuffer, materialDisturbanceLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(DisturbanceParameters), &dirtyFields[i]);
             vkCmdDispatch(commandBuffer, groups, groups, 1);
         }
     }
@@ -278,7 +299,7 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
     // Make generated fields available to consumers
     barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.srcAccessMask = access;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);

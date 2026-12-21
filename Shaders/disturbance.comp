@@ -15,7 +15,11 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Disturbance/properties.glsl"
 #include "Include/Disturbance/disturbance.glsl"
 
+#ifdef UNIFY_TEMPORAL_MARBLE
+layout(rgba16f, set = 0, binding = 1) uniform image2DArray disturbanceTexture;
+#else
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray disturbanceTexture;
+#endif
 
 layout(push_constant) uniform DisturbanceParameters {
     vec4 domain;
@@ -23,6 +27,67 @@ layout(push_constant) uniform DisturbanceParameters {
     vec4 pattern;
     uvec4 target;
 } disturbanceParams;
+
+#ifdef UNIFY_TEMPORAL_MARBLE
+
+vec3 noisePlane(ivec2 pixel, int base, vec2 p, int k, int prev) {
+    ivec3 at = ivec3(pixel, base + (k & 1));
+
+    if (disturbanceParams.target.w == 2u && (k == prev || k == prev + 1)) {
+        vec4 a = imageLoad(disturbanceTexture, at);
+
+        return vec3(a.x + a.w, a.yz);
+    }
+
+    Function3D n = valueNoise3D(vec3(p, float(k)), disturbanceParams.target.z, true);
+
+    float hi = unpackHalf2x16(packHalf2x16(vec2(n.value, 0.0))).x;
+    vec2 parts = unpackHalf2x16(packHalf2x16(vec2(hi, n.value - hi)));
+    vec2 g = unpackHalf2x16(packHalf2x16(n.gradient.xy));
+
+    imageStore(disturbanceTexture, at, vec4(parts.x, g, parts.y));
+
+    return vec3(parts.x + parts.y, g);
+}
+
+vec3 temporalNoise(ivec2 pixel, int base, vec2 p, vec2 times) {
+    int k = int(floor(times.x));
+    int prev = int(floor(times.y));
+
+    vec3 a = noisePlane(pixel, base, p, k, prev);
+    vec3 b1 = noisePlane(pixel, base, p, k + 1, prev);
+
+    return mix(a, b1, cubicSmooth(fract(times.x)));
+}
+
+Function temporalMarble(ivec2 pixel, vec2 point, int count) {
+    int base = count + 4 * int(disturbanceParams.target.x);
+
+    float scale = disturbanceParams.pattern.x * invPanelLength;
+    float turbulence = disturbanceParams.pattern.y;
+
+    vec2 times = vec2(disturbanceParams.pattern.w, disturbanceParams.geometry.w);
+
+    vec2 position = point * scale;
+    vec2 p = position * 0.5;
+
+    vec3 primary = temporalNoise(pixel, base, p, times);
+    vec3 detail = temporalNoise(pixel, base + 2, p * 2.1 + 13.0, times * 1.3 + 13.0);
+
+    vec2 direction = vec2(0.8, 0.6);
+
+    float phase = dot(position, direction) + turbulence * (mix(primary.x, detail.x, 0.25) - 0.5);
+
+    vec2 grad = direction * scale + turbulence * (mix(primary.yz * 0.5, detail.yz * 1.05, 0.25) * scale);
+
+    const float TAU = 6.28318530718;
+
+    phase *= TAU;
+
+    return Function(cos(phase), -sin(phase) * TAU * grad);
+}
+
+#endif
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -38,6 +103,16 @@ void main() {
     uv = disturbanceParams.domain.xy + uv * disturbanceParams.domain.zw;
 
     vec2 point = (uv - 0.5) * panelSize;
+
+#ifdef UNIFY_TEMPORAL_MARBLE
+    if (disturbanceParams.target.w != 0u) {
+        Function T = temporalMarble(pixel, point, extent.z / 5);
+
+        imageStore(disturbanceTexture, ivec3(pixel, int(disturbanceParams.target.x)), vec4(T.value, T.gradient, 0.0));
+
+        return;
+    }
+#endif
 
     Function D = disturbance(point, disturbanceParams.target.y, disturbanceParams.pattern.x, disturbanceParams.pattern.y, disturbanceParams.pattern.z, disturbanceParams.target.z);
 
