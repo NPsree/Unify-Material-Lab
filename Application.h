@@ -445,6 +445,7 @@ private:
     VkExtent2D visSize{};
     std::vector<RenderLayer> visLayers;
     std::vector<uint32_t> visHeat;
+    std::vector<uint32_t> visReplay;
 
     // Shader Profiling Resources
     VkDeviceSize shaderProfileBytes = 0;
@@ -647,6 +648,7 @@ private:
 
     // Visibility Analysis Methods
     void analyseVisibility(const uint32_t* data);
+    void replayVisibility(int s);
 
     // Shader Profiling Methods
     void createShaderProfileBuffers();

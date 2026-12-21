@@ -40,8 +40,53 @@ uint visTile() {
     return p.y * nx + p.x;
 }
 
+uint replayTile() {
+    uint s = profileBuffer.samples[1];
+
+    uint nx = (uint(frame.resolution.x) + s - 1u) / s;
+    uvec2 p = uvec2(gl_FragCoord.xy) / s;
+
+    return p.y * nx + p.x;
+}
+
+void replayLookup(int level, vec2 uv) {
+    if (gl_HelperInvocation || fragElementID != profileBuffer.samples[0]) return;
+
+    visReads++;
+
+    if (profileBuffer.samples[4u + replayTile()] == 0u) return;
+
+    if (any(isnan(uv)) || any(isinf(uv)) || level < 0 || level > 4) {
+        atomicOr(profileBuffer.samples[3], 1u);
+        return;
+    }
+
+    uvec2 p = uvec2(clamp(uv * frame.resolution, vec2(0.0), frame.resolution - 1.0));
+
+    uint pixel = p.y * uint(frame.resolution.x) + p.x;
+    uint start = 4u + 4u * profileBuffer.samples[2];
+
+    atomicOr(profileBuffer.samples[start + pixel], 1u << uint(level));
+}
+
 void visRecord(float alpha) {
     if (gl_HelperInvocation) return;
+
+    if (testEnabled(0x10000000u)) {
+        if (fragElementID != profileBuffer.samples[0]) return;
+
+        uint j = 4u + profileBuffer.samples[2] + 3u * replayTile();
+
+        atomicAdd(profileBuffer.samples[j], 1u);
+
+        if (alpha == 1.0) {
+            atomicAdd(profileBuffer.samples[j + 1u], 1u);
+        }
+
+        atomicAdd(profileBuffer.samples[j + 2u], visReads);
+
+        return;
+    }
 
     uvec2 n = (uvec2(frame.resolution) + 7u) / 8u;
 

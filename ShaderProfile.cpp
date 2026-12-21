@@ -318,3 +318,154 @@ void Application::analyseVisibility(const uint32_t* data) {
 
     std::cout << "=========================================\n";
 }
+
+void Application::replayVisibility(int s) {
+    const int w = int(visSize.width);
+    const int h = int(visSize.height);
+
+    const int nx = (w + s - 1) / s;
+    const int ny = (h + s - 1) / s;
+    const int n = nx * ny;
+
+    const int stride = nx + 1;
+
+    const size_t words = 4 + 4 * n + w * h;
+
+    if (words * sizeof(uint32_t) > shaderProfileBytes) {
+        throw std::runtime_error("Visibility buffer too small");
+    }
+
+    std::vector<uint32_t> need(n, 1u);
+    std::vector<int> diff(stride * (ny + 1));
+
+    std::array<glm::vec2, 5> halo{};
+
+    for (int q = 0; q < 5; ++q) {
+        halo[q] = getBlurFootprint(q);
+    }
+
+    uint64_t all = 0;
+    uint64_t hidden = 0;
+    uint64_t calls = 0;
+    uint64_t unused = 0;
+
+    std::cout << "\n========== DEPENDENCY REPLAY ==========\n";
+    std::cout << "Tile resolution: " << s << " x " << s << '\n';
+
+    for (int k = int(visLayers.size()) - 1; k >= 0; --k) {
+        std::fill(diff.begin(), diff.end(), 0);
+
+        const auto& ids = visLayers[k].elements;
+
+        uint64_t shaded = 0;
+        uint64_t skip = 0;
+        uint64_t reads = 0;
+        uint64_t saved = 0;
+
+        for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+            visReplay = {*it, uint32_t(s), uint32_t(n), 0u};
+
+            visReplay.insert(visReplay.end(), need.begin(), need.end());
+
+            uint32_t slot = currentFrame;
+
+            drawOffscreenFrame();
+
+            if (vkDeviceWaitIdle(device->getDevice()) != VK_SUCCESS) {
+                throw std::runtime_error("Replay failed");
+            }
+
+            auto* d = static_cast<const uint32_t*>(shaderProfileMapped[slot]);
+
+            if (d[3]) {
+                throw std::runtime_error("Invalid sample in visibility replay");
+            }
+
+            // Resolve direct visibility
+            for (int i = 0; i < n; ++i) {
+                auto* a = d + 4 + n + 3 * i;
+
+                shaded += a[0];
+                reads += a[2];
+
+                if (!need[i]) {
+                    skip += a[0];
+                    saved += a[2];
+                }
+
+                int x = i % nx * s;
+                int y = i / nx * s;
+
+                uint32_t pixels = uint32_t(std::min(s, w - x) * std::min(s, h - y));
+
+                if (a[1] == pixels) need[i] = 0;
+            }
+
+            // Resolve individual backdrop dependencies
+            const auto* hits = d + 4 + 4 * n;
+
+            for (int p = 0; p < w * h; ++p) {
+                if (!hits[p]) continue;
+
+                int x = p % w;
+                int y = p / w;
+
+                for (int q = 0; q < 5; ++q) {
+                    if (!(hits[p] & (1u << q))) continue;
+
+                    int rx = 1 + int(halo[q].x);
+                    int ry = 1 + int(halo[q].y);
+
+                    int l = std::max(0, x - rx) / s;
+                    int r = std::min(w - 1, x + rx) / s + 1;
+                    int t = std::max(0, y - ry) / s;
+                    int b = std::min(h - 1, y + ry) / s + 1;
+
+                    ++diff[t * stride + l];
+                    --diff[t * stride + r];
+                    --diff[b * stride + l];
+                    ++diff[b * stride + r];
+                }
+            }
+        }
+
+        // Reconstruct the union of all backdrop footprints
+        for (int y = 0; y < ny; ++y) {
+            int count = 0;
+
+            for (int x = 0; x < nx; ++x) {
+                int j = y * stride + x;
+
+                if (y) diff[j] += diff[j - stride];
+
+                count += diff[j];
+
+                if (count > 0) need[y * nx + x] = 1;
+            }
+        }
+
+        std::cout << "\nLayer " << k << '\n';
+        std::cout << "Shaded fragments: " << shaded << '\n';
+        std::cout << "Skippable fragments: " << skip << '\n';
+        std::cout << "Skippable percentage: " << (shaded ? 100.0 * skip / shaded : 0.0) << "%\n";
+        std::cout << "Backdrop lookups: " << reads << '\n';
+        std::cout << "Skippable lookups: " << saved << '\n';
+
+        all += shaded;
+        hidden += skip;
+        calls += reads;
+        unused += saved;
+    }
+
+    visReplay.clear();
+
+    std::cout << "\nTotal shaded fragments: " << all << '\n';
+    std::cout << "Total skippable fragments: " << hidden << '\n';
+    std::cout << "Potential fragment reduction: " << (all ? 100.0 * hidden / all : 0.0) << "%\n";
+
+    std::cout << "\nTotal backdrop lookups: " << calls << '\n';
+    std::cout << "Total skippable lookups: " << unused << '\n';
+    std::cout << "Potential lookup reduction: " << (calls ? 100.0 * unused / calls : 0.0) << "%\n";
+
+    std::cout << "=======================================\n";
+}

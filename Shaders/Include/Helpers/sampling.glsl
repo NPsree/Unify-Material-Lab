@@ -116,7 +116,10 @@ vec4 sampleTex(sampler2D tex, vec2 point) {
 
 vec4 sampleBlurLevel(int level, vec2 uv) {
 #ifdef UNIFY_SHADER_PROFILE
-    if (testEnabled(0x40000000u)) {
+    if (testEnabled(0x10000000u)) {
+        replayLookup(level, uv);
+    }
+    else if (testEnabled(0x40000000u)) {
         if (any(isnan(uv)) || any(isinf(uv))) {
             visLo = uvec2(0u);
             visHi = uvec2(frame.resolution) - 1u;

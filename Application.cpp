@@ -1450,6 +1450,10 @@ void Application::mainLoop() {
 
             if (extent.width == visSize.width && extent.height == visSize.height) {
                 analyseVisibility(static_cast<const uint32_t*>(shaderProfileMapped[slot]));
+            if (headless && std::getenv("UNIFY_VIS_REPLAY")) {
+                replayVisibility(8);
+                replayVisibility(4);
+            }
             }
 
             visLayers.clear();
@@ -2362,7 +2366,7 @@ void Application::updateUniformBuffer() {
     }
     frameUniforms.brightness = 1.0f;
     frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
-    frameUniforms.testFlags &= 0x1fffffffu;
+    frameUniforms.testFlags &= 0x0fffffffu;
     if (visLayer >= 0) {
         if (extent.width > 4096 || extent.height > 2304) {
             throw std::runtime_error("Visibility resolution exceeded");
@@ -2374,7 +2378,13 @@ void Application::updateUniformBuffer() {
 
         void* dst = shaderProfileMapped[currentFrame];
 
-        if (visHeat.empty()) {
+        if (!visReplay.empty()) {
+            frameUniforms.testFlags = 0x50000000u;
+
+            std::memset(dst, 0, shaderProfileBytes);
+            std::memcpy(dst, visReplay.data(), visReplay.size() * sizeof(uint32_t));
+        }
+        else if (visHeat.empty()) {
             frameUniforms.testFlags = 0x40000000u;
             std::memset(dst, 0, shaderProfileBytes);
         }
