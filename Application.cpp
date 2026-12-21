@@ -949,6 +949,8 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         layers = buildRenderLayers();
     }
 
+    if (visLayer >= 0 && visHeat.empty()) visLayers = layers;
+
     // DEBUG INFORMATION
     static bool printed = false;
     if (!printed) {
@@ -1435,7 +1437,29 @@ void Application::mainLoop() {
                 rippleSequence++;
             }
         }
+
+        uint32_t slot = currentFrame;
         drawFrame();
+
+        if (visLayer >= 0 && !visLayers.empty()) {
+            if (vkDeviceWaitIdle(device->getDevice()) != VK_SUCCESS) {
+                throw std::runtime_error("Visibility capture failed");
+            }
+
+            VkExtent2D extent = swapChain->getExtent();
+
+            if (extent.width == visSize.width && extent.height == visSize.height) {
+                analyseVisibility(static_cast<const uint32_t*>(shaderProfileMapped[slot]));
+            }
+
+            visLayers.clear();
+
+            if (headless && !visHeat.empty()) {
+                totalFrames++;
+                break;
+            }
+        }
+
         frames++;
         totalFrames++;
         auto now = Clock::now();
@@ -2319,6 +2343,7 @@ void Application::updateUniformBuffer() {
     frameUniforms.width = static_cast<float>(extent.width);
     frameUniforms.height = static_cast<float>(extent.height);
     frameUniforms.time = test ? 3.0f : animationTime();
+    if (visLayer >= 0) frameUniforms.time = 0.0f;
     if (stressBenchmark) {
         constexpr float interval = 0.1f;
         uint32_t tick = static_cast<uint32_t>(frameUniforms.time / interval);
@@ -2337,6 +2362,27 @@ void Application::updateUniformBuffer() {
     }
     frameUniforms.brightness = 1.0f;
     frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
+    frameUniforms.testFlags &= 0x1fffffffu;
+    if (visLayer >= 0) {
+        if (extent.width > 4096 || extent.height > 2304) {
+            throw std::runtime_error("Visibility resolution exceeded");
+        }
+        if (visSize.width != extent.width || visSize.height != extent.height) {
+            visHeat.clear();
+            visSize = extent;
+        }
+
+        void* dst = shaderProfileMapped[currentFrame];
+
+        if (visHeat.empty()) {
+            frameUniforms.testFlags = 0x40000000u;
+            std::memset(dst, 0, shaderProfileBytes);
+        }
+        else {
+            frameUniforms.testFlags = 0x20000000u;
+            std::memcpy(dst, visHeat.data(), visHeat.size() * sizeof(uint32_t));
+        }
+    }
     memcpy(uniformBuffersMapped[currentFrame], &frameUniforms, sizeof(FrameUniforms));
     updateNoiseCache();
 }

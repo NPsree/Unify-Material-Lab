@@ -42,6 +42,7 @@ void initShaderProfile() {
 }
 
 void storeShaderProfile() {
+    if (testEnabled(0x60000000u)) return;
     if (gl_HelperInvocation || SPECTRAL_BUDGET != 0u) return;
 
     const uint grid = 32u;

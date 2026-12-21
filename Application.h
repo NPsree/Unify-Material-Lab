@@ -440,6 +440,12 @@ private:
     VkDeviceMemory matMapPoolMemory = VK_NULL_HANDLE;
     uint32_t matMapPoolCapacity = MAX_MATMAPS;
 
+    // Visibility Analysis Resources
+    int visLayer = -1;
+    VkExtent2D visSize{};
+    std::vector<RenderLayer> visLayers;
+    std::vector<uint32_t> visHeat;
+
     // Shader Profiling Resources
     VkDeviceSize shaderProfileBytes = 0;
     std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> shaderProfileBuffers{};
@@ -638,6 +644,9 @@ private:
     // MatMap Methods
     void createMatMapBuffer();
     void destroyMatMapBuffer();
+
+    // Visibility Analysis Methods
+    void analyseVisibility(const uint32_t* data);
 
     // Shader Profiling Methods
     void createShaderProfileBuffers();

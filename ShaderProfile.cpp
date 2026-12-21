@@ -4,6 +4,21 @@ void Application::createShaderProfileBuffers() {
     #ifdef UNIFY_SHADER_PROFILE
         shaderProfileBytes = std::max<size_t>(EM.count(), 1) * 32 * 32 * 24 * sizeof(uint32_t);
 
+        if (const char* value = std::getenv("UNIFY_VIS_LAYER")) {
+            visLayer = std::atoi(value);
+            if (visLayer < 0 || spectralBudget || std::getenv("UNIFY_FEATURE_TEST")) {
+                throw std::runtime_error("Invalid visibility profiling configuration");
+            }
+            constexpr uint32_t maxTiles = 512 * 288;
+            shaderProfileBytes = VkDeviceSize(EM.count()) * maxTiles * 8 * sizeof(uint32_t);
+            VkPhysicalDeviceProperties properties{};
+            vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+            if (shaderProfileBytes > properties.limits.maxStorageBufferRange) {
+                throw std::runtime_error("Visibility buffer exceeds device limit");
+            }
+            std::cout << "Visibility analysis enabled | Layer " << visLayer << '\n';
+        }
+
         shaderProfileTotals.resize(EM.count() * 12, 0);
         shaderProfileCounts.resize(EM.count() * 12, 0);
 
@@ -22,6 +37,7 @@ void Application::createShaderProfileBuffers() {
 }
 
 void Application::readShaderProfile(uint32_t frameIndex) {
+    if (visLayer >= 0) return;
     if (shaderProfileBytes == 0) return;
 
     const auto* data = static_cast<const uint32_t*>(shaderProfileMapped[frameIndex]);
@@ -46,6 +62,7 @@ void Application::readShaderProfile(uint32_t frameIndex) {
 }
 
 void Application::printShaderProfile() {
+    if (visLayer >= 0) return;
     if (shaderProfileBytes == 0) return;
 
     if (spectralBudget) {
@@ -184,4 +201,120 @@ void Application::destroyShaderProfileBuffers() {
     }
 
     shaderProfileBytes = 0;
+}
+
+void Application::analyseVisibility(const uint32_t* data) {
+    const int w = int(visSize.width);
+    const int h = int(visSize.height);
+
+    const int nx = (w + 7) / 8;
+    const int ny = (h + 7) / 8;
+    const int n = nx * ny;
+
+    if (size_t(visLayer) >= visLayers.size()) {
+        throw std::runtime_error("Invalid visibility layer");
+    }
+
+    std::vector<uint32_t> need(n, 1u);
+    std::vector<uint32_t> optical(n);
+
+    visHeat.assign(n, 0u);
+
+    uint64_t all = 0;
+    uint64_t hidden = 0;
+    uint64_t calls = 0;
+    uint64_t unused = 0;
+
+    std::cout << "\n========== VISIBILITY ANALYSIS ==========\n";
+    std::cout << "Resolution: " << w << " x " << h << '\n';
+    std::cout << "Selected layer: " << visLayer << '\n';
+
+    for (int k = int(visLayers.size()) - 1; k >= 0; --k) {
+        std::fill(optical.begin(), optical.end(), 0u);
+
+        uint64_t shaded = 0;
+        uint64_t skip = 0;
+        uint64_t reads = 0;
+        uint64_t saved = 0;
+
+        const auto& ids = visLayers[k].elements;
+
+        for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+            for (int i = 0; i < n; ++i) {
+                const auto* a = data + 8 * (size_t(*it) * n + i);
+
+                if (!a[0]) continue;
+
+                shaded += a[0];
+                reads += a[2];
+
+                if (!need[i]) {
+                    skip += a[0];
+                    saved += a[2];
+                    continue;
+                }
+
+                if (k == visLayer) visHeat[i] |= need[i];
+
+                int x = (i % nx) * 8;
+                int y = (i / nx) * 8;
+
+                uint32_t pixels = uint32_t(std::min(8, w - x) * std::min(8, h - y));
+
+                // Fully covered tile blocks direct visibility
+                if (a[1] == pixels) need[i] = 0;
+
+                if (!a[2]) continue;
+
+                // Include bilinear filtering
+                int l = int(~a[4]) - 1;
+                int t = int(~a[5]) - 1;
+                int r = int(a[6]) + 1;
+                int b = int(a[7]) + 1;
+
+                // Existing Dual Kawase footprint calculation
+                auto halo = getBlurFootprint(a[3]);
+
+                int x0 = std::max(0, l - int(halo.x)) / 8;
+                int x1 = std::min(w - 1, r + int(halo.x)) / 8;
+                int y0 = std::max(0, t - int(halo.y)) / 8;
+                int y1 = std::min(h - 1, b + int(halo.y)) / 8;
+
+                for (int v = y0; v <= y1; ++v) {
+                    for (int u = x0; u <= x1; ++u) {
+                        bool core = u * 8 <= r && u * 8 + 7 >= l && v * 8 <= b && v * 8 + 7 >= t;
+
+                        optical[v * nx + u] |= core ? 2u : 4u;
+                    }
+                }
+            }
+        }
+
+        // All elements in this layer share the same captured backdrop
+        for (int i = 0; i < n; ++i) {
+            need[i] |= optical[i];
+        }
+
+        std::cout << "\nLayer " << k << '\n';
+        std::cout << "Shaded fragments: " << shaded << '\n';
+        std::cout << "Skippable fragments: " << skip << '\n';
+        std::cout << "Skippable percentage: " << (shaded ? 100.0 * skip / shaded : 0.0) << "%\n";
+        std::cout << "Backdrop lookups: " << reads << '\n';
+        std::cout << "Skippable lookups: " << saved << '\n';
+
+        all += shaded;
+        hidden += skip;
+        calls += reads;
+        unused += saved;
+    }
+
+    std::cout << "\nTotal shaded fragments: " << all << '\n';
+    std::cout << "Total skippable fragments: " << hidden << '\n';
+    std::cout << "Potential fragment reduction: " << (all ? 100.0 * hidden / all : 0.0) << "%\n";
+
+    std::cout << "\nTotal backdrop lookups: " << calls << '\n';
+    std::cout << "Total skippable lookups: " << unused << '\n';
+    std::cout << "Potential lookup reduction: " << (calls ? 100.0 * unused / calls : 0.0) << "%\n";
+
+    std::cout << "=========================================\n";
 }

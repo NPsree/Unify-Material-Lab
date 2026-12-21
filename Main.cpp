@@ -1,4 +1,5 @@
 #include "Common.h"
+#include "DisturbanceProperties.h"
 
 int main() {
     Application app;
@@ -70,6 +71,20 @@ int main() {
         .roughness = 0.0
     });
 
+    MaterialID glass_black = app.createMaterial({
+        .type = MaterialType::Glass,
+        .glass = {
+            .refractiveIndex = 1.33f,
+            .dispersion = 0.005f,
+            .spectralSamples = 18,
+            .blurStrength = 0.4f,
+            .tint = {0.0f, 0.0f, 0.0f},
+            .absorptionStrength = 0.5f,
+            .absorptionPower = 4.5f
+        },
+        .roughness = 0.0
+    });
+
     // ===================================================
     // METALLIC MATERIALS
     // ===================================================
@@ -112,6 +127,42 @@ int main() {
         .metal = {
             .reflectance = {0.95f, 0.95f, 0.95f}
         }
+    });
+
+    MaterialID black_metal_rough = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {0.01f, 0.01f, 0.01f}
+        },
+        .disturbance = {
+            // .type = materialDisturbanceEnabled && dualDisturbanceEnabled ? DisturbanceType::GradientNoise : DisturbanceType::None,
+            .type = DisturbanceType::Marble,
+            .d_f = 0.05f,
+            .d_o = 0.1f,
+            .frequency = 4.0f,
+            .turbulence = 2.5f,
+            .speed = 0.2f,
+            .seed = 42
+        },
+        .roughness = 0.7
+    });
+
+    MaterialID black_metal = app.createMaterial({
+        .type = MaterialType::Metal,
+        .metal = {
+            .reflectance = {0.15f, 0.15f, 0.15f}
+        },
+        .disturbance = {
+            // .type = materialDisturbanceEnabled && dualDisturbanceEnabled ? DisturbanceType::GradientNoise : DisturbanceType::None,
+            .type = DisturbanceType::Marble,
+            .d_f = 0.15f,
+            .d_o = 0.1f,
+            .frequency = 12.0f,
+            .turbulence = 3.5f,
+            .speed = 0.5f,
+            .seed = 42
+        },
+        .roughness = 0.0
     });
 
     // ===================================================
@@ -311,6 +362,26 @@ int main() {
             .seed = 42
         }
     });
+
+    MatMapID marble_black = app.createMatMap({
+        .type = MatMapType::Marble,
+        .baseMaterial = black_metal_rough,
+        .patchMaterial = black_metal,
+        .boundaryBlendWidth = 2.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = 2 * f,
+            .e_o = o,
+            .bevelWidth = 25 * w
+        },
+        .marble = {
+            .frequency = 5.0f,
+            .veinWidth = 0.26f,
+            .turbulence = 3.5f,
+            .speed = 0.1f,
+            .seed = 42
+        }
+    });
    
 
     // ===================================================
@@ -356,6 +427,7 @@ int main() {
     // navigation.setMatMap(marble_pink);
     // titlebar.setMatMap(cow_green);
     // bar.setMatMap(cow_gold);
+    // viewport.setMatMap(marble_black);
 
     viewport.setMaterial(glass);
     navigation.setMaterial(glass_gold);

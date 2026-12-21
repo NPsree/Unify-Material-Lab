@@ -24,6 +24,48 @@ layout(location = 11) flat in vec4 fragSpatialShape;
 #include "Include/uniforms.glsl"
 layout(constant_id = 16) const uint SPECTRAL_BUDGET = 0u;
 #include "Include/profiler.glsl"
+
+#ifdef UNIFY_SHADER_PROFILE
+
+uint visReads = 0u;
+uint visLevel = 0u;
+
+uvec2 visLo = uvec2(0xffffffffu);
+uvec2 visHi = uvec2(0u);
+
+uint visTile() {
+    uint nx = (uint(frame.resolution.x) + 7u) / 8u;
+    uvec2 p = uvec2(gl_FragCoord.xy) / 8u;
+
+    return p.y * nx + p.x;
+}
+
+void visRecord(float alpha) {
+    if (gl_HelperInvocation) return;
+
+    uvec2 n = (uvec2(frame.resolution) + 7u) / 8u;
+
+    uint base = 8u * (fragElementID * n.x * n.y + visTile());
+
+    atomicAdd(profileBuffer.samples[base], 1u);
+
+    if (alpha == 1.0) {
+        atomicAdd(profileBuffer.samples[base + 1u], 1u);
+    }
+
+    if (visReads == 0u) return;
+
+    atomicAdd(profileBuffer.samples[base + 2u], visReads);
+    atomicMax(profileBuffer.samples[base + 3u], visLevel);
+
+    atomicMax(profileBuffer.samples[base + 4u], ~visLo.x);
+    atomicMax(profileBuffer.samples[base + 5u], ~visLo.y);
+    atomicMax(profileBuffer.samples[base + 6u], visHi.x);
+    atomicMax(profileBuffer.samples[base + 7u], visHi.y);
+}
+
+#endif
+
 #include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
 
@@ -121,6 +163,25 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Mode/spectralHeatmap.glsl"
 
 void main() {
+
+#ifdef UNIFY_SHADER_PROFILE
+    if (testEnabled(0x20000000u)) {
+        if (fragElementID != 0xffffffffu) discard;
+
+        uint m = profileBuffer.samples[visTile()];
+
+        vec3 c = vec3(0.0);
+
+        if (m == 1u) c = vec3(0, 0, 1);
+        else if (m == 2u) c = vec3(0, 1, 0);
+        else if (m == 4u) c = vec3(1, 1, 0);
+        else if (m != 0u) c = vec3(1, 0, 0);
+
+        fragColor = vec4(c, 1.0);
+        return;
+    }
+#endif
+
     if (fragElementID == 0xffffffffu) {
         fragColor = (SPECTRAL_HEATMAP_PX > 0u || SPECTRAL_BUDGET != 0u) ? vec4(0.0, 0.0, 0.0, 1.0) : sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
@@ -169,6 +230,9 @@ void main() {
 
     PROFILE_BEGIN(7);
     vec3 colour = shadeSurface(M, S, coverage);
+#ifdef UNIFY_SHADER_PROFILE
+    if (testEnabled(0x40000000u)) visRecord(S.opacity);
+#endif
     if (testEnabled(TEST_FORCE_GRADIENT)) {
         colour += 0.0001 * vec3(M.field.gradient, 0.0);
     }

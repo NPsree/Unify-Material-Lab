@@ -115,6 +115,23 @@ vec4 sampleTex(sampler2D tex, vec2 point) {
 }
 
 vec4 sampleBlurLevel(int level, vec2 uv) {
+#ifdef UNIFY_SHADER_PROFILE
+    if (testEnabled(0x40000000u)) {
+        if (any(isnan(uv)) || any(isinf(uv))) {
+            visLo = uvec2(0u);
+            visHi = uvec2(frame.resolution) - 1u;
+        }
+        else {
+            uvec2 p = uvec2(clamp(uv * frame.resolution, vec2(0.0), frame.resolution - 1.0));
+
+            visLo = min(visLo, p);
+            visHi = max(visHi, p);
+        }
+
+        visReads++;
+        visLevel = max(visLevel, uint(clamp(level, 0, 4)));
+    }
+#endif
     switch (level) {
         case  0: return textureLod(backdrop, uv, 0.0);
         case  1: return textureLod(blur1,    uv, 0.0);
