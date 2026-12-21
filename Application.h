@@ -116,6 +116,13 @@ private:
         bool valid = false;
     };
 
+    struct MarblePlanePair {
+        std::array<float, 16 * 16 * 8> corners;
+        int32_t z = 0;
+        uint32_t seed = 0;
+        bool valid = false;
+    };
+
     // Thin - Film Fresnel Cache Structs
     struct alignas(16) ThinFilmParameters {
         glm::uvec4 info;
@@ -338,6 +345,13 @@ private:
     std::array<std::vector<BlendedDisturbanceCacheState>, MAX_FRAMES_IN_FLIGHT> blendedDisturbanceHistory;
     uint64_t blendedDisturbancesGenerated = 0;
     uint64_t blendedDisturbancesReused = 0;
+
+    // Marble Disturbance Cache
+    static constexpr size_t marbleFieldBytes = 2 * 16 * 16 * 4 * sizeof(float);
+    std::vector<std::array<MarblePlanePair, 2>> marblePairs;
+    std::array<VkBuffer, MAX_FRAMES_IN_FLIGHT> marbleBuffers{};
+    std::array<VkDeviceMemory, MAX_FRAMES_IN_FLIGHT> marbleMemory{};
+    std::array<void*, MAX_FRAMES_IN_FLIGHT> marbleMapped{};
 
     // Thin-film Fresnel Cache
     uint32_t thinFilmResolution = 256;
@@ -660,6 +674,7 @@ private:
     void createNoiseCache();
     void updateNoiseCache();
     void destroyNoiseCache();
+    bool prepareMarbleLattice(const DisturbanceParameters& params);
 
     void cleanup();
 

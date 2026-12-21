@@ -74,6 +74,52 @@ void generateLattice(float* destination, int32_t origin, int32_t z, uint32_t see
     }
 }
 
+bool Application::prepareMarbleLattice(const DisturbanceParameters& params) {
+    const uint32_t field = params.target.x;
+    const uint32_t seed = params.target.z;
+
+    const float times[] = {
+        params.pattern.w,
+        params.pattern.w * 1.3f + 13.0f
+    };
+
+    for (float t : times) {
+        if (!std::isfinite(t) || std::abs(t) > 1e9f) return false;
+    }
+
+    std::array<float, 2 * 256 * 4> packed;
+
+    for (int slot = 0; slot < 2; ++slot) {
+        auto& pair = marblePairs.at(field)[slot];
+
+        const int32_t z = static_cast<int32_t>(std::floor(times[slot]));
+
+        if (!pair.valid || pair.z != z || pair.seed != seed) {
+            generateLattice(pair.corners.data(), slot == 0 ? -8 : 5, z, seed);
+
+            pair.z = z;
+            pair.seed = seed;
+            pair.valid = true;
+        }
+
+        const float f = times[slot] - float(z);
+        const float u = f * f * (3.0f - 2.0f * f);
+
+        for (int cell = 0; cell < 256; ++cell) {
+            const float* v = pair.corners.data() + cell * 8;
+            float* out = packed.data() + (slot * 256 + cell) * 4;
+
+            for (int j = 0; j < 4; ++j) {
+                out[j] = v[j] * (1.0f - u) + v[j + 4] * u;
+            }
+        }
+    }
+
+    auto* dst = static_cast<char*>(marbleMapped[currentFrame]) + field * marbleFieldBytes;
+    std::memcpy(dst, packed.data(), marbleFieldBytes);
+    return true;
+}
+
 void Application::updateNoiseCache() {
     if (noiseCacheBytes == 0) return;
 

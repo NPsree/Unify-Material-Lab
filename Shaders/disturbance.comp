@@ -15,7 +15,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Disturbance/properties.glsl"
 #include "Include/Disturbance/disturbance.glsl"
 
-#ifdef UNIFY_TEMPORAL_MARBLE
+#if UNIFY_TEMPORAL_MARBLE == 1
 layout(rgba16f, set = 0, binding = 1) uniform image2DArray disturbanceTexture;
 #else
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray disturbanceTexture;
@@ -29,6 +29,40 @@ layout(push_constant) uniform DisturbanceParameters {
 } disturbanceParams;
 
 #ifdef UNIFY_TEMPORAL_MARBLE
+
+#if UNIFY_TEMPORAL_MARBLE == 2
+
+layout(std430, set = 0, binding = 2) readonly buffer MarbleLattice {
+    vec4 cells[];
+} lattice;
+
+vec3 latticeNoise(vec2 p, float z, int slot) {
+    ivec2 cell = ivec2(floor(p));
+    ivec2 local = cell - ivec2(slot == 0 ? -8 : 5);
+
+    if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, ivec2(16)))) {
+        Function3D n = valueNoise3D(vec3(p, z), disturbanceParams.target.z, true);
+
+        return vec3(n.value, n.gradient.xy);
+    }
+
+    int index = (int(disturbanceParams.target.x) * 2 + slot) * 256 + local.y * 16 + local.x;
+
+    vec4 v = lattice.cells[index];
+
+    vec2 f = fract(p);
+
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    vec2 du = 6.0 * f * (1.0 - f);
+
+    vec2 rows = mix(v.xz, v.yw, u.x);
+
+    float dx = mix(v.y - v.x, v.w - v.z, u.y);
+
+    return vec3(mix(rows.x, rows.y, u.y), du * vec2(dx, rows.y - rows.x));
+}
+
+#else
 
 vec3 noisePlane(ivec2 pixel, int base, vec2 p, int k, int prev) {
     ivec3 at = ivec3(pixel, base + (k & 1));
@@ -60,6 +94,8 @@ vec3 temporalNoise(ivec2 pixel, int base, vec2 p, vec2 times) {
     return mix(a, b1, cubicSmooth(fract(times.x)));
 }
 
+#endif
+
 Function temporalMarble(ivec2 pixel, vec2 point, int count) {
     int base = count + 4 * int(disturbanceParams.target.x);
 
@@ -71,8 +107,13 @@ Function temporalMarble(ivec2 pixel, vec2 point, int count) {
     vec2 position = point * scale;
     vec2 p = position * 0.5;
 
+#if UNIFY_TEMPORAL_MARBLE == 2
+    vec3 primary = latticeNoise(p, times.x, 0);
+    vec3 detail = latticeNoise(p * 2.1 + 13.0, times.x * 1.3 + 13.0, 1);
+#else
     vec3 primary = temporalNoise(pixel, base, p, times);
     vec3 detail = temporalNoise(pixel, base + 2, p * 2.1 + 13.0, times * 1.3 + 13.0);
+#endif
 
     vec2 direction = vec2(0.8, 0.6);
 

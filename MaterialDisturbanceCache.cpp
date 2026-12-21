@@ -3,6 +3,7 @@
 namespace {
     const char* const temporalEnv = std::getenv("UNIFY_TEMPORAL_MARBLE");
     const bool temporalMarble = temporalEnv && std::strcmp(temporalEnv, "1") == 0;
+    const bool latticeMarble = temporalEnv && std::strcmp(temporalEnv, "2") == 0;
 }
 
 void Application::createMaterialDisturbanceCache() {
@@ -16,7 +17,7 @@ void Application::createMaterialDisturbanceCache() {
     materialDisturbanceLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()) * 2u);
     for (auto& history : materialDisturbanceHistory) history.assign(materialDisturbanceLayerCount, DisturbanceCacheState{});
     if (temporalMarble) materialDisturbanceLayerCount *= 5u;
-    std::cout << "Temporal marble cache: " << (temporalMarble ? "ON" : "OFF") << '\n';
+    std::cout << "Temporal marble cache: " << (latticeMarble ? "Lattice" : temporalMarble ? "Spatial" : "OFF") << '\n';
     materialDisturbancesGenerated = 0;
     materialDisturbancesReused = 0;
 
@@ -24,6 +25,18 @@ void Application::createMaterialDisturbanceCache() {
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
 
     if (materialDisturbanceLayerCount > properties.limits.maxImageArrayLayers) throw std::runtime_error("Insufficient material disturbance texture layers!");
+    if (latticeMarble) {
+        VkDeviceSize bytes = materialDisturbanceLayerCount * marbleFieldBytes;
+        if (bytes > properties.limits.maxStorageBufferRange) throw std::runtime_error("Marble lattice exceeds storage buffer range!");
+        marblePairs.resize(materialDisturbanceLayerCount);
+        for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+            createBuffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, marbleBuffers[i], marbleMemory[i]);
+            if (vkMapMemory(device->getDevice(), marbleMemory[i], 0, bytes, 0, &marbleMapped[i]) != VK_SUCCESS) {
+                throw std::runtime_error("Failed to map marble lattice!");
+            }
+        }
+        std::cout << "Marble lattice: " << MAX_FRAMES_IN_FLIGHT << " x " << bytes << " bytes\n";
+    }
 
     VkExtent2D extent = {materialDisturbanceResolution, materialDisturbanceResolution};
 
@@ -47,6 +60,19 @@ void Application::createMaterialDisturbanceCache() {
 }
 
 void Application::destroyMaterialDisturbanceCache() {
+    if (latticeMarble) {
+        VkDevice logicalDevice = device->getDevice();
+        for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
+            vkUnmapMemory(logicalDevice, marbleMemory[i]);
+            vkDestroyBuffer(logicalDevice, marbleBuffers[i], nullptr);
+            vkFreeMemory(logicalDevice, marbleMemory[i], nullptr);
+            marbleBuffers[i] = VK_NULL_HANDLE;
+            marbleMemory[i] = VK_NULL_HANDLE;
+            marbleMapped[i] = nullptr;
+        }
+        marblePairs.clear();
+    }
+
     for (auto& texture : materialDisturbanceTextures) destroyTexture(texture);
 
     uint64_t total = materialDisturbancesGenerated + materialDisturbancesReused;
@@ -67,7 +93,7 @@ void Application::createMaterialDisturbancePipeline() {
         if (result != VK_SUCCESS) throw std::runtime_error("Vulkan materialDisturbance operation failed: " + std::to_string(result));
     };
 
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
+    std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
 
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -79,9 +105,14 @@ void Application::createMaterialDisturbancePipeline() {
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
 
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
+    layoutInfo.bindingCount = latticeMarble ? 3u : 2u;
     layoutInfo.pBindings = bindings.data();
 
     check(vkCreateDescriptorSetLayout(logicalDevice, &layoutInfo, nullptr, &materialDisturbanceSetLayout));
@@ -100,7 +131,9 @@ void Application::createMaterialDisturbancePipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &materialDisturbanceLayout));
 
-    const char* path = temporalMarble ? UNIFY_SHADER_DIR "/disturbance_temporal.spv" : UNIFY_SHADER_DIR "/disturbance.spv";
+    const char* path = UNIFY_SHADER_DIR "/disturbance.spv";
+    if (temporalMarble) path = UNIFY_SHADER_DIR "/disturbance_temporal.spv";
+    if (latticeMarble) path = UNIFY_SHADER_DIR "/disturbance_lattice.spv";
     std::ifstream file(path, std::ios::ate | std::ios::binary);
     if (!file) throw std::runtime_error("Failed to open materialDisturbance.spv!");
 
@@ -149,7 +182,7 @@ void Application::destroyMaterialDisturbancePipeline() {
 void Application::createMaterialDisturbanceDescriptors() {
     VkDevice logicalDevice = device->getDevice();
 
-    std::array<VkDescriptorPoolSize, 2> poolSizes{};
+    std::array<VkDescriptorPoolSize, 3> poolSizes{};
 
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
@@ -157,9 +190,12 @@ void Application::createMaterialDisturbanceDescriptors() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT;
 
+    poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.poolSizeCount = latticeMarble ? 3u : 2u;
     poolInfo.pPoolSizes = poolSizes.data();
     poolInfo.maxSets = MAX_FRAMES_IN_FLIGHT;
 
@@ -186,7 +222,7 @@ void Application::createMaterialDisturbanceDescriptors() {
         imageInfo.imageView = materialDisturbanceTextures[i].view;
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-        std::array<VkWriteDescriptorSet, 2> writes{};
+        std::array<VkWriteDescriptorSet, 3> writes{};
 
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = materialDisturbanceDescriptorSets[i];
@@ -202,7 +238,22 @@ void Application::createMaterialDisturbanceDescriptors() {
         writes[1].descriptorCount = 1;
         writes[1].pImageInfo = &imageInfo;
 
-        vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        VkDescriptorBufferInfo latticeInfo{};
+
+        if (latticeMarble) {
+            latticeInfo.buffer = marbleBuffers[i];
+            latticeInfo.offset = 0;
+            latticeInfo.range = materialDisturbanceLayerCount * marbleFieldBytes;
+
+            writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[2].dstSet = materialDisturbanceDescriptorSets[i];
+            writes[2].dstBinding = 2;
+            writes[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            writes[2].descriptorCount = 1;
+            writes[2].pBufferInfo = &latticeInfo;
+        }
+
+        vkUpdateDescriptorSets(logicalDevice, latticeMarble ? 3u : 2u, writes.data(), 0, nullptr);
     }
 
     std::cout << "Element disturbance descriptor sets: " << MAX_FRAMES_IN_FLIGHT << '\n';
@@ -247,6 +298,9 @@ void Application::recordMaterialDisturbanceGeneration(VkCommandBuffer commandBuf
 
             job.target.w = same ? 2u : 1u;
             job.geometry.w = same ? cached.params.pattern.w : 0.0f;
+        }
+        if (latticeMarble && params.target.y == static_cast<uint32_t>(DisturbanceType::Marble) && params.pattern.y > 0.0f && params.pattern.z != 0.0f) {
+            job.target.w = prepareMarbleLattice(params) ? 1u : 0u;
         }
         dirtyFields.push_back(job);
         cached = {params, true, cached.revision + 1u};
