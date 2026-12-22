@@ -4,7 +4,7 @@ Function shape(vec2 point) {
     float u = point.x * geometryInverse.x;
     float v = point.y * geometryInverse.y;
 
-    if (SPATIAL_SHAPE_CACHE_ENABLED != 0u && fragSpatialShape.z >= 0.0 && c == 0.0 && l == 0.0) {
+    if (shapeCurvature == 1.0 && SPATIAL_SHAPE_CACHE_ENABLED != 0u && fragSpatialShape.z >= 0.0 && c == 0.0 && l == 0.0) {
         vec2 p = abs(vec2(u, v)) * fragSpatialShape.xy;
 
         if (all(lessThanEqual(p, vec2(1.0)))) {
@@ -33,17 +33,18 @@ Function shape(vec2 point) {
     float u2 = u * u;
     float v2 = v * v;
 
-    const float k = 0.5;
+    vec2 shapeGradientScale = -(shapeExponent + 1.0) * geometryInverse.xy;
+
+    float k = shapeCurvature;
 
     float radial = u_nx1 * u + v_ny1 * v;
     float Q = radial / f;
 
     if (k != 1.0) {
-        float factor = pow(max(Q, 0.00000001), k - 1.0);
-
+        float factor = Q > 0.0 ? pow(Q, k - 1.0) : 0.0;
         radial *= factor;
-        u_nx1  *= k * factor;
-        v_ny1  *= k * factor;
+        u_nx1 *= k * factor;
+        v_ny1 *= k * factor;
     }
 
     float value = d * radial + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;

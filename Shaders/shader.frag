@@ -234,7 +234,7 @@ void main() {
 
     panelSize = sourceRect.zw * frame.resolution;
 
-    shapeGradientScale = fragLens.xy;
+    shapeCurvature = fragLens.x;
     b = fragLens.z;
     invBlurLength = fragLens.w;
     shapeExponent = fragProfile.xy;

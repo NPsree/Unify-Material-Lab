@@ -403,25 +403,29 @@ int main() {
         .heightExponent = 2.0f,
         .edgeSharpness = 2,
         .exponentX = 5.5f,
-        .exponentY = 3.25f
+        .exponentY = 3.25f,
+        .curvature = 0.65f
     });
 
     navigation.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2
+        .edgeSharpness = 2,
+        .curvature = 1.5f
     });
 
     titlebar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 1
+        .edgeSharpness = 1,
+        .curvature = 3.0f
     });
 
     bar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 1
+        .edgeSharpness = 1,
+        .curvature = 1.0f
     });
 
     // viewport.setMaterial(pearl);

@@ -269,7 +269,8 @@ float Application::getDrawPadding(const ElementGPU& E, const PreparedGeometry& G
     if (!rippleActive && deformationBound <= 0.0f) return 0.0f;
     float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / GEOMETRY_F;
     expansionFactor = std::max(expansionFactor, 1.0f);
-    glm::vec2 maxExtent = G.halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / G.exponents);
+    float k = E.geometryProfile.w;
+    glm::vec2 maxExtent = G.halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / (k * G.exponents));
     glm::vec2 expansion = maxExtent - G.panelSize * 0.5f;
     return std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
 }

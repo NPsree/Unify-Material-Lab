@@ -10,4 +10,5 @@ struct GeometryProperties {
 
     float edgeInset = 2.0f;
     float edgeBlendWidth = 3.0f;
+    float curvature = 1.0f;
 };

@@ -31,7 +31,7 @@ ElementGPU Element::gpuData(bool hovered, bool opened) const {
     data.opened = static_cast<uint32_t>(opened);
     data.ripples = ripples;
     data.geometryLens = glm::vec4(geometry.thickness, geometry.heightExponent, geometry.edgeInset, geometry.edgeBlendWidth);
-    data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), float(geometry.exponentX), float(geometry.exponentY), 0.0f);
+    data.geometryProfile = glm::vec4(float(geometry.edgeSharpness), geometry.exponentX, geometry.exponentY, geometry.curvature);
     data.surfaceID = surfaceID;
     data.surfaceType = static_cast<uint32_t>(surfaceType);
     
@@ -79,6 +79,17 @@ glm::vec2 Element::getUV(float x, float y, bool opened) const {
 }
 
 void Element::setGeometry(const GeometryProperties& properties) {
+    float automatic = 2.0f * properties.edgeSharpness;
+
+    float nx = properties.exponentX == 0.0f ? automatic : properties.exponentX;
+    float ny = properties.exponentY == 0.0f ? automatic : properties.exponentY;
+
+    if (!std::isfinite(nx) || !std::isfinite(ny) || nx <= 1.0f || ny <= 1.0f)
+        throw std::invalid_argument("Shape exponents must exceed one!");
+
+    if (!std::isfinite(properties.curvature) || properties.curvature * std::min(nx, ny) <= 1.0f)
+        throw std::invalid_argument("Curvature produces a non-differentiable surface centre!");
+
     geometry = properties;
 }
 

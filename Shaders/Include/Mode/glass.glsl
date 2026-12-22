@@ -40,35 +40,35 @@ float spectralReferencePath(vec3 N, float exitDelta, vec3 lookup) {
 }
 
 uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
-    if (spread < 5.0 || maximum <= 1u) {
-        offset = 0u;
-        return 1u;
-    }
+    // if (spread < 5.0 || maximum <= 1u) {
+    //     offset = 0u;
+    //     return 1u;
+    // }
 
-    if (spread < 15.0 || maximum <= 3u) {
-        offset = 1u;
-        return min(3u, maximum);
-    }
+    // if (spread < 15.0 || maximum <= 3u) {
+    //     offset = 1u;
+    //     return min(3u, maximum);
+    // }
 
-    if (spread < 24.0 || maximum <= 6u) {
-        offset = 4u;
-        return min(6u, maximum);
-    }
+    // if (spread < 24.0 || maximum <= 6u) {
+    //     offset = 4u;
+    //     return min(6u, maximum);
+    // }
 
-    if (spread < 36.0 || maximum <= 12u) {
-        offset = 10u;
-        return min(12u, maximum);
-    }
+    // if (spread < 36.0 || maximum <= 12u) {
+    //     offset = 10u;
+    //     return min(12u, maximum);
+    // }
 
-    if (spread < 52.0 || maximum <= 18u) {
-        offset = 22u;
-        return min(18u, maximum);
-    }
+    // if (spread < 52.0 || maximum <= 18u) {
+    //     offset = 22u;
+    //     return min(18u, maximum);
+    // }
 
-    if (spread < 96.0 || maximum <= 32u) {
-        offset = 40u;
-        return min(32u, maximum);
-    }
+    // if (spread < 96.0 || maximum <= 32u) {
+    //     offset = 40u;
+    //     return min(32u, maximum);
+    // }
 
     // Looser spread
     // if (spread < 10.0 || maximum <= 1u) {
@@ -104,35 +104,35 @@ uint adaptiveSpectralSamples(float spread, uint maximum, out uint offset) {
 
     // Tighter spread
 
-    // if (spread < 2.0 || maximum <= 1u) {
-    //     offset = 0u;
-    //     return 1u;
-    // }
+    if (spread < 2.0 || maximum <= 1u) {
+        offset = 0u;
+        return 1u;
+    }
 
-    // if (spread < 6.0 || maximum <= 3u) {
-    //     offset = 1u;
-    //     return min(3u, maximum);
-    // }
+    if (spread < 6.0 || maximum <= 3u) {
+        offset = 1u;
+        return min(3u, maximum);
+    }
 
-    // if (spread < 12.0 || maximum <= 6u) {
-    //     offset = 4u;
-    //     return min(6u, maximum);
-    // }
+    if (spread < 12.0 || maximum <= 6u) {
+        offset = 4u;
+        return min(6u, maximum);
+    }
 
-    // if (spread < 24.0 || maximum <= 12u) {
-    //     offset = 10u;
-    //     return min(12u, maximum);
-    // }
+    if (spread < 24.0 || maximum <= 12u) {
+        offset = 10u;
+        return min(12u, maximum);
+    }
 
-    // if (spread < 36.0 || maximum <= 18u) {
-    //     offset = 22u;
-    //     return min(18u, maximum);
-    // }
+    if (spread < 36.0 || maximum <= 18u) {
+        offset = 22u;
+        return min(18u, maximum);
+    }
 
-    // if (spread < 64.0 || maximum <= 32u) {
-    //     offset = 40u;
-    //     return min(32u, maximum);
-    // }
+    if (spread < 64.0 || maximum <= 32u) {
+        offset = 40u;
+        return min(32u, maximum);
+    }
 
 
     offset = 72u;

@@ -601,7 +601,7 @@ void Application::updateElementBuffer() {
         ElementRenderGPU render{};
         render.rect = glm::vec4(data.position, G.size);
         render.drawRect = glm::vec4(data.position - padding, G.size + 2.0f * padding);
-        render.geometryLens = glm::vec4(-G.exponents.x * invA, -G.exponents.y * invG, G.thickness, invBlurLength);
+        render.geometryLens = glm::vec4(data.geometryProfile.w, 0.0f, G.thickness, invBlurLength);
         render.geometryProfile = glm::vec4(G.exponents - glm::vec2(1.0f), data.geometryLens.w, invPanelLength);
         render.surface = glm::uvec2(data.surfaceID, data.surfaceType);
         render.rippleRange = glm::uvec2(offset, count);

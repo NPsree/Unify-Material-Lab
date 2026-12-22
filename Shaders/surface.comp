@@ -53,7 +53,7 @@ void main() {
     panelSize = el.rect.zw * 0.5 * frame.resolution;
     vec2 uv = (el.drawRect.xy + fragFieldUV * el.drawRect.zw - el.rect.xy) / el.rect.zw;
     vec2 p = (uv - 0.5) * panelSize;
-    shapeGradientScale = el.geometryLens.xy;
+    shapeCurvature = el.geometryLens.x;
     shapeExponent = el.geometryProfile.xy;
     geometryInverse = el.geometryInverse;
     b = el.geometryLens.z;

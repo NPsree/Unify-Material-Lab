@@ -20,7 +20,7 @@ const float blurScale = 1.0;
 
 // Lens profile
 vec2 shapeExponent;
-vec2 shapeGradientScale;
+float shapeCurvature;
 
 float b;
 vec4 geometryInverse;
