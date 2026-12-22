@@ -4,7 +4,7 @@ struct GeometryProperties {
     float thickness = 40.0f;
     float heightExponent = 2.0f;
 
-    uint32_t edgeSharpness = 1;
+    float edgeSharpness = 1.0f;
     float exponentX = 0;
     float exponentY = 0;
 

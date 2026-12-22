@@ -79,6 +79,8 @@ glm::vec2 Element::getUV(float x, float y, bool opened) const {
 }
 
 void Element::setGeometry(const GeometryProperties& properties) {
+    if (!std::isfinite(properties.edgeSharpness) || properties.edgeSharpness <= 0.5f)
+        throw std::invalid_argument("Edge sharpness must exceed 0.5!");
     float automatic = 2.0f * properties.edgeSharpness;
 
     float nx = properties.exponentX == 0.0f ? automatic : properties.exponentX;

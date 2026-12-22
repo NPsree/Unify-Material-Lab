@@ -401,30 +401,28 @@ int main() {
     viewport.setGeometry({
         .thickness = 55.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2,
-        .exponentX = 5.5f,
-        .exponentY = 3.25f,
-        .curvature = 0.65f
+        .edgeSharpness = 2.0f,
+        .curvature = 1.0f
     });
 
     navigation.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2,
-        .curvature = 1.5f
+        .edgeSharpness = 1.5f,
+        .curvature = 1.0f
     });
 
     titlebar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 1,
-        .curvature = 3.0f
+        .edgeSharpness = 1.0f,
+        .curvature = 1.0f
     });
 
     bar.setGeometry({
         .thickness = 60.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 1,
+        .edgeSharpness = 1.0f,
         .curvature = 1.0f
     });
 
