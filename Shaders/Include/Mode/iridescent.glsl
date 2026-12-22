@@ -50,21 +50,16 @@ float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
 }
 
 vec3 resolveThinFilmFresnel(float cosI, float thicknessNm, MaterialGPU material) {
-    float minThickness = material.opticalB.y;
-    float maxThickness = material.opticalB.z;
-
-    if (THIN_FILM_CACHE_ENABLED != 0u && thicknessNm >= minThickness && thicknessNm <= maxThickness) {
+    if (THIN_FILM_CACHE_ENABLED != 0u) {
+        float minThickness = material.opticalB.y;
+        float maxThickness = material.opticalB.z;
         float u = (clamp(cosI, 0.001, 1.0) - 0.001) / 0.999;
-
         float range = maxThickness - minThickness;
-        float v = range > 0.0 ? (thicknessNm - minThickness) / range : 0.0;
-
+        float v = range > 0.0 ? clamp((thicknessNm - minThickness) / range, 0.0, 1.0) : 0.0;
         vec2 extent = vec2(textureSize(thinFilmTexture, 0).xy);
         vec2 uv = (vec2(u, v) * (extent - 1.0) + 0.5) / extent;
-
         return textureLod(thinFilmTexture, vec3(uv, material.opticalB.x), 0.0).rgb;
     }
-
     return thinFilmFresnel(cosI, material.iridescentOptics.x, material.iridescentOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
 }
 
