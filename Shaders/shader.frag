@@ -204,6 +204,7 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Mode/glass.glsl"
 #include "Include/Mode/metal.glsl"
 #include "Include/Mode/iridescent.glsl"
+#include "Include/Mode/paper.glsl"
 #include "Include/Material/shading.glsl"
 #include "Include/Mode/spectralHeatmap.glsl"
 

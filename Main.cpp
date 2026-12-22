@@ -465,6 +465,58 @@ int main() {
         bar.setMaterial(pearl);
     }
 
+    // Paper showcase
+    const char* paperDemo = std::getenv("UNIFY_PAPER");
+
+    if (paperDemo && (std::strcmp(paperDemo, "1") == 0 || std::strcmp(paperDemo, "2") == 0)) {
+        MaterialID paper = app.createMaterial({
+            .type = MaterialType::Paper,
+            .paper = {
+                .startColour = {0.96f, 0.87f, 0.68f},
+                .endColour = {0.64f, 0.28f, 0.21f},
+                .grain = 0.055f,
+                .environmentStrength = 0.35f
+            },
+            .roughness = 0.85f
+        });
+
+        viewport.setGeometry({
+            .thickness = 14.0f,
+            .heightExponent = 2.0f,
+            .edgeSharpness = 2.0f,
+            .curvature = 1.0f
+        });
+
+        viewport.setMaterial(paper);
+        navigation.setMaterial(glass_gold);
+        titlebar.setMaterial(paper);
+        bar.setMaterial(gold);
+
+        if (paperDemo[0] == '2') {
+            MatMapID foil = app.createMatMap({
+                .type = MatMapType::Marble,
+                .baseMaterial = paper,
+                .patchMaterial = gold,
+                .boundaryBlendWidth = 1.0f,
+                .emboss = {
+                    .enabled = true,
+                    .e_f = 0.0f,
+                    .e_o = 0.08f,
+                    .bevelWidth = 0.12f
+                },
+                .marble = {
+                    .frequency = 3.5f,
+                    .veinWidth = 0.08f,
+                    .turbulence = 2.4f,
+                    .speed = 0.035f,
+                    .seed = 42
+                }
+            });
+
+            viewport.setMatMap(foil);
+        }
+    }
+
     viewport.setRipple({
         .amplitude = 0.65f,
         .c_f = 0.9f

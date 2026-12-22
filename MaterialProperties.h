@@ -5,7 +5,8 @@ using MaterialID = uint32_t;
 enum class MaterialType : uint32_t {
     Glass = 0,
     Metal = 1,
-    Iridescent = 2
+    Iridescent = 2,
+    Paper = 3
 };
 
 struct GlassProperties {
@@ -52,11 +53,20 @@ struct IridescentProperties {
     FilmThicknessProperties film;
 };
 
+struct PaperProperties {
+    std::array<float, 3> startColour = {0.96f, 0.88f, 0.72f};
+    std::array<float, 3> endColour = {0.66f, 0.37f, 0.28f};
+
+    float grain = 0.045f;
+    float environmentStrength = 0.35f;
+};
+
 struct MaterialProperties {
     MaterialType type = MaterialType::Metal;
     GlassProperties glass;
     MetalProperties metal;
     IridescentProperties iridescent;
+    PaperProperties paper;
     DisturbanceProperties disturbance;
     float roughness   = 0.0f;
 };

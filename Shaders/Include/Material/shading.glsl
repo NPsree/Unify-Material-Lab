@@ -10,6 +10,7 @@ vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     if (MATERIAL_MASK == 1u) type = MATERIAL_GLASS;
     if (MATERIAL_MASK == 2u) type = MATERIAL_METAL;
     if (MATERIAL_MASK == 4u) type = MATERIAL_IRIDESCENT;
+    if (MATERIAL_MASK == 8u) type = MATERIAL_PAPER;
 
     switch (type) {
         case MATERIAL_GLASS:
@@ -21,6 +22,9 @@ vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
 
         case MATERIAL_IRIDESCENT:
             return shadeIridescent(S, material, materialSlot);
+
+        case MATERIAL_PAPER:
+            return shadePaper(S, material);
 
         default:
             return vec3(0.0);

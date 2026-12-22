@@ -239,7 +239,7 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captur
 
 bool Application::requiresBackdrop(const ElementGPU& element) const {
     auto requiresSampling = [&](MaterialID id) {
-        return materials[id].type != MaterialType::Metal;
+        return materials[id].type != MaterialType::Metal && materials[id].type != MaterialType::Paper;
     };
 
     if (element.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
@@ -460,7 +460,7 @@ glm::vec4 Application::getSampleBounds(const ElementGPU& E, bool includeBlur) co
         float gap = 0.0f;
         float blurLevel = 0.0f;
 
-        if (material.type == MaterialType::Metal) return glm::vec2(0.0f);
+        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper) return glm::vec2(0.0f);
 
         if (material.type == MaterialType::Glass) {
             const auto& glass = material.glass;
@@ -607,7 +607,7 @@ uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
     uint32_t mask = 0u;
     auto materialMask = [&](MaterialID id, const ElementGPU& E) -> uint32_t {
         const auto& material = materials[id];
-        if (material.type == MaterialType::Metal) return 0u;
+        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper) return 0u;
         if (material.type == MaterialType::Glass) {
             glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
             glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;

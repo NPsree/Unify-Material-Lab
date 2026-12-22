@@ -190,7 +190,7 @@ private:
     // Pipelines
     GraphicsPipeline* pipeline = nullptr;
     GraphicsPipeline* presentationPipeline = nullptr;
-    std::array<GraphicsPipeline*, 3> materialVariants{};
+    std::array<GraphicsPipeline*, 4> materialVariants{};
     GraphicsPipeline* textureVariant = nullptr;
     std::vector<GraphicsPipeline*> drawPipelines;
     

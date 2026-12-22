@@ -2728,7 +2728,7 @@ void Application::destroyTexture(Texture& texture) {
 
 MaterialID Application::createMaterial(const MaterialProperties& properties) {
     if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
-    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent) throw std::runtime_error("Invalid material type!");
+    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent && properties.type != MaterialType::Paper) throw std::runtime_error("Invalid material type!");
 
     if (properties.type == MaterialType::Iridescent) {
         const auto& ir = properties.iridescent;
@@ -2792,6 +2792,15 @@ void Application::createMaterialBuffer() {
         data.glassTint = glm::vec4(glass.tint[0], glass.tint[1], glass.tint[2], glass.absorptionStrength);
 
         data.surface = glm::vec4(std::exp2(material.roughness * 6.0f), reflectionStrength, glass.blurStrength, glass.blurPower);
+
+        if (material.type == MaterialType::Paper) {
+            const auto& paper = material.paper;
+            const auto& A = paper.startColour;
+            const auto& B = paper.endColour;
+            data.opticalA = glm::vec4(A[0], A[1], A[2], std::clamp(paper.grain, 0.0f, 1.0f));
+            data.opticalB = glm::vec4(B[0], B[1], B[2], std::max(paper.environmentStrength, 0.0f));
+            data.surface = glm::vec4(material.roughness, 0.0f, 0.0f, 0.0f);
+        }
 
         if (material.type == MaterialType::Metal) {
             computeMetalCoefficients(metal, data.opticalA, data.opticalB);
