@@ -132,6 +132,8 @@ void Application::initVulkan() {
     std::cout << "Material disturbance cache: " << (materialDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
     const char* blendedDisturbanceCacheEnv = std::getenv("UNIFY_BLENDED_DISTURBANCE_CACHE");
     blendedDisturbanceCacheEnabled = materialDisturbanceCacheEnabled && (!blendedDisturbanceCacheEnv || std::strcmp(blendedDisturbanceCacheEnv, "0") != 0);
+    bool adaptiveBlendedDisturbance = blendedDisturbanceCacheEnabled && blendedDisturbanceCacheEnv && std::strcmp(blendedDisturbanceCacheEnv, "2") == 0;
+    std::cout << "Adaptive blended disturbance: " << (adaptiveBlendedDisturbance ? "ON" : "OFF") << '\n';
     std::cout << "Blended disturbance cache: " << (blendedDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
     const char* embossCacheEnv = std::getenv("UNIFY_EMBOSS_CACHE");
     bool embossCacheEnabled = embossCacheEnv && std::strcmp(embossCacheEnv, "1") == 0;
@@ -179,7 +181,7 @@ void Application::initVulkan() {
         static_cast<uint32_t>(filmThicknessCacheEnabled),
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
         static_cast<uint32_t>(materialDisturbanceCacheEnabled),
-        static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
+        adaptiveBlendedDisturbance ? 2u : static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
         static_cast<uint32_t>(embossMode),
         spectralHeatmap,
         static_cast<uint32_t>(spectralBudget),
@@ -2353,6 +2355,7 @@ void Application::updateUniformBuffer() {
     frameUniforms.width = static_cast<float>(extent.width);
     frameUniforms.height = static_cast<float>(extent.height);
     frameUniforms.time = test ? 3.0f : animationTime();
+    if (stressBenchmark && std::getenv("UNIFY_FREEZE_STRESS")) frameUniforms.time = 1.0f;
     if (visLayer >= 0) frameUniforms.time = 0.0f;
     if (stressBenchmark) {
         constexpr float interval = 0.1f;

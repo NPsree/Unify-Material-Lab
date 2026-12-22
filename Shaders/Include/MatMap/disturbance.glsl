@@ -181,23 +181,36 @@ DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
 }
 
 DisturbanceContribution resolveBlendedDisturbance(vec2 point, MatMapSample M) {
-    if (BLENDED_DISTURBANCE_CACHE_ENABLED == 0u || MATERIAL_DISTURBANCE_CACHE_ENABLED == 0u || testEnabled(TEST_HARD_DISTURBANCE)) return resolveMaterialDisturbance(point, M);
+    if (BLENDED_DISTURBANCE_CACHE_ENABLED == 0u || MATERIAL_DISTURBANCE_CACHE_ENABLED == 0u || testEnabled(TEST_HARD_DISTURBANCE)) {
+        return resolveMaterialDisturbance(point, M);
+    }
 
     Function zero = Function(0.0, vec2(0.0));
     DisturbanceContribution D = DisturbanceContribution(zero, zero);
 
     uint layer = fragElementID * 2u;
+    float side = -1.0;
 
     if ((fragSurfaceInfo.w & 4u) != 0u) {
-        vec3 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+        vec4 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0);
 
         D.field = Function(cached.x, cached.yz);
+        side = cached.w;
     }
 
     if ((fragSurfaceInfo.w & 8u) != 0u) {
-        vec3 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer + 1u)), 0.0).rgb;
+        vec4 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer + 1u)), 0.0);
 
         D.offset = Function(cached.x, cached.yz);
+        side = cached.w;
+    }
+
+    if (BLENDED_DISTURBANCE_CACHE_ENABLED == 2u && M.baseMaterial != M.patchMaterial) {
+        ivec2 grid = textureSize(blendedDisturbanceTexture, 0).xy;
+
+        bool aligned = all(equal(grid, textureSize(fieldTexture, 0).xy)) && all(equal(grid, textureSize(materialDisturbanceTexture, 0).xy));
+
+        if (!aligned || abs(side) < 1.0) return resolveMaterialDisturbance(point, M);
     }
 
     return D;

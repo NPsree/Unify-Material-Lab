@@ -77,7 +77,12 @@ void main() {
 
     DisturbanceContribution D = blendDisturbances(A, B, W);
 
-    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(baseLayer)), vec4(D.field.value, D.field.gradient, 0.0));
+    float side = W.value == 0.0 ? -1.0 : (W.value == 1.0 ? 1.0 : 0.0);
 
-    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(patchLayer)), vec4(D.offset.value, D.offset.gradient, 0.0));
+    if (any(notEqual(W.gradient, vec2(0.0)))) side = 0.0;
+
+    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(baseLayer)), vec4(D.field.value, D.field.gradient, side));
+
+    imageStore(blendedDisturbanceTexture, ivec3(pixel, int(patchLayer)), vec4(D.offset.value, D.offset.gradient, side));
+
 }
