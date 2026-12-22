@@ -15,6 +15,7 @@ public:
     void moveRipple(float x, float y);
     void release(int hit, float now);
     void benchmarkRipple(uint32_t index, glm::vec2 uv, float now);
+    void updateViewportWobble(float time, glm::vec2 resolution);
 
 private:
     std::vector<Element> Elements;

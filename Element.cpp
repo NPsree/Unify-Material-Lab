@@ -109,6 +109,11 @@ void Element::setMatMap(MatMapID id) {
     surfaceID = id.value;
 }
 
+void Element::setBounds(glm::vec2 centre, glm::vec2 size) {
+    top_left = centre - size * 0.5f;
+    bottom_right = centre + size * 0.5f;
+}
+
 std::optional<MaterialID> Element::getMaterial() const {
     if (surfaceType != SurfaceType::Material) return std::nullopt;
     return surfaceID;

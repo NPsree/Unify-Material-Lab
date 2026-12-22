@@ -2357,6 +2357,11 @@ void Application::updateUniformBuffer() {
     frameUniforms.time = test ? 3.0f : animationTime();
     if (stressBenchmark && std::getenv("UNIFY_FREEZE_STRESS")) frameUniforms.time = 1.0f;
     if (visLayer >= 0) frameUniforms.time = 0.0f;
+    static const char* wobbleEnv = std::getenv("UNIFY_VIEWPORT_WOBBLE");
+    static const bool wobbleEnabled = wobbleEnv && std::strcmp(wobbleEnv, "1") == 0;
+    if (wobbleEnabled && !stressBenchmark) {
+        EM.updateViewportWobble(frameUniforms.time, glm::vec2(frameUniforms.width, frameUniforms.height));
+    }
     if (stressBenchmark) {
         constexpr float interval = 0.1f;
         uint32_t tick = static_cast<uint32_t>(frameUniforms.time / interval);

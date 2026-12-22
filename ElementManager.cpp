@@ -61,3 +61,31 @@ void ElementManager::benchmarkRipple(uint32_t index, glm::vec2 uv, float now) {
     uint32_t ripple = element.beginRipple(point.x, point.y, now, opened);
     element.endRipple(ripple, now);
 }
+
+void ElementManager::updateViewportWobble(float time, glm::vec2 resolution) {
+    constexpr float amplitude = 0.12f;
+    constexpr float period = 4.0f;
+    constexpr float baseAspect = 1.5f;
+    constexpr float tau = 6.28318530718f;
+
+    for (auto& element : Elements) {
+        if (element.getName() != "Viewport") continue;
+
+        static const ElementGPU rest = element.gpuData(false, false);
+
+        glm::vec2 centre = rest.position + rest.size * 0.5f;
+        glm::vec2 available = rest.size * resolution * 0.5f;
+
+        float aspect = baseAspect + amplitude * std::sin(tau * time / period);
+        float stretch = std::sqrt(aspect / baseAspect);
+
+        float baseHeight = 0.95f * std::min(available.x / baseAspect, available.y);
+        float baseWidth = baseHeight * baseAspect;
+
+        glm::vec2 size = glm::vec2(baseWidth * stretch, baseHeight / stretch);
+
+        element.setBounds(centre, size * 2.0f / resolution);
+
+        break;
+    }
+}

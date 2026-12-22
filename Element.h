@@ -19,6 +19,7 @@ public:
     const GeometryProperties& getGeometry() const {return geometry;}
     void setMaterial(MaterialID id);
     void setMatMap(MatMapID id);
+    void setBounds(glm::vec2 centre, glm::vec2 size);
     std::optional<MaterialID> getMaterial() const;
     std::optional<MatMapID> getMatMap() const;
     void setRipple(const RippleProperties& properties);
