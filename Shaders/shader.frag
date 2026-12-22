@@ -227,7 +227,7 @@ void main() {
     }
 #endif
 
-    if (fragElementID == 0xffffffffu) {
+    if (MATERIAL_MASK == 0u || fragElementID == 0xffffffffu) {
         fragColor = (SPECTRAL_HEATMAP_PX > 0u || SPECTRAL_BUDGET != 0u) ? vec4(0.0, 0.0, 0.0, 1.0) : sampleBackground(gl_FragCoord.xy / frame.resolution);
         return;
     }

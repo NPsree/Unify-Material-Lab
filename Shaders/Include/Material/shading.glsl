@@ -1,9 +1,17 @@
+layout(constant_id = 21) const uint MATERIAL_MASK = 0xffffffffu;
+
 vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     MaterialGPU material = loadMaterial(materialID);
 
     loadSurfaceProperties(material);
 
-    switch (material.info.x) {
+    uint type = material.info.x;
+
+    if (MATERIAL_MASK == 1u) type = MATERIAL_GLASS;
+    if (MATERIAL_MASK == 2u) type = MATERIAL_METAL;
+    if (MATERIAL_MASK == 4u) type = MATERIAL_IRIDESCENT;
+
+    switch (type) {
         case MATERIAL_GLASS:
             loadGlassProperties(material);
             return shadeGlass(S, material);

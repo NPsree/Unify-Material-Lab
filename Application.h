@@ -186,8 +186,14 @@ private:
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Device* device;
     SwapChain* swapChain;
-    GraphicsPipeline* pipeline;
+
+    // Pipelines
+    GraphicsPipeline* pipeline = nullptr;
     GraphicsPipeline* presentationPipeline = nullptr;
+    std::array<GraphicsPipeline*, 3> materialVariants{};
+    GraphicsPipeline* textureVariant = nullptr;
+    std::vector<GraphicsPipeline*> drawPipelines;
+    
     VkCommandPool commandPool;
     std::vector<VkBuffer> elementBuffers;
     std::vector<VkDeviceMemory> elementBuffersMemory;

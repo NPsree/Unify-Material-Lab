@@ -167,7 +167,7 @@ void Application::initVulkan() {
     std::cout << "Cumulative surface cache: " << (surfaceCacheEnabled ? "ON" : "OFF") << '\n';
     
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 21> capacities = {
+    std::array<uint32_t, 22> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -188,19 +188,20 @@ void Application::initVulkan() {
         spectralMode,
         spectralMaximum,
         static_cast<uint32_t>(spectralBlur),
-        static_cast<uint32_t>(surfaceCacheEnabled)
+        static_cast<uint32_t>(surfaceCacheEnabled),
+        0xffffffffu
     };
-    std::array<VkSpecializationMapEntry, 21> capacityEntries = {{
-        {0, 0, sizeof(uint32_t)},
-        {1, sizeof(uint32_t), sizeof(uint32_t)},
-        {2, 2 * sizeof(uint32_t), sizeof(uint32_t)},
-        {3, 3 * sizeof(uint32_t), sizeof(uint32_t)},
-        {4, 4 * sizeof(uint32_t), sizeof(uint32_t)},
-        {5, 5 * sizeof(uint32_t), sizeof(uint32_t)},
-        {6, 6 * sizeof(uint32_t), sizeof(uint32_t)},
-        {7, 7 * sizeof(uint32_t), sizeof(uint32_t)},
-        {8, 8 * sizeof(uint32_t), sizeof(uint32_t)},
-        {9, 9 * sizeof(uint32_t), sizeof(uint32_t)},
+    std::array<VkSpecializationMapEntry, 22> capacityEntries = {{
+        {  0,  0, sizeof(uint32_t)},
+        {  1,  sizeof(uint32_t), sizeof(uint32_t)},
+        {  2,  2 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  3,  3 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  4,  4 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  5,  5 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  6,  6 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  7,  7 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  8,  8 * sizeof(uint32_t), sizeof(uint32_t)},
+        {  9,  9 * sizeof(uint32_t), sizeof(uint32_t)},
         {10, 10 * sizeof(uint32_t), sizeof(uint32_t)},
         {11, 11 * sizeof(uint32_t), sizeof(uint32_t)},
         {12, 12 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -211,7 +212,8 @@ void Application::initVulkan() {
         {17, 17 * sizeof(uint32_t), sizeof(uint32_t)},
         {18, 18 * sizeof(uint32_t), sizeof(uint32_t)},
         {19, 19 * sizeof(uint32_t), sizeof(uint32_t)},
-        {20, 20 * sizeof(uint32_t), sizeof(uint32_t)}
+        {20, 20 * sizeof(uint32_t), sizeof(uint32_t)},
+        {21, 21 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};
@@ -221,8 +223,43 @@ void Application::initVulkan() {
     poolSpecialization.pData = capacities.data();
 
     // Pipeline Initialisation
-    pipeline = new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &poolSpecialization);
+    auto enabled = [](const char* name) {
+        const char* value = std::getenv(name);
+        return value && std::strcmp(value, "1") == 0;
+    };
+    auto createVariant = [&](uint32_t mask) {
+        capacities[21] = mask;
+        return new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &poolSpecialization);
+    };
+    bool specializeMaterials = enabled("UNIFY_MATERIAL_SPECIALIZE");
+    bool specializeTexture = enabled("UNIFY_TEXTURE_SPECIALIZE");
+
+    // Universal pipeline
+    pipeline = createVariant(0xffffffffu);
+
+    // Material-specific pipelines
+    if (specializeMaterials) {
+        for (uint32_t t = 0; t < materialVariants.size(); ++t) {
+            uint32_t mask = 1u << t;
+            std::cout << "Creating material pipeline: " << mask << '\n';
+            materialVariants[t] = createVariant(mask);
+        }
+    }
+
+    // Texture pipeline
+    if (specializeTexture) {
+        std::cout << "Creating texture pipeline\n";
+        textureVariant = createVariant(0u);
+    }
+
+    // Restore default specialization
+    capacities[21] = 0xffffffffu;
+
+    // Presentation pipeline
     presentationPipeline = new GraphicsPipeline(device, swapChain->getRenderPass(), descriptorSetLayout, UNIFY_SHADER_DIR "/present_vert.spv", UNIFY_SHADER_DIR "/present_frag.spv", false);
+    std::cout << "Material specialisation: " << (specializeMaterials ? "ON" : "OFF") << '\n';
+    std::cout << "Texture specialisation: " << (specializeTexture ? "ON" : "OFF") << '\n';
+    
     createCommandPool();
     createElementBuffers();
     createMaterialBuffer();
@@ -542,6 +579,8 @@ void Application::updateElementBuffer() {
     materialDisturbanceParameters.clear();
     blendedDisturbanceParameters.clear();
 
+    drawPipelines.resize(EM.count());
+
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
 
@@ -553,6 +592,23 @@ void Application::updateElementBuffer() {
         }
         else {
             throw std::runtime_error("Invalid element surface type!");
+        }
+
+        // Resolve material pipeline
+        drawPipelines[i] = pipeline;
+        if (materialVariants[0]) {
+            uint32_t a = data.surfaceID;
+            uint32_t b = a;
+            if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+                const auto& map = matMaps[data.surfaceID];
+                a = map.baseMaterial;
+                b = map.patchMaterial;
+            }
+            const auto type = materials.at(a).type;
+            const uint32_t t = static_cast<uint32_t>(type);
+            if (t < materialVariants.size() && materials.at(b).type == type) {
+                drawPipelines[i] = materialVariants[t];
+            }
         }
 
         prepareRipples(data);
@@ -905,11 +961,11 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
     scissor.extent = swapChain->getExtent();
 
     activeBackdropSlot = currentFrame * backdropSlotsPerFrame;
-    auto bindMaterialPipeline = [&]() {
-        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getGraphicsPipeline());
+    auto bindMaterialPipeline = [&](GraphicsPipeline* selected) {
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, selected->getGraphicsPipeline());
         vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
         vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, selected->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
     recordFieldGeneration(commandBuffer);
@@ -933,7 +989,7 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
 
     // Render original background
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-    bindMaterialPipeline();
+    bindMaterialPipeline(textureVariant ? textureVariant : pipeline);
     vkCmdDraw(commandBuffer, 4, 1, 0, 0);
     vkCmdEndRenderPass(commandBuffer);
     markGPUStage(commandBuffer, "Background rendering");
@@ -1077,8 +1133,13 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
             }
         }
         vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-        bindMaterialPipeline();
+        GraphicsPipeline* boundPipeline = nullptr;
         for (uint32_t index : layer.elements) {
+            GraphicsPipeline* selected = drawPipelines[index];
+            if (selected != boundPipeline) {
+                bindMaterialPipeline(selected);
+                boundPipeline = selected;
+            }
             vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
         }
         vkCmdEndRenderPass(commandBuffer);
@@ -3030,6 +3091,18 @@ void Application::cleanup() {
     }
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     if (surfaceCacheEnabled) destroySurfaceCache();
+    for (auto*& variant : materialVariants) {
+        if (!variant) continue;
+        variant->DeletePipeline(device);
+        delete variant;
+        variant = nullptr;
+    }
+    if (textureVariant) {
+        textureVariant->DeletePipeline(device);
+        delete textureVariant;
+        textureVariant = nullptr;
+    }
+    drawPipelines.clear();
     pipeline->DeletePipeline(device);
     vkDestroyRenderPass(device->getDevice(), sceneRenderPass, nullptr);
     vkDestroyRenderPass(device->getDevice(), sceneLoadRenderPass, nullptr);
