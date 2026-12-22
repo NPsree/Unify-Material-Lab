@@ -401,7 +401,9 @@ int main() {
     viewport.setGeometry({
         .thickness = 55.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2
+        .edgeSharpness = 2,
+        .exponentX = 5.5f,
+        .exponentY = 3.25f
     });
 
     navigation.setGeometry({

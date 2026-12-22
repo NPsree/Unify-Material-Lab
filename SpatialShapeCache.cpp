@@ -29,7 +29,8 @@ void Application::createSpatialShapeCache() {
             if (!std::isfinite(G.exponents.x) || !std::isfinite(G.exponents.y)) continue;
             if (G.exponents.x < 1.0f || G.exponents.y < 1.0f) continue;
             if (G.exponents.x > 1024.0f || G.exponents.y > 1024.0f) continue;
-
+            
+            if (G.exponents.x != std::floor(G.exponents.x) || G.exponents.y != std::floor(G.exponents.y)) continue;
             glm::uvec2 n(G.exponents);
 
             auto existing = std::find_if(spatialShapeParameters.begin(), spatialShapeParameters.end(), [&](const SpatialShapeParameters& P) {

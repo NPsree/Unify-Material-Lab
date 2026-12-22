@@ -19,7 +19,7 @@ float blurPower;
 const float blurScale = 1.0;
 
 // Lens profile
-uvec2 shapeExponent;
+vec2 shapeExponent;
 vec2 shapeGradientScale;
 
 float b;

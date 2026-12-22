@@ -4,9 +4,9 @@
 const float SHAPE_COORD_MAX = 1.25;
 const uint SHAPE_EXPONENT_COUNT = 32u;
 
-float shapePower(float s, uint exponent) {
-    if (exponent == 0u) return sign(s);
-    return sign(s) * pow(abs(s), float(exponent));
+float shapePower(float s, float exponent) {
+    if (exponent == 0.0) return sign(s);
+    return sign(s) * pow(abs(s), exponent);
 }
 
 #endif

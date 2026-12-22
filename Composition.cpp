@@ -363,8 +363,6 @@ float Application::getMaximumSurfaceHeight(const ElementGPU& E, float b) const {
     const float n_z = E.geometryLens.y;
 
     if (!std::isfinite(b) || b <= 0.0f || !std::isfinite(n_z) || n_z <= 0.0f) return infinity;
-    if (E.geometryProfile.y > 0.0f && std::fmod(E.geometryProfile.y, 2.0f) != 0.0f) return infinity;
-    if (E.geometryProfile.z > 0.0f && std::fmod(E.geometryProfile.z, 2.0f) != 0.0f) return infinity;
     float R_max = getRippleMagnitudeBound(E);
 
     if (!std::isfinite(R_max)) return infinity;

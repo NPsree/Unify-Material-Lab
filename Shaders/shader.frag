@@ -237,7 +237,7 @@ void main() {
     shapeGradientScale = fragLens.xy;
     b = fragLens.z;
     invBlurLength = fragLens.w;
-    shapeExponent = uvec2(fragProfile.xy);
+    shapeExponent = fragProfile.xy;
     edgeBlendWidth = fragProfile.z;
     invPanelLength = fragProfile.w;
     geometryInverse = fragGeometryInverse;

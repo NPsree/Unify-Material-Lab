@@ -33,7 +33,22 @@ Function shape(vec2 point) {
     float u2 = u * u;
     float v2 = v * v;
 
-    float value = d * (u_nx1 * u + v_ny1 * v) + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;
+    const float k = 0.5;
+
+    float radial = u_nx1 * u + v_ny1 * v;
+    float Q = radial / f;
+
+    if (k != 1.0) {
+        float factor = pow(max(Q, 0.00000001), k - 1.0);
+
+        radial *= factor;
+        u_nx1  *= k * factor;
+        v_ny1  *= k * factor;
+    }
+
+    float value = d * radial + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;
+
+    // float value = d * (u_nx1 * u + v_ny1 * v) + l * (ct * u2 * u + st * v2 * v) + c * (ct * u + st * v) + f;
 
     float delx = shapeGradientScale.x * u_nx1 + (3.0 * l * ct * u2 + c * ct) * geometryInverse.x;
     float dely = shapeGradientScale.y * v_ny1 + (3.0 * l * st * v2 + c * st) * geometryInverse.y;
