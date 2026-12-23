@@ -23,4 +23,5 @@ struct SurfaceData {
 
     float fieldValue;
     float opacity;
+    float edgeDistance;
 };

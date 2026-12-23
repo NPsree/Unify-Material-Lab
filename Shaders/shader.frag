@@ -208,6 +208,47 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Material/shading.glsl"
 #include "Include/Mode/spectralHeatmap.glsl"
 
+float velvetPile(uint id) {
+    MaterialGPU m = loadMaterial(id);
+    if (m.info.x != MATERIAL_PAPER) return 0.0;
+    return m.surface.z * smoothstep(0.0, 0.85, m.surface.w);
+}
+
+void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
+    // Skip pipelines without paper
+    if ((MATERIAL_MASK & 8u) == 0u) return;
+
+    // Restrict evaluation to the silhouette
+    float dist = S.edgeDistance;
+    if (dist <= -2.5 || dist >= edgeBlendWidth) return;
+
+    // Material-dependent fibre density
+    float base = velvetPile(M.baseMaterial);
+    float top = M.baseMaterial == M.patchMaterial ? base : velvetPile(M.patchMaterial);
+    float pile = mix(base, top, coverage);
+    if (pile <= 0.0) return;
+
+    // Project onto the silhouette
+    vec2 outward = S.normal.xy / max(length(S.normal.xy), 1e-5);
+    vec2 root = S.position.xy + 0.5 * panelSize + outward * dist;
+
+    // Sample the cached fibre field
+    vec2 texSize = vec2(textureSize(fibreMap, 0));
+    float noise = textureLod(fibreMap, root / texSize, 0.0).w;
+    float tuft = clamp(0.5 + 0.8 * noise, 0.0, 1.0);
+
+    // Fibre length and opacity
+    float reach = mix(0.65, 2.5, tuft * tuft);
+    float density = mix(0.32, 0.58, tuft);
+    float extra = (qt_Opacity - S.opacity) * density * smoothstep(-reach, 0.65, dist);
+    if (extra <= 0.0) return;
+
+    // Preserve non-fibrous material coverage
+    float alpha = S.opacity + extra * pile;
+    coverage = clamp(coverage * (S.opacity + extra * top) / alpha, 0.0, 1.0);
+    S.opacity = alpha;
+}
+
 void main() {
 
 #ifdef UNIFY_SHADER_PROFILE
@@ -262,8 +303,12 @@ void main() {
 
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
-    if (S.fieldValue <= 0.0) {
-        PROFILE_STORE(); 
+    if (SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
+        addVelvetFuzz(S, M, coverage);
+    }
+
+    if (S.fieldValue <= 0.0 && S.opacity <= 0.0) {
+        PROFILE_STORE();
         discard;
     }
 

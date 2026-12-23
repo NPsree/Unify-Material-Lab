@@ -478,23 +478,23 @@ int main() {
                 .grain = 0.035f,
                 .environmentStrength = 4.0f,
                 .fibres = 1.0f,
-                .sheen = (velvetDemo && velvetDemo[0] == '1') ? 0.85f : 0.0f
+                .sheen = (velvetDemo && velvetDemo[0] == '1') ? 2.85f : 0.0f
             },
             .roughness = 0.9f
         });
 
         viewport.setGeometry({
-            .thickness = 72.0f,
+            .thickness = 93.0f,
             .heightExponent = 2.0f,
-            .edgeSharpness = 2.0f,
+            .edgeSharpness = 3.0f,
             .curvature = 1.0f
         });
 
         titlebar.setGeometry({
-            .thickness = 14.0f,
+            .thickness = 60.0f,
             .heightExponent = 2.0f,
             .edgeSharpness = 2.0f,
-            .curvature = 2.0f
+            .curvature = 0.75f
         });
 
         viewport.setMaterial(paper);

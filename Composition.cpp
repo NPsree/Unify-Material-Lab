@@ -266,13 +266,29 @@ float Application::getDrawPadding(const ElementGPU& E, const PreparedGeometry& G
         deformationBound += std::max(baseBound, patchBound);
         if (map.emboss.enabled) deformationBound += std::max(map.emboss.e_f, 0.0f);
     }
-    if (!rippleActive && deformationBound <= 0.0f) return 0.0f;
+
+    // Fuzz
+    auto hasFuzz = [&](MaterialID id) {
+        const auto& material = materials[id];
+        return material.type == MaterialType::Paper && material.paper.sheen > 0.0f && material.paper.fibres > 0.0f;
+    };
+    bool fuzzy = false;
+    if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
+        fuzzy = hasFuzz(E.surfaceID);
+    }
+    else {
+        const auto& map = matMaps[E.surfaceID];
+        fuzzy = hasFuzz(map.baseMaterial) || hasFuzz(map.patchMaterial);
+    }
+    float fuzzPadding = fuzzy ? 4.0f : 0.0f;
+
+    if (!rippleActive && deformationBound <= 0.0f) return fuzzPadding;
     float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / GEOMETRY_F;
     expansionFactor = std::max(expansionFactor, 1.0f);
     float k = E.geometryProfile.w;
     glm::vec2 maxExtent = G.halfExtent * glm::pow(glm::vec2(expansionFactor), glm::vec2(1.0f) / (k * G.exponents));
     glm::vec2 expansion = maxExtent - G.panelSize * 0.5f;
-    return std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
+    return fuzzPadding + std::max(0.0f, std::ceil(std::max(expansion.x, expansion.y)) + 1.0f);
 }
 
 glm::vec4 Application::getDrawBounds(const ElementGPU& E) const {
