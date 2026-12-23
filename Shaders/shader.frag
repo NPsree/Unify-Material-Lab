@@ -215,12 +215,16 @@ float velvetPile(uint id) {
 }
 
 void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
+    const float fuzzLength = 9.0;
+    const float fuzzDensity = 3.5;
+    const float fuzzBend = 8.5;
+    
     // Skip pipelines without paper
     if ((MATERIAL_MASK & 8u) == 0u) return;
 
     // Restrict evaluation to the silhouette
     float dist = S.edgeDistance;
-    if (dist <= -2.5 || dist >= edgeBlendWidth) return;
+    if (dist <= -fuzzLength || dist >= edgeBlendWidth) return;
 
     // Material-dependent fibre density
     float base = velvetPile(M.baseMaterial);
@@ -232,15 +236,34 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
     vec2 outward = S.normal.xy / max(length(S.normal.xy), 1e-5);
     vec2 root = S.position.xy + 0.5 * panelSize + outward * dist;
 
-    // Sample the cached fibre field
+    // Fibre coordinates
     vec2 texSize = vec2(textureSize(fibreMap, 0));
-    float noise = textureLod(fibreMap, root / texSize, 0.0).w;
-    float tuft = clamp(0.5 + 0.8 * noise, 0.0, 1.0);
+    vec2 tangent = vec2(-outward.y, outward.x);
+    float t = clamp(-dist / fuzzLength, 0.0, 1.0);
 
-    // Fibre length and opacity
-    float reach = mix(0.65, 2.5, tuft * tuft);
-    float density = mix(0.32, 0.58, tuft);
-    float extra = (qt_Opacity - S.opacity) * density * smoothstep(-reach, 0.65, dist);
+    // Local fibre orientation
+    float lean = textureLod(fibreMap, (root / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
+
+    // Progressive fibre bending
+    vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * t) * fuzzBend;
+
+    // Individual fibre variation
+    float noise = textureLod(fibreMap, bentRoot / texSize, 0.0).w;
+    float tuft = 0.5 + 0.5 * noise;
+    float reach = mix(0.4, 1.0, tuft) * fuzzLength;
+
+    // Dense underlying pile
+    float undercoat = 0.49 * smoothstep(-0.5 * fuzzLength, 0.55, dist);
+
+    // Longer, softer fibre tips
+    float tips = mix(0.16, 0.35, tuft) * smoothstep(-reach, 0.35, dist);
+
+    // Combined coverage
+    float fringe = undercoat + (1.0 - undercoat) * tips;
+
+    // Density adjustment
+    fringe = 1.0 - pow(1.0 - fringe, fuzzDensity);
+    float extra = (qt_Opacity - S.opacity) * fringe;
     if (extra <= 0.0) return;
 
     // Preserve non-fibrous material coverage

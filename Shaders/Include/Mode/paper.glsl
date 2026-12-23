@@ -50,10 +50,13 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
         vec2 p = S.position.xy + 0.5 * panelSize;
 
         // Fibre orientation field
-        vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * p;
-        float a = napNoise(q / vec2(95.0, 48.0));
-        float b = napNoise(q / vec2(52.0, 110.0) + vec2(137.0, 251.0));
-        vec2 nap = vec2(0.45 + 0.55 * a, 0.45 * b);
+        vec2 bend = sin(mat2(0.011, -0.026, 0.023, 0.009) * p);
+        vec2 q = p + 22.0 * bend;
+        vec2 u = mat2(0.8, 0.6, -0.6, 0.8) * q;
+        vec2 v = mat2(0.94, -0.342, 0.342, 0.94) * q;
+        float a = napNoise(u / vec2(105.0, 58.0));
+        float b = napNoise(v / vec2(48.0, 82.0) + vec2(137.0, 251.0));
+        vec2 nap = vec2(0.42 + 0.30 * (a + b), 0.25 * (a - b));
 
         // Directional sheen
         vec3 pileNormal = normalize(N + vec3(nap * N.z * N.z, 0.0));
