@@ -467,6 +467,7 @@ int main() {
 
     // Paper showcase
     const char* paperDemo = std::getenv("UNIFY_PAPER");
+    const char* velvetDemo = std::getenv("UNIFY_VELVET");
 
     if (paperDemo && (std::strcmp(paperDemo, "1") == 0 || std::strcmp(paperDemo, "2") == 0)) {
         MaterialID paper = app.createMaterial({
@@ -474,15 +475,16 @@ int main() {
             .paper = {
                 .startColour = {0.24f, 0.018f, 0.038f},
                 .endColour = {0.055f, 0.003f, 0.009f},
-                .grain = 0.045f,
+                .grain = 0.035f,
                 .environmentStrength = 4.0f,
-                .fibres = 1.0f
+                .fibres = 1.0f,
+                .sheen = (velvetDemo && velvetDemo[0] == '1') ? 0.85f : 0.0f
             },
             .roughness = 0.9f
         });
 
         viewport.setGeometry({
-            .thickness = 14.0f,
+            .thickness = 72.0f,
             .heightExponent = 2.0f,
             .edgeSharpness = 2.0f,
             .curvature = 1.0f

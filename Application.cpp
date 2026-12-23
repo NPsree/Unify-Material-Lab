@@ -2804,7 +2804,7 @@ void Application::createMaterialBuffer() {
             const auto& B = paper.endColour;
             data.opticalA = glm::vec4(A[0], A[1], A[2], std::clamp(paper.grain, 0.0f, 1.0f));
             data.opticalB = glm::vec4(B[0], B[1], B[2], std::max(paper.environmentStrength, 0.0f));
-            data.surface = glm::vec4(material.roughness, 0.0f, std::clamp(paper.fibres, 0.0f, 1.0f), 0.0f);
+            data.surface = glm::vec4(material.roughness, 0.0f, std::clamp(paper.fibres, 0.0f, 1.0f), std::clamp(paper.sheen, 0.0f, 1.0f));
         }
 
         if (material.type == MaterialType::Metal) {

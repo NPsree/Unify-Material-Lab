@@ -222,7 +222,7 @@ void Application::createBlurPipeline() {
     createFilter(UNIFY_SHADER_DIR "/irradiance.spv", irradiancePipeline);
     createFilter(UNIFY_SHADER_DIR "/fibres.spv", fibrePipeline);
 
-    bakeMaterialMap(irradianceTexture, {64, 32}, irradiancePipeline, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+    bakeMaterialMap(irradianceTexture, {64, 64}, irradiancePipeline, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
     bakeMaterialMap(fibreTexture, {512, 512}, fibrePipeline, VK_SAMPLER_ADDRESS_MODE_REPEAT);
 
     vkDestroyPipeline(logicalDevice, irradiancePipeline, nullptr);

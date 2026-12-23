@@ -15,6 +15,8 @@ void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     ivec2 size = imageSize(dst);
 
+    size.y /= 2;
+
     if (any(greaterThanEqual(p, size))) return;
 
     vec3 N = direction((vec2(p) + 0.5) / vec2(size));
@@ -23,7 +25,10 @@ void main() {
 
     ivec2 grid = textureSize(sky, level);
 
+    float nv = max(N.z, 0.0);
+
     vec4 sum = vec4(0.0);
+    vec4 velvet = vec4(0.0);
 
     for (int y = 0; y < grid.y; ++y) {
         float v = (float(y) + 0.5) / float(grid.y);
@@ -33,11 +38,33 @@ void main() {
         for (int x = 0; x < grid.x; ++x) {
             float u = (float(x) + 0.5) / float(grid.x);
 
-            float w = area * max(dot(N, direction(vec2(u, v))), 0.0);
+            vec3 L = direction(vec2(u, v));
 
-            sum += vec4(texelFetch(sky, ivec2(x, y), level).rgb, 1.0) * w;
+            float nl = max(dot(N, L), 0.0);
+
+            if (nl <= 0.0) continue;
+
+            // Velvet distribution and visibility
+            vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+
+            float nh = clamp(dot(N, H), 0.0, 1.0);
+
+            float s2 = 1.0 - nh * nh;
+
+            float k = s2 * s2 * s2 / max(nl + nv - nl * nv, 1e-5);
+
+            // Shared environment sample
+            vec4 sampleLight = vec4(texelFetch(sky, ivec2(x, y), level).rgb, 1.0);
+
+            vec4 weighted = sampleLight * (area * nl);
+
+            sum += weighted;
+            velvet += weighted * k;
         }
     }
 
-    imageStore(dst, p, vec4(sum.rgb / max(sum.a, 1e-8), 1.0));
+    float scale = 1.0 / max(sum.a, 1e-8);
+
+    imageStore(dst, p, vec4(sum.rgb * scale, 1.0));
+    imageStore(dst, p + ivec2(0, size.y), velvet * scale);
 }

@@ -60,6 +60,7 @@ struct PaperProperties {
     float grain = 0.025f;
     float environmentStrength = 4.0f;
     float fibres = 0.65f;
+    float sheen = 0.0f;
 };
 
 struct MaterialProperties {
