@@ -1996,7 +1996,8 @@ void Application::createDescriptorSetLayout() {
     surfaceBinding.binding = 33;
     bindings.push_back(surfaceBinding);
     bindings.push_back({34, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
-
+    bindings.push_back({35, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    bindings.push_back({36, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     for (auto& binding : bindings) {
         switch (binding.binding) {
             case 0: case 1: case 8: case 9: case 17: case 18: case 19:
@@ -2056,7 +2057,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 21;
+    poolSizes[2].descriptorCount = setCount * 23;
     poolSizes[3] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, setCount};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -2328,6 +2329,10 @@ void Application::createDescriptorSets() {
             outputWrite.pImageInfo = &outputInfo;
             vkUpdateDescriptorSets(device->getDevice(), 1, &outputWrite, 0, nullptr);
         }
+
+        // Irradiance and Fibre Textures
+        bindOptionalCache(35, irradianceTexture);
+        bindOptionalCache(36, fibreTexture);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
@@ -2799,7 +2804,7 @@ void Application::createMaterialBuffer() {
             const auto& B = paper.endColour;
             data.opticalA = glm::vec4(A[0], A[1], A[2], std::clamp(paper.grain, 0.0f, 1.0f));
             data.opticalB = glm::vec4(B[0], B[1], B[2], std::max(paper.environmentStrength, 0.0f));
-            data.surface = glm::vec4(material.roughness, 0.0f, 0.0f, 0.0f);
+            data.surface = glm::vec4(material.roughness, 0.0f, std::clamp(paper.fibres, 0.0f, 1.0f), 0.0f);
         }
 
         if (material.type == MaterialType::Metal) {
@@ -3140,6 +3145,8 @@ void Application::cleanup() {
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);
+    destroyTexture(irradianceTexture);
+    destroyTexture(fibreTexture);
     destroyElementBuffers();
     destroyThinFilmPipeline();
     destroyThinFilmCache();

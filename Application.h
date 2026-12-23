@@ -252,6 +252,8 @@ private:
     // Media Textures
     Texture backgroundTexture;
     Texture environmentTexture; 
+    Texture irradianceTexture{};
+    Texture fibreTexture{};
     std::vector<Texture> backdropTextures;
     VkDescriptorSetLayout blurSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout blurLayout = VK_NULL_HANDLE;
@@ -538,6 +540,7 @@ private:
     void destroyBlurDescriptors();
     bool recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
+    void bakeMaterialMap(Texture& target, VkExtent2D extent, VkPipeline pipeline, VkSamplerAddressMode addressV);
 
     // Procedural Field Cache Methods
     void createFieldCache();

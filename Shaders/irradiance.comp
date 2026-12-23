@@ -1,0 +1,43 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D sky;
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2D dst;
+
+vec3 direction(vec2 uv) {
+    vec2 a = (uv - 0.5) * vec2(6.28318530718, 3.14159265359);
+
+    return vec3(sin(a.x) * cos(a.y), sin(a.y), cos(a.x) * cos(a.y));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+
+    if (any(greaterThanEqual(p, size))) return;
+
+    vec3 N = direction((vec2(p) + 0.5) / vec2(size));
+
+    int level = max(textureQueryLevels(sky) - 8, 0);
+
+    ivec2 grid = textureSize(sky, level);
+
+    vec4 sum = vec4(0.0);
+
+    for (int y = 0; y < grid.y; ++y) {
+        float v = (float(y) + 0.5) / float(grid.y);
+
+        float area = sin(3.14159265359 * v);
+
+        for (int x = 0; x < grid.x; ++x) {
+            float u = (float(x) + 0.5) / float(grid.x);
+
+            float w = area * max(dot(N, direction(vec2(u, v))), 0.0);
+
+            sum += vec4(texelFetch(sky, ivec2(x, y), level).rgb, 1.0) * w;
+        }
+    }
+
+    imageStore(dst, p, vec4(sum.rgb / max(sum.a, 1e-8), 1.0));
+}

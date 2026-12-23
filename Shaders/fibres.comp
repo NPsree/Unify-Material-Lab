@@ -1,0 +1,53 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2D dst;
+
+float rnd(ivec2 cell, uint seed) {
+    uint h = uint(cell.x) * 0x8da6b343u ^ uint(cell.y) * 0xd8163841u ^ seed;
+
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    h *= 0x846ca68bu;
+    h ^= h >> 16;
+
+    return float(h >> 8) / 16777216.0;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+
+    if (any(greaterThanEqual(p, size))) return;
+
+    vec2 pos = vec2(p) + 0.5;
+
+    ivec2 grid = size / 4;
+
+    vec3 f = vec3(0.0);
+
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            ivec2 c = p / 4 + ivec2(x, y);
+            ivec2 id = (c + grid) % grid;
+
+            vec2 d = pos - 4.0 * (vec2(c) + vec2(rnd(id, 1u), rnd(id, 2u)));
+
+            float a = 3.14159265 * rnd(id, 3u);
+
+            vec2 T = vec2(cos(a), sin(a)) / mix(2.1, 3.95, rnd(id, 4u));
+            vec2 B = normalize(vec2(-T.y, T.x)) / 0.95;
+
+            vec2 q = vec2(dot(d, T), dot(d, B));
+
+            float h = max(1.0 - dot(q, q), 0.0);
+
+            f.xy -= 4.0 * h * (q.x * T + q.y * B);
+            f.z += h * h * (2.0 * rnd(id, 5u) - 1.0);
+        }
+    }
+
+    imageStore(dst, p, vec4(f, 2.0 * rnd(p, 71u) - 1.0));
+}

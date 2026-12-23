@@ -176,45 +176,57 @@ void Application::createBlurPipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &blurLayout));
 
-    std::ifstream file(UNIFY_SHADER_DIR "/blur.spv", std::ios::ate | std::ios::binary);
+    auto createFilter = [&](const char* path, VkPipeline& pipeline) {
+        std::ifstream file(path, std::ios::ate | std::ios::binary);
 
-    if (!file)
-        throw std::runtime_error("Failed to open blur.spv!");
+        if (!file) throw std::runtime_error(std::string("Failed to open shader: ") + path);
 
-    auto size = static_cast<std::streamsize>(file.tellg());
+        auto size = static_cast<std::streamsize>(file.tellg());
 
-    if (size <= 0 || size % 4 != 0)
-        throw std::runtime_error("Invalid blur shader size!");
+        if (size <= 0 || size % 4 != 0) throw std::runtime_error("Invalid compute shader size!");
 
-    std::vector<uint32_t> code(static_cast<size_t>(size) / sizeof(uint32_t));
+        std::vector<uint32_t> code(static_cast<size_t>(size) / sizeof(uint32_t));
 
-    file.seekg(0);
+        file.seekg(0);
 
-    if (!file.read(reinterpret_cast<char*>(code.data()), size))
-        throw std::runtime_error("Failed to read blur shader!");
+        if (!file.read(reinterpret_cast<char*>(code.data()), size)) throw std::runtime_error("Failed to read compute shader!");
 
-    file.close();
+        VkShaderModuleCreateInfo moduleInfo{};
+        moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+        moduleInfo.codeSize = static_cast<size_t>(size);
+        moduleInfo.pCode = code.data();
 
-    VkShaderModuleCreateInfo moduleInfo{};
-    moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    moduleInfo.codeSize = static_cast<size_t>(size);
-    moduleInfo.pCode = code.data();
+        VkShaderModule module;
+        check(vkCreateShaderModule(logicalDevice, &moduleInfo, nullptr, &module));
 
-    VkShaderModule module;
-    check(vkCreateShaderModule(logicalDevice, &moduleInfo, nullptr, &module));
+        VkComputePipelineCreateInfo pipelineInfo{};
+        pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+        pipelineInfo.layout = blurLayout;
+        pipelineInfo.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        pipelineInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        pipelineInfo.stage.module = module;
+        pipelineInfo.stage.pName = "main";
 
-    VkComputePipelineCreateInfo pipelineInfo{};
-    pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-    pipelineInfo.layout = blurLayout;
-    pipelineInfo.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    pipelineInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-    pipelineInfo.stage.module = module;
-    pipelineInfo.stage.pName = "main";
+        VkResult result = vkCreateComputePipelines(logicalDevice, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline);
 
-    check(vkCreateComputePipelines(logicalDevice, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &blurPipeline));
+        vkDestroyShaderModule(logicalDevice, module, nullptr);
 
-    vkDestroyShaderModule(logicalDevice, module, nullptr);
+        check(result);
+    };
 
+    createFilter(UNIFY_SHADER_DIR "/blur.spv", blurPipeline);
+
+    VkPipeline irradiancePipeline = VK_NULL_HANDLE;
+    VkPipeline fibrePipeline = VK_NULL_HANDLE;
+
+    createFilter(UNIFY_SHADER_DIR "/irradiance.spv", irradiancePipeline);
+    createFilter(UNIFY_SHADER_DIR "/fibres.spv", fibrePipeline);
+
+    bakeMaterialMap(irradianceTexture, {64, 32}, irradiancePipeline, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+    bakeMaterialMap(fibreTexture, {512, 512}, fibrePipeline, VK_SAMPLER_ADDRESS_MODE_REPEAT);
+
+    vkDestroyPipeline(logicalDevice, irradiancePipeline, nullptr);
+    vkDestroyPipeline(logicalDevice, fibrePipeline, nullptr);
 }
 
 void Application::destroyBlurPipeline() {
@@ -604,4 +616,128 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         markGPUStage(commandBuffer, passNames[index]);
     }
     return backdropUpdated;
+}
+
+void Application::bakeMaterialMap(Texture& target, VkExtent2D extent, VkPipeline pipeline, VkSamplerAddressMode addressV) {
+    VkDevice logicalDevice = device->getDevice();
+
+    auto check = [](VkResult result) {
+        if (result != VK_SUCCESS) throw std::runtime_error("Material map generation failed: " + std::to_string(result));
+    };
+
+    target = createStorageTexture(extent);
+
+    VkSamplerCreateInfo sampler{};
+    sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    sampler.magFilter = VK_FILTER_LINEAR;
+    sampler.minFilter = VK_FILTER_LINEAR;
+    sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    sampler.addressModeV = addressV;
+    sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler.maxLod = 0.0f;
+
+    check(vkCreateSampler(logicalDevice, &sampler, nullptr, &target.sampler));
+
+    std::array<VkDescriptorPoolSize, 2> sizes{};
+
+    sizes[0] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+    sizes[1] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1};
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.maxSets = 1;
+    poolInfo.poolSizeCount = 2;
+    poolInfo.pPoolSizes = sizes.data();
+
+    VkDescriptorPool pool;
+    check(vkCreateDescriptorPool(logicalDevice, &poolInfo, nullptr, &pool));
+
+    VkDescriptorSetAllocateInfo allocation{};
+    allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocation.descriptorPool = pool;
+    allocation.descriptorSetCount = 1;
+    allocation.pSetLayouts = &blurSetLayout;
+
+    VkDescriptorSet set;
+    check(vkAllocateDescriptorSets(logicalDevice, &allocation, &set));
+
+    VkDescriptorImageInfo src{};
+    src.sampler = environmentTexture.sampler;
+    src.imageView = environmentTexture.view;
+    src.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    VkDescriptorImageInfo dst{};
+    dst.imageView = target.view;
+    dst.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+
+    std::array<VkWriteDescriptorSet, 2> writes{};
+
+    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[0].dstSet = set;
+    writes[0].dstBinding = 0;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[0].descriptorCount = 1;
+    writes[0].pImageInfo = &src;
+
+    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[1].dstSet = set;
+    writes[1].dstBinding = 1;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    writes[1].descriptorCount = 1;
+    writes[1].pImageInfo = &dst;
+
+    vkUpdateDescriptorSets(logicalDevice, 2, writes.data(), 0, nullptr);
+
+    VkCommandBufferAllocateInfo commandInfo{};
+    commandInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    commandInfo.commandPool = commandPool;
+    commandInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    commandInfo.commandBufferCount = 1;
+
+    VkCommandBuffer cmd;
+    check(vkAllocateCommandBuffers(logicalDevice, &commandInfo, &cmd));
+
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    check(vkBeginCommandBuffer(cmd, &beginInfo));
+
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = target.image;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, blurLayout, 0, 1, &set, 0, nullptr);
+
+    vkCmdDispatch(cmd, (extent.width + 7u) / 8u, (extent.height + 7u) / 8u, 1);
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    check(vkEndCommandBuffer(cmd));
+
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd;
+
+    check(vkQueueSubmit(device->getGraphicsQueue(), 1, &submit, VK_NULL_HANDLE));
+    check(vkQueueWaitIdle(device->getGraphicsQueue()));
+
+    vkFreeCommandBuffers(logicalDevice, commandPool, 1, &cmd);
+    vkDestroyDescriptorPool(logicalDevice, pool, nullptr);
 }

@@ -130,6 +130,8 @@ compile_shader(disturbance.comp disturbance_lattice.spv -DUNIFY_TEMPORAL_MARBLE=
 compile_shader(blendedDisturbance.comp blendedDisturbance.spv)
 compile_shader(emboss.comp emboss.spv)
 compile_shader(surface.comp surface.spv)
+compile_shader(irradiance.comp irradiance.spv)
+compile_shader(fibres.comp fibres.spv)
 
 add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/vert.spv"
@@ -151,6 +153,8 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/blendedDisturbance.spv"
     "${SHADER_BINARY_DIR}/emboss.spv"
     "${SHADER_BINARY_DIR}/surface.spv"
+    "${SHADER_BINARY_DIR}/irradiance.spv"
+    "${SHADER_BINARY_DIR}/fibres.spv"
 )
 
 add_dependencies(unify-material-lab unify-shaders)

@@ -57,8 +57,9 @@ struct PaperProperties {
     std::array<float, 3> startColour = {0.96f, 0.88f, 0.72f};
     std::array<float, 3> endColour = {0.66f, 0.37f, 0.28f};
 
-    float grain = 0.045f;
-    float environmentStrength = 0.35f;
+    float grain = 0.025f;
+    float environmentStrength = 4.0f;
+    float fibres = 0.65f;
 };
 
 struct MaterialProperties {

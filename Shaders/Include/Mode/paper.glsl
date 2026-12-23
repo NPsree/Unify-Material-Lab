@@ -1,31 +1,31 @@
+layout(set = 0, binding = 35) uniform sampler2D irradianceMap;
+layout(set = 0, binding = 36) uniform sampler2D fibreMap;
+
 vec3 shadePaper(SurfaceData S, MaterialGPU material) {
-    // Gradient
+    // Pigmentation
     vec2 uv = clamp(qt_TexCoord0, 0.0, 1.0);
 
-    float t = dot(uv, vec2(0.4, 0.6));
+    vec3 dye = mix(material.opticalA.rgb, material.opticalB.rgb, dot(uv, vec2(0.4, 0.6)));
 
-    vec3 dye = mix(material.opticalA.rgb, material.opticalB.rgb, t);
-
-    // Environmental lighting
     float roughness = clamp(material.surface.x, 0.0, 1.0);
+    float fibres = material.surface.z;
+    float grain = material.opticalA.w;
 
-    float lastMip = float(textureQueryLevels(environmentMap) - 1);
+    vec3 N = S.normal;
 
-    float lod = max(0.0, lastMip - mix(5.0, 2.0, roughness));
+    // Microscopic surface
+    if (fibres > 0.0 || grain > 0.0) {
+        vec2 p = S.position.xy + 0.5 * panelSize;
 
-    vec3 sky = textureLod(environmentMap, environmentUVUnit(S.normal), lod).rgb;
+        vec4 f = textureLod(fibreMap, p / vec2(textureSize(fibreMap, 0)), 0.0);
 
-    // Soft directional lighting
-    vec3 light = normalize(vec3(-0.55, -0.75, 0.85));
+        N = normalize(N - vec3(f.xy, 0.0) * (N.z * 0.32 * roughness * fibres));
 
-    float key = max(dot(S.normal, light), 0.0);
+        dye *= max(0.0, 1.0 + grain * f.w + 0.20 * fibres * f.z);
+    }
 
-    vec3 lighting = vec3(0.52 + 0.55 * key) + material.opticalB.w * sky;
+    // Diffuse environmental lighting
+    vec3 light = textureLod(irradianceMap, environmentUVUnit(N), 0.0).rgb;
 
-    // Surface grain
-    ivec2 pixel = ivec2(floor(uv * panelSize));
-
-    float grain = hash3D(ivec3(pixel, 0), 71u) * 2.0 - 1.0;
-
-    return dye * lighting * (1.0 + grain * material.opticalA.w);
+    return dye * light * material.opticalB.w;
 }

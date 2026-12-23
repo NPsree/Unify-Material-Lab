@@ -472,12 +472,13 @@ int main() {
         MaterialID paper = app.createMaterial({
             .type = MaterialType::Paper,
             .paper = {
-                .startColour = {0.96f, 0.87f, 0.68f},
-                .endColour = {0.64f, 0.28f, 0.21f},
-                .grain = 0.055f,
-                .environmentStrength = 0.35f
+                .startColour = {0.24f, 0.018f, 0.038f},
+                .endColour = {0.055f, 0.003f, 0.009f},
+                .grain = 0.045f,
+                .environmentStrength = 4.0f,
+                .fibres = 1.0f
             },
-            .roughness = 0.85f
+            .roughness = 0.9f
         });
 
         viewport.setGeometry({
@@ -485,6 +486,13 @@ int main() {
             .heightExponent = 2.0f,
             .edgeSharpness = 2.0f,
             .curvature = 1.0f
+        });
+
+        titlebar.setGeometry({
+            .thickness = 14.0f,
+            .heightExponent = 2.0f,
+            .edgeSharpness = 2.0f,
+            .curvature = 2.0f
         });
 
         viewport.setMaterial(paper);
@@ -500,14 +508,14 @@ int main() {
                 .boundaryBlendWidth = 1.0f,
                 .emboss = {
                     .enabled = true,
-                    .e_f = 0.0f,
-                    .e_o = 0.08f,
-                    .bevelWidth = 0.12f
+                    .e_f = 0.08f,
+                    .e_o = 0.0f,
+                    .bevelWidth = 0.32f
                 },
                 .marble = {
-                    .frequency = 3.5f,
+                    .frequency = 8.5f,
                     .veinWidth = 0.08f,
-                    .turbulence = 2.4f,
+                    .turbulence = 3.4f,
                     .speed = 0.035f,
                     .seed = 42
                 }
