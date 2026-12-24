@@ -326,9 +326,9 @@ int main() {
         .boundaryBlendWidth = 5.0f,
         .emboss = {
             .enabled = true,
-            .e_f = 0.1f,
-            .e_o = 0.0f,
-            .bevelWidth = 0.15f
+            .e_f = 0.0f,
+            .e_o = 0.03813f,//0.1752f,
+            .bevelWidth = 0.05f
         },
         .ladybug = {
             .frequency = 7.0f,

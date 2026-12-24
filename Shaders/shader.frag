@@ -250,16 +250,18 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     // Progressive fibre bending
     vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
 
-    // Resolve material at the fibre root
-    if (dist < 0.0 && M.baseMaterial != M.patchMaterial) {
-        vec2 delta = bentRoot - (S.position.xy + 0.5 * panelSize);
+    // Resolve material independently at the fibre root
+    float rootCoverage = coverage;
+    if (dist < edgeBlendWidth && M.baseMaterial != M.patchMaterial) {
+        vec2 sampleRoot = bentRoot - outward * (edgeBlendWidth + 1.0);
+        vec2 delta = sampleRoot - (S.position.xy + 0.5 * panelSize);
         vec2 rootUV = fragFieldUV + delta * fieldStep;
         vec3 fieldAtRoot = textureLod(fieldTexture, vec3(rootUV, float(fragElementID)), 0.0).rgb;
         MatMapSample R = M;
         R.field = Function(fieldAtRoot.x, fieldAtRoot.yz);
-        coverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));
+        rootCoverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));
     }
-    float pile = mix(base, top, coverage);
+    float pile = mix(base, top, rootCoverage);
     if (pile <= 0.0) return;
 
     // Individual fibre variation
@@ -287,7 +289,7 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
 
     // Preserve non-fibrous material coverage
     float alpha = S.opacity + extra * pile;
-    coverage = clamp(coverage * (S.opacity + extra * top) / alpha, 0.0, 1.0);
+    coverage = clamp((coverage * S.opacity + rootCoverage * extra * top) / max(alpha, 1e-6), 0.0, 1.0);
     S.opacity = alpha;
 }
 
