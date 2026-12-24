@@ -408,7 +408,7 @@ void main() {
 
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
-    if (fragElementID == 3u) {
+    if (fragElementID == 3u && fragLens.y == 2.0) {
         Coordinates C = materialCoordinates(S);
         vec3 colour = coordinateGrid(C.position);
         if (determinant(C.jacobian) <= 0.0) {

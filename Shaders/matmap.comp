@@ -10,7 +10,9 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/Geometry/rippleCoefficients.glsl"
 #include "Include/Geometry/ripple.glsl"
-#include "Include/Coordinates/deformation.glsl"
+#include "Include/Geometry/shapePower.glsl"
+#include "Include/Geometry/shapeProfile.glsl"
+#include "Include/Coordinates/surfaceCache.glsl"
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
@@ -24,6 +26,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray fieldTexture;
 layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
+layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
 layout(push_constant) uniform FieldParameters {
     uvec4 info;
@@ -31,10 +34,20 @@ layout(push_constant) uniform FieldParameters {
     vec4 domain;
     vec4 geometry;
     uvec4 target;
-    vec4 rippleSpatial;
-    vec4 rippleDerived;
-    vec4 restPower;
+    vec4 ripple;
+    vec4 profile;
+    vec4 bounds;
 } fieldParams;
+
+Function shape(vec2 point) {
+    float u = point.x * geometryInverse.x;
+    float v = point.y * geometryInverse.y;
+    float u_nx1 = shapePower(u, shapeExponent.x);
+    float v_ny1 = shapePower(v, shapeExponent.y);
+    return evaluateShapeProfile(u, v, u_nx1, v_ny1, fieldParams.target.x);
+}
+
+#include "Include/Coordinates/material.glsl"
 
 Function matMapRipple(vec2 p, vec2 fieldUV) {
     if (fieldParams.target.w == 0u) return ripple(p, fieldParams.target.yz);
@@ -42,16 +55,74 @@ Function matMapRipple(vec2 p, vec2 fieldUV) {
     return Function(eventField.x, eventField.yz);
 }
 
-Function anchoredField(vec2 uv, vec2 fieldUV, MatMapGPU map) {
-    if (fieldParams.target.z == 0u) return evaluateMatMapField(uv, map, true, false);
-    loadRippleProperties(fieldParams.rippleSpatial, fieldParams.rippleDerived);
+shared vec2 coordinateTile[100];
 
+vec2 mappedPosition(vec2 fieldUV) {
+    vec2 uv = fieldParams.domain.xy + fieldUV * fieldParams.domain.zw;
     vec2 p = (uv - 0.5) * panelSize;
-    Function R = matMapRipple(p, fieldUV);
-    Coordinates C = restCoordinates(p, R, fieldParams.restPower.xy, c_f / f);
-    vec2 restUV = C.position / panelSize + 0.5;
-    Function P = evaluateMatMapField(restUV, map, true, false);
+    vec2 restPosition = p;
 
+    if (fieldParams.target.z != 0u) {
+        Function R = matMapRipple(p, fieldUV);
+        vec2 power = vec2(1.0) / ((shapeExponent + vec2(1.0)) * shapeCurvature);
+        restPosition = materialRestPosition(p, R, power, c_f / f, c_d);
+    }
+
+    return cachedSurfacePosition(surfaceCoordinateTexture, restPosition, fieldParams.bounds.xy, fieldParams.target.x);
+}
+
+void prepareCoordinateTile(ivec2 extent) {
+    ivec2 origin = ivec2(gl_WorkGroupID.xy) * 8 - ivec2(1);
+    for (uint i = gl_LocalInvocationIndex; i < 100u; i += 64u) {
+        ivec2 offset = ivec2(int(i % 10u), int(i / 10u));
+        ivec2 pixel = clamp(origin + offset, ivec2(0), extent - ivec2(1));
+        vec2 fieldUV = (vec2(pixel) + 0.5) / vec2(extent);
+        coordinateTile[i] = mappedPosition(fieldUV);
+    }
+}
+
+Coordinates tileCoordinates(ivec2 pixel, ivec2 extent) {
+    ivec2 local = ivec2(gl_LocalInvocationID.xy) + ivec2(1);
+
+    int index = local.y * 10 + local.x;
+
+    vec2 position = coordinateTile[index];
+
+    vec2 left = coordinateTile[index - 1];
+    vec2 right = coordinateTile[index + 1];
+
+    vec2 top = coordinateTile[index - 10];
+    vec2 bottom = coordinateTile[index + 10];
+
+    vec2 texelSize = panelSize * fieldParams.domain.zw / vec2(extent);
+
+    float dx = pixel.x == 0 || pixel.x == extent.x - 1 ? 1.0 : 2.0;
+    float dy = pixel.y == 0 || pixel.y == extent.y - 1 ? 1.0 : 2.0;
+
+    vec2 Jx = (right - left) / (dx * texelSize.x);
+    vec2 Jy = (bottom - top) / (dy * texelSize.y);
+
+    return Coordinates(position, mat2(Jx, Jy));
+}
+
+Function anchoredField(ivec2 pixel, ivec2 extent, vec2 uv, vec2 fieldUV, MatMapGPU map) {
+    vec2 p = (uv - 0.5) * panelSize;
+    Coordinates C;
+
+    if (fieldParams.profile.w > 0.0) {
+        C = tileCoordinates(pixel, extent);
+    }
+    else if (fieldParams.target.z != 0u) {
+        Function R = matMapRipple(p, fieldUV);
+        vec2 power = vec2(1.0) / ((shapeExponent + vec2(1.0)) * shapeCurvature);
+        C = restCoordinates(p, R, power, c_f / f);
+    }
+    else {
+        return evaluateMatMapField(uv, map, true, false);
+    }
+
+    vec2 materialUV = C.position / panelSize + 0.5;
+    Function P = evaluateMatMapField(materialUV, map, true, false);
     return transformFunction(P, C);
 }
 
@@ -59,17 +130,36 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(fieldTexture);
 
-    if (any(greaterThanEqual(pixel, extent.xy))) return;
-    if (fieldParams.target.x >= uint(extent.z)) return;
-
     panelSize = fieldParams.geometry.xy;
     invPanelLength = fieldParams.geometry.z;
+
+    shapeExponent = fieldParams.profile.xy;
+    shapeCurvature = fieldParams.profile.z;
+
+    geometryInverse = vec4(fieldParams.bounds.zw, 0.0, 0.0);
+
+    if (fieldParams.target.z != 0u) {
+        vec2 spatial = fieldParams.ripple.xy;
+        float exponent = fieldParams.ripple.z;
+
+        loadRippleProperties(vec4(spatial, -2.0 * spatial), vec4(exponent, exponent - 1.0, 0.0, fieldParams.ripple.w));
+    }
+
+    if (fieldParams.profile.w > 0.0) {
+        prepareCoordinateTile(extent.xy);
+    }
+
+    barrier();
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+    if (fieldParams.target.x >= uint(extent.z)) return;
 
     vec2 fieldUV = (vec2(pixel) + 0.5) / vec2(extent.xy);
     vec2 uv = fieldParams.domain.xy + fieldUV * fieldParams.domain.zw;
 
     MatMapGPU map = MatMapGPU(fieldParams.info, fieldParams.pattern, vec4(0.0), vec4(0.0));
-    Function P = anchoredField(uv, fieldUV, map);
+
+    Function P = anchoredField(pixel, extent.xy, uv, fieldUV, map);
 
     imageStore(fieldTexture, ivec3(pixel, int(fieldParams.target.x)), vec4(P.value, P.gradient, 0.0));
 
@@ -77,7 +167,9 @@ void main() {
 
     if (embossWidth > 0.0) {
         Function E = filteredEmbossTransition(P, embossWidth);
+
         int embossLayer = int(fieldParams.target.x) + extent.z / 2;
+
         imageStore(fieldTexture, ivec3(pixel, embossLayer), vec4(E.value, E.gradient, 0.0));
     }
 }

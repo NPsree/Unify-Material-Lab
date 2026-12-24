@@ -50,9 +50,9 @@ private:
         glm::vec4 domain;
         glm::vec4 geometry;
         glm::uvec4 target;
-        glm::vec4 rippleSpatial;
-        glm::vec4 rippleDerived;
-        glm::vec4 restPower;
+        glm::vec4 ripple;
+        glm::vec4 profile;
+        glm::vec4 bounds;
     };
     static_assert(sizeof(FieldParameters) == 128);
     

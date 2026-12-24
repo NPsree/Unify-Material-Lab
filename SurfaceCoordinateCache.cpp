@@ -237,7 +237,9 @@ void Application::recordSurfaceCoordinateGeneration(VkCommandBuffer commandBuffe
         const auto& params = surfaceCoordinateParameters[i];
 
         if (!initial && params == surfaceCoordinateHistory[i]) continue;
-
+        if (anchorMatMaps) {
+            for (auto& history : fieldHistory) history.at(i).valid = false;
+        }
         vkCmdPushConstants(commandBuffer, surfaceCoordinateLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SurfaceCoordinateParameters), &params);
         vkCmdDispatch(commandBuffer, groups, groups, 1);
     }

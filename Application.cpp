@@ -796,13 +796,12 @@ void Application::updateElementBuffer() {
             float embossWidth = spatialEmbossCacheEnabled && embossActive ? map.emboss.w : 0.0f;
             params.geometry = glm::vec4(G.panelSize, invPanelLength, embossWidth);
             params.target = glm::uvec4(static_cast<uint32_t>(i), 0u, 0u, 0u);
-
+            bool mapped = anchorMatMaps && surfaceCoordinateCacheEnabled;
+            params.ripple = glm::vec4(c_w, c_d, n_r, c_f);
+            params.profile = glm::vec4(render.geometryProfile.x, render.geometryProfile.y, render.geometryLens.x, mapped ? 1.0f : 0.0f);
+            params.bounds = glm::vec4(G.halfExtent, invA, invG);
             if (anchorMatMaps && count > 0u && c_f != 0.0f && render.geometryLens.x > 0.0f) {
                 params.target = glm::uvec4(static_cast<uint32_t>(i), offset, count, rippleCacheEnabled ? 1u : 0u);
-                params.rippleSpatial = render.rippleSpatial;
-                params.rippleDerived = render.rippleDerived;
-                glm::vec2 power = glm::vec2(1.0f) / (G.exponents * render.geometryLens.x);
-                params.restPower = glm::vec4(power, 0.0f, 0.0f);
             }
             fieldParameters.push_back(params);
         }
