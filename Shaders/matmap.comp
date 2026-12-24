@@ -7,6 +7,9 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/profiler.glsl"
 #include "Include/parameters.glsl"
 #include "Include/types.glsl"
+#include "Include/Geometry/rippleBuffers.glsl"
+#include "Include/Geometry/rippleCoefficients.glsl"
+#include "Include/Geometry/ripple.glsl"
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
@@ -19,6 +22,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/MatMap/field.glsl"
 
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray fieldTexture;
+layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
 
 layout(push_constant) uniform FieldParameters {
     uvec4 info;
@@ -26,26 +30,69 @@ layout(push_constant) uniform FieldParameters {
     vec4 domain;
     vec4 geometry;
     uvec4 target;
+    vec4 rippleSpatial;
+    vec4 rippleDerived;
+    vec4 restPower;
 } fieldParams;
+
+Function matMapRipple(vec2 p, vec2 fieldUV) {
+    if (fieldParams.target.w == 0u) return ripple(p, fieldParams.target.yz);
+    vec3 eventField = textureLod(rippleTexture, vec3(fieldUV, float(fieldParams.target.x)), 0.0).rgb;
+    return Function(eventField.x, eventField.yz);
+}
+
+Function anchoredField(vec2 uv, vec2 fieldUV, MatMapGPU map) {
+    vec2 restUV = uv;
+    vec2 scale = vec2(1.0);
+    vec2 logGradient = vec2(0.0);
+    vec2 power = fieldParams.restPower.xy;
+    vec2 p = (uv - 0.5) * panelSize;
+
+    if (fieldParams.target.z != 0u) {
+        loadRippleProperties(fieldParams.rippleSpatial, fieldParams.rippleDerived);
+        Function R = matMapRipple(p, fieldUV);
+
+        // Recover undeformed material coordinates
+        float level = 1.0 + (c_f / f) * R.value;
+        const float minLevel = 0.05;
+        scale = pow(vec2(max(level, minLevel)), -power);
+        restUV = 0.5 + (uv - 0.5) * scale;
+        if (level > minLevel) logGradient = (c_f / f) * R.gradient / level;
+    }
+
+    Function P = evaluateMatMapField(restUV, map, true, false);
+    if (fieldParams.target.z != 0u) {
+        // Transform rest-space gradients into deformed-space gradients
+        P.gradient *= scale;
+        P.gradient -= logGradient * dot(P.gradient, power * p);
+    }
+
+    return P;
+}
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(fieldTexture);
+
     if (any(greaterThanEqual(pixel, extent.xy))) return;
     if (fieldParams.target.x >= uint(extent.z)) return;
+
     panelSize = fieldParams.geometry.xy;
     invPanelLength = fieldParams.geometry.z;
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
-    uv = fieldParams.domain.xy + uv * fieldParams.domain.zw;
+
+    vec2 fieldUV = (vec2(pixel) + 0.5) / vec2(extent.xy);
+    vec2 uv = fieldParams.domain.xy + fieldUV * fieldParams.domain.zw;
+
     MatMapGPU map = MatMapGPU(fieldParams.info, fieldParams.pattern, vec4(0.0), vec4(0.0));
-    Function P = evaluateMatMapField(uv, map, true, false);
+    Function P = anchoredField(uv, fieldUV, map);
+
     imageStore(fieldTexture, ivec3(pixel, int(fieldParams.target.x)), vec4(P.value, P.gradient, 0.0));
 
     float embossWidth = fieldParams.geometry.w;
+
     if (embossWidth > 0.0) {
         Function E = filteredEmbossTransition(P, embossWidth);
         int embossLayer = int(fieldParams.target.x) + extent.z / 2;
         imageStore(fieldTexture, ivec3(pixel, embossLayer), vec4(E.value, E.gradient, 0.0));
     }
-
 }

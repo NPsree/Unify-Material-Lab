@@ -102,6 +102,12 @@ void Application::initVulkan() {
     if (glassSamples > 0u) std::cout << glassSamples << " samples\n";
     else std::cout << "Dynamic\n";
 
+    // MatMap preview controls
+    const char* anchorEnv = std::getenv("UNIFY_MATMAP_ANCHOR");
+    const char* freezeEnv = std::getenv("UNIFY_MATMAP_FREEZE");
+    anchorMatMaps = anchorEnv && std::strcmp(anchorEnv, "1") == 0;
+    freezeMatMaps = freezeEnv && std::strcmp(freezeEnv, "1") == 0;
+
     // Cache Enable Check
     const char* rippleCacheEnv = std::getenv("UNIFY_RIPPLE_CACHE");
     rippleCacheEnabled = !rippleCacheEnv || std::strcmp(rippleCacheEnv, "0") != 0;
@@ -311,15 +317,15 @@ void Application::initVulkan() {
     createBlurPipeline();
     createBlurTargets();
 
-    // Noise Field Cache
-    createFieldCache();
-    createFieldPipeline();
-    createFieldDescriptors();
-
     // Ripple Field Cache
     createRippleCache();
     createRipplePipeline();
     createRippleDescriptors();
+
+    // MatMap Field Cache
+    createFieldCache();
+    createFieldPipeline();
+    createFieldDescriptors();
 
     // Film Thickness Cache
     createFilmThicknessCache();
@@ -762,12 +768,22 @@ void Application::updateElementBuffer() {
             FieldParameters params{};
             params.info = map.info;
             params.pattern = map.pattern;
+
+            if (freezeMatMaps) params.pattern.w = 0.0f;
+
             params.domain = glm::vec4(origin, span);
             bool embossActive = map.emboss.x > 0.0f && (map.emboss.y != 0.0f || map.emboss.z != 0.0f);
             float embossWidth = spatialEmbossCacheEnabled && embossActive ? map.emboss.w : 0.0f;
             params.geometry = glm::vec4(G.panelSize, invPanelLength, embossWidth);
             params.target = glm::uvec4(static_cast<uint32_t>(i), 0u, 0u, 0u);
 
+            if (anchorMatMaps && count > 0u && c_f != 0.0f && render.geometryLens.x > 0.0f) {
+                params.target = glm::uvec4(static_cast<uint32_t>(i), offset, count, rippleCacheEnabled ? 1u : 0u);
+                params.rippleSpatial = render.rippleSpatial;
+                params.rippleDerived = render.rippleDerived;
+                glm::vec2 power = glm::vec2(1.0f) / (G.exponents * render.geometryLens.x);
+                params.restPower = glm::vec4(power, 0.0f, 0.0f);
+            }
             fieldParameters.push_back(params);
         }
         if (filmThicknessCacheEnabled && (frameUniforms.testFlags & 32u) == 0u) {
@@ -968,10 +984,10 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, selected->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
-    recordFieldGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "MatMap field generation");
     recordRippleGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Ripple field generation");
+    recordFieldGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "MatMap field generation");
     recordFilmThicknessGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Film thickness generation");
     recordElementDisturbanceGeneration(commandBuffer);
@@ -3136,12 +3152,12 @@ void Application::cleanup() {
     destroyFilmThicknessDescriptors();
     destroyFilmThicknessPipeline();
     destroyFilmThicknessCache();
-    destroyRippleDescriptors();
-    destroyRipplePipeline();
-    destroyRippleCache();
     destroyFieldDescriptors();
     destroyFieldPipeline();
     destroyFieldCache();
+    destroyRippleDescriptors();
+    destroyRipplePipeline();
+    destroyRippleCache();
     destroyBlurPipeline();
     destroyTexture(backgroundTexture);
     destroyTexture(environmentTexture);

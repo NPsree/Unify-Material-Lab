@@ -36,7 +36,7 @@ void Application::createFieldPipeline() {
         if (result != VK_SUCCESS) throw std::runtime_error("Vulkan field operation failed: " + std::to_string(result));
     };
 
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
+    std::array<VkDescriptorSetLayoutBinding, 5> bindings{};
 
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -47,6 +47,10 @@ void Application::createFieldPipeline() {
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+
+    bindings[2] = {15, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
+    bindings[3] = {20, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
+    bindings[4] = {22, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -105,13 +109,16 @@ void Application::createFieldPipeline() {
 void Application::createFieldDescriptors() {
     VkDevice logicalDevice = device->getDevice();
 
-    std::array<VkDescriptorPoolSize, 2> poolSizes{};
+    std::array<VkDescriptorPoolSize, 4> poolSizes{};
 
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+    poolSizes[0].descriptorCount = 2u * MAX_FRAMES_IN_FLIGHT;
 
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+
+    poolSizes[2] = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT};
+    poolSizes[3] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_FRAMES_IN_FLIGHT};
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -142,7 +149,7 @@ void Application::createFieldDescriptors() {
         imageInfo.imageView = fieldTextures[i].view;
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-        std::array<VkWriteDescriptorSet, 2> writes{};
+        std::array<VkWriteDescriptorSet, 5> writes{};
 
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = fieldDescriptorSets[i];
@@ -157,6 +164,27 @@ void Application::createFieldDescriptors() {
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         writes[1].descriptorCount = 1;
         writes[1].pImageInfo = &imageInfo;
+
+        VkDescriptorBufferInfo pool{ripplePoolBuffers[i], 0, RIPPLE_POOL_SIZE};
+        VkDescriptorBufferInfo overflow{rippleOverflowBuffers[i], 0, rippleOverflowBufferSize};
+        VkDescriptorImageInfo ripple{rippleTextures[i].sampler, rippleTextures[i].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+
+        // Ripple pool
+        writes[2] = writes[0];
+        writes[2].dstBinding = 15;
+        writes[2].pBufferInfo = &pool;
+
+        // Ripple overflow
+        writes[3] = writes[0];
+        writes[3].dstBinding = 20;
+        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[3].pBufferInfo = &overflow;
+
+        // Ripple cache
+        writes[4] = writes[1];
+        writes[4].dstBinding = 22;
+        writes[4].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[4].pImageInfo = &ripple;
 
         vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
     }
@@ -193,6 +221,8 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
         auto& cached = history.at(params.target.x);
         float time = isFieldAnimated(params) ? frameUniforms.time : 0.0f;
         bool valid = cached.valid
+            && params.target.z == 0u
+            && cached.params.target.z == 0u
             && cached.params.info == params.info
             && cached.params.pattern == params.pattern
             && cached.params.domain == params.domain

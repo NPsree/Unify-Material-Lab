@@ -50,8 +50,11 @@ private:
         glm::vec4 domain;
         glm::vec4 geometry;
         glm::uvec4 target;
+        glm::vec4 rippleSpatial;
+        glm::vec4 rippleDerived;
+        glm::vec4 restPower;
     };
-    static_assert(sizeof(FieldParameters) == 80);
+    static_assert(sizeof(FieldParameters) == 128);
     
     struct FieldCacheState {
         FieldParameters params{};
@@ -267,6 +270,8 @@ private:
     uint64_t fieldsReused = 0;
     std::vector<FieldParameters> fieldParameters;
     std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
+    bool anchorMatMaps = false;
+    bool freezeMatMaps = false;
     uint32_t fieldResolution = 256;
     uint32_t fieldLayerCount = 0;
     bool spatialEmbossCacheEnabled = false;
