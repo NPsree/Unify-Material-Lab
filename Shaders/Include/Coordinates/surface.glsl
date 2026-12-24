@@ -126,6 +126,10 @@ vec2 metricSurfacePosition(vec2 p) {
     return position;
 }
 
+vec2 generateSurfaceDisplacement(vec2 p) {
+    return metricSurfacePosition(p) - p;
+}
+
 vec2 separableSurfacePosition(vec2 p) {
     Coordinates X = surfaceCoordinates(vec2(p.x, 0.0));
     Coordinates Y = surfaceCoordinates(vec2(0.0, p.y));

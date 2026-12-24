@@ -1,0 +1,51 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "Include/parameters.glsl"
+#include "Include/types.glsl"
+#include "Include/Geometry/shapePower.glsl"
+#include "Include/Geometry/shapeProfile.glsl"
+
+layout(rg16f, set = 0, binding = 1) uniform writeonly image2DArray surfaceCoordinateOutput;
+
+layout(push_constant) uniform SurfaceCoordinateParameters {
+    vec2 halfExtent;
+    uint layer;
+    uint elementID;
+    vec4 profile;
+    vec4 inverseGeometry;
+} surfaceParams;
+
+Function shape(vec2 point) {
+    float u = point.x * geometryInverse.x;
+    float v = point.y * geometryInverse.y;
+
+    float u_nx1 = shapePower(u, shapeExponent.x);
+    float v_ny1 = shapePower(v, shapeExponent.y);
+
+    return evaluateShapeProfile(u, v, u_nx1, v_ny1, surfaceParams.elementID);
+}
+
+#include "Include/Coordinates/surface.glsl"
+#include "Include/Coordinates/surfaceCache.glsl"
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec3 extent = imageSize(surfaceCoordinateOutput);
+
+    if (any(greaterThanEqual(pixel, extent.xy))) return;
+    if (surfaceParams.layer >= uint(extent.z)) return;
+
+    shapeExponent = surfaceParams.profile.xy;
+    shapeCurvature = surfaceParams.profile.z;
+    b = surfaceParams.profile.w;
+
+    geometryInverse = surfaceParams.inverseGeometry;
+
+    vec2 p = surfaceCachePosition(pixel, extent.xy, surfaceParams.halfExtent);
+    vec2 displacement = generateSurfaceDisplacement(p);
+
+    imageStore(surfaceCoordinateOutput, ivec3(pixel, int(surfaceParams.layer)), vec4(displacement, 0.0, 0.0));
+}
