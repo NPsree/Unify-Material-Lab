@@ -425,7 +425,7 @@ private:
     // Surface Coordinate Cache
     bool surfaceCoordinateCacheEnabled = true;
     bool surfaceCoordinateCompare = false;
-    uint32_t surfaceCoordinateResolution = 256;
+    uint32_t surfaceCoordinateResolution = 64;
     uint32_t surfaceCoordinateLayerCount = 0;
     Texture surfaceCoordinateTexture{};
     VkDescriptorSetLayout surfaceCoordinateSetLayout = VK_NULL_HANDLE;

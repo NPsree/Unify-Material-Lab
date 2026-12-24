@@ -198,7 +198,7 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Geometry/geometry.glsl"
 #include "Include/Geometry/surface.glsl"
 
-#include "Include/Coordinates/deformation.glsl"
+#include "Include/Coordinates/material.glsl"
 #include "Include/Coordinates/surface.glsl"
 #include "Include/Coordinates/surfaceCache.glsl"
 
@@ -333,33 +333,8 @@ Coordinates materialCoordinates(SurfaceData S) {
 
     if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
         Function R = ripple(p);
-        float fieldFactor = c_f / f;
-
-        // Boundary deformation
         vec2 power = vec2(1.0) / ((shapeExponent + vec2(1.0)) * shapeCurvature);
-        Coordinates boundary = restCoordinates(p, R, power, fieldFactor);
-
-        // Local material deformation
-        const float lateralStrength = 0.75;
-        float coefficient = lateralStrength * fieldFactor / max(2.0 * c_d, 0.000001);
-        vec2 localPosition = p + coefficient * R.gradient;
-
-        // Transition between boundary and interior
-        Function Q = shape(boundary.position);
-        float interior = smoothstep(0.0, 0.85, Q.value / f);
-        restPosition = localPosition;
-        if (interior < 1.0) {
-            vec2 normal = Q.gradient / max(length(Q.gradient), 0.000001);
-            vec2 difference = localPosition - boundary.position;
-            vec2 tangent = difference - normal * dot(difference, normal);
-            vec2 correctedPosition = boundary.position + tangent;
-            for (int i = 0; i < 2; ++i) {
-                Function T = shape(correctedPosition);
-                float error = T.value - Q.value;
-                correctedPosition -= T.gradient * error / max(dot(T.gradient, T.gradient), 1e-12);
-            }
-            restPosition = mix(correctedPosition, localPosition, interior);
-        }
+        restPosition = materialRestPosition(p, R, power, c_f / f, c_d);
     }
 
     vec2 position;
@@ -372,7 +347,7 @@ Coordinates materialCoordinates(SurfaceData S) {
 
         position = cachedSurfacePosition(surfaceCoordinateTexture, restPosition, halfExtent, fragElementID);
     }
-    
+
     mat2 inputJacobian = mat2(S.positionDx.xy, S.positionDy.xy);
     mat2 outputJacobian = mat2(dFdx(position), dFdy(position));
     mat2 J = outputJacobian * inverse(inputJacobian);
