@@ -197,6 +197,8 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Geometry/geometry.glsl"
 #include "Include/Geometry/surface.glsl"
 
+#include "Include/Coordinates/surface.glsl"
+
 #include "Include/Mode/refract.glsl"
 #include "Include/Mode/normal.glsl"
 #include "Include/Mode/dispersion.glsl"
@@ -286,6 +288,22 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     S.opacity = alpha;
 }
 
+vec3 coordinateGrid(vec2 p) {
+    const float spacing = 32.0;
+    vec2 gridUV = p / spacing;
+    vec2 cell = floor(gridUV);
+    float checker = mod(cell.x + cell.y, 2.0);
+    vec3 dark = vec3(0.035);
+    vec3 light = vec3(0.65);
+    vec3 colour = mix(dark, light, checker);
+    vec2 distanceToLine = abs(fract(gridUV + 0.5) - 0.5);
+    vec2 width = max(fwidth(gridUV), vec2(0.00001));
+    vec2 line = 1.0 - smoothstep(vec2(0.0), width, distanceToLine);
+    colour = mix(colour, vec3(0.95, 0.15, 0.05), max(line.x, line.y));
+
+    return colour;
+}
+
 void main() {
 
 #ifdef UNIFY_SHADER_PROFILE
@@ -339,6 +357,17 @@ void main() {
     PROFILE_END(1);
 
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
+
+    if (fragElementID == 3u) {
+        vec2 p = S.position.xy;
+        vec2 surfacePosition = radialSurfacePosition(p);
+        vec3 flatGrid = coordinateGrid(p);
+        vec3 curvedGrid = coordinateGrid(surfacePosition);
+        vec3 colour = p.x < 0.0 ? flatGrid : curvedGrid;
+        if (S.opacity <= 0.0) discard;
+        fragColor = vec4(colour * S.opacity, S.opacity);
+        return;
+    }
 
     if (SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
         vec2 fieldStep = vec2(dFdx(fragFieldUV.x), dFdy(fragFieldUV.y)) / vec2(S.positionDx.x, S.positionDy.y);
