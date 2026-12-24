@@ -214,8 +214,8 @@ float velvetPile(uint id) {
     return m.surface.z * smoothstep(0.0, 0.85, m.surface.w);
 }
 
-void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
-    const float fuzzDensity = 12.5;
+void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, vec2 fieldStep) {
+    const float fuzzDensity = 5.5;
     const float fuzzBend = 12.5;
     
     // Skip pipelines without paper
@@ -228,8 +228,7 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
     // Material-dependent fibre density
     float base = velvetPile(M.baseMaterial);
     float top = M.baseMaterial == M.patchMaterial ? base : velvetPile(M.patchMaterial);
-    float pile = mix(base, top, coverage);
-    if (pile <= 0.0) return;
+    if (max(base, top) <= 0.0) return;
 
     // Project onto the silhouette
     vec2 outward = S.normal.xy / max(length(S.normal.xy), 1e-5);
@@ -245,6 +244,18 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
 
     // Progressive fibre bending
     vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
+
+    // Resolve material at the fibre root
+    if (dist < 0.0 && M.baseMaterial != M.patchMaterial) {
+        vec2 delta = bentRoot - (S.position.xy + 0.5 * panelSize);
+        vec2 rootUV = fragFieldUV + delta * fieldStep;
+        vec3 fieldAtRoot = textureLod(fieldTexture, vec3(rootUV, float(fragElementID)), 0.0).rgb;
+        MatMapSample R = M;
+        R.field = Function(fieldAtRoot.x, fieldAtRoot.yz);
+        coverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));
+    }
+    float pile = mix(base, top, coverage);
+    if (pile <= 0.0) return;
 
     // Individual fibre variation
     S.fringeSample = textureLod(fibreMap, bentRoot / texSize, 0.0);
@@ -330,7 +341,8 @@ void main() {
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
     if (SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
-        addVelvetFuzz(S, M, coverage);
+        vec2 fieldStep = vec2(dFdx(fragFieldUV.x), dFdy(fragFieldUV.y)) / vec2(S.positionDx.x, S.positionDy.y);
+        addVelvetFuzz(S, M, coverage, fieldStep);
     }
 
     if (S.fieldValue <= 0.0 && S.opacity <= 0.0) {
