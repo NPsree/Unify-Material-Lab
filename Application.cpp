@@ -157,6 +157,9 @@ void Application::initVulkan() {
     std::cout << "Blur-aware spectral sampling: " << (spectralBlur ? "ON" : "OFF") << '\n';
     const char* surfaceEnv = std::getenv("UNIFY_SURFACE_CACHE");
     surfaceCacheEnabled = surfaceEnv && std::strcmp(surfaceEnv, "1") == 0;
+    const char* coordinateEnv = std::getenv("UNIFY_SURFACE_COORDINATE_CACHE");
+    surfaceCoordinateCacheEnabled = !coordinateEnv || std::strcmp(coordinateEnv, "0") != 0;
+
     if (surfaceCacheEnabled) {
         const char* test = std::getenv("UNIFY_FEATURE_TEST");
         bool hardDisturbance = test && (std::strtoul(test, nullptr, 10) & 128ul);
@@ -306,6 +309,13 @@ void Application::initVulkan() {
         createSpatialShapeCache();
         createSpatialShapePipeline();
         generateSpatialShapeCache();
+    }
+
+    // Surface Coordinate Cache
+    if (surfaceCoordinateCacheEnabled) createSurfaceCoordinateCache();
+    if (surfaceCoordinateCacheEnabled) {
+        createSurfaceCoordinatePipeline();
+        createSurfaceCoordinateDescriptors();
     }
 
     createMatMapBuffer();
@@ -670,6 +680,14 @@ void Application::updateElementBuffer() {
         render.rippleSpatial = glm::vec4(c_w, c_d, -2.0f * c_w, -2.0f * c_d);
         render.rippleDerived = glm::vec4(n_r, n_r - 1.0f, c_o, c_f);
         render.geometryInverse = glm::vec4(invA, invG, invNz, invAbsorptionLength);
+        if (surfaceCoordinateCacheEnabled) {
+            SurfaceCoordinateParameters& params = surfaceCoordinateParameters[i];
+            params.halfExtent = G.halfExtent;
+            params.layer = static_cast<uint32_t>(i);
+            params.elementID = static_cast<uint32_t>(i);
+            params.profile = glm::vec4(G.exponents - glm::vec2(1.0f), render.geometryLens.x, G.thickness);
+            params.inverseGeometry = glm::vec4(invA, invG, invNz, 0.0f);
+        }
         render.spatialShape = glm::vec4(0.0f, 0.0f, -1.0f, 0.0f);
         for (const auto& params : spatialShapeParameters) {
             if (float(params.info.y) != G.exponents.x || float(params.info.z) != G.exponents.y) continue;
@@ -3186,6 +3204,12 @@ void Application::cleanup() {
         destroySpatialShapePipeline();
         destroySpatialShapeCache();
     }
+
+    if (surfaceCoordinateTexture.image != VK_NULL_HANDLE) {
+        destroySurfaceCoordinateCache();
+        destroySurfaceCoordinatePipeline();
+    }
+
     destroyMaterialBuffer();
     destroyMatMapBuffer();
     delete pipeline;

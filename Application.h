@@ -149,6 +149,18 @@ private:
     };
     static_assert(sizeof(SpatialShapeParameters) == 32);
 
+    // Surface Coordinate Cache Structs
+    struct alignas(16) SurfaceCoordinateParameters {
+        glm::vec2 halfExtent;
+        uint32_t layer;
+        uint32_t elementID;
+        glm::vec4 profile;
+        glm::vec4 inverseGeometry;
+    };
+    static_assert(sizeof(SurfaceCoordinateParameters) == 48);
+    static_assert(offsetof(SurfaceCoordinateParameters, profile) == 16);
+    static_assert(offsetof(SurfaceCoordinateParameters, inverseGeometry) == 32);
+
     // Composition Structs
     struct RenderLayer {
         std::vector<uint32_t> elements;
@@ -409,6 +421,20 @@ private:
     VkPipelineLayout spatialShapeLayout = VK_NULL_HANDLE;
     VkPipeline spatialShapePipeline = VK_NULL_HANDLE;
 
+    // Surface Coordinate Cache
+    bool surfaceCoordinateCacheEnabled = true;
+    uint32_t surfaceCoordinateResolution = 256;
+    uint32_t surfaceCoordinateLayerCount = 0;
+    Texture surfaceCoordinateTexture{};
+    VkDescriptorSetLayout surfaceCoordinateSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout surfaceCoordinateLayout = VK_NULL_HANDLE;
+    VkPipeline surfaceCoordinatePipeline = VK_NULL_HANDLE;
+    VkDescriptorPool surfaceCoordinateDescriptorPool = VK_NULL_HANDLE;
+    VkDescriptorSet surfaceCoordinateDescriptorSet = VK_NULL_HANDLE;
+    std::vector<SurfaceCoordinateParameters> surfaceCoordinateParameters;
+    std::vector<SurfaceCoordinateParameters> surfaceCoordinateHistory;
+    bool surfaceCoordinatePending = false;
+
     // Universal Emboss Cache
     uint32_t embossResolution = 256;
     Texture embossTexture{};
@@ -636,6 +662,15 @@ private:
     void createSpatialShapePipeline();
     void destroySpatialShapePipeline();
     void generateSpatialShapeCache();
+
+    // Surface Coordinate Cache Methods
+    void createSurfaceCoordinateCache();
+    void destroySurfaceCoordinateCache();
+    void createSurfaceCoordinatePipeline();
+    void destroySurfaceCoordinatePipeline();
+    void createSurfaceCoordinateDescriptors();
+    void recordSurfaceCoordinateGeneration(VkCommandBuffer commandBuffer);
+    void commitSurfaceCoordinateGeneration();
 
     // Universal Emboss Cache Methods
     void createEmbossCache();

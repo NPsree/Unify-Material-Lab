@@ -34,6 +34,7 @@ add_executable(unify-material-lab
     RefractionCache.cpp
     ShapeCache.cpp
     SpatialShapeCache.cpp
+    SurfaceCoordinateCache.cpp
     FilmThicknessCache.cpp
     ElementDisturbanceCache.cpp
     MaterialDisturbanceCache.cpp
