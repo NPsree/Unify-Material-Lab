@@ -197,3 +197,64 @@ void Application::createSurfaceCoordinateDescriptors() {
 
     vkUpdateDescriptorSets(logicalDevice, 1, &write, 0, nullptr);
 }
+
+void Application::recordSurfaceCoordinateGeneration(VkCommandBuffer commandBuffer) {
+    surfaceCoordinatePending = false;
+
+    if (!surfaceCoordinateCacheEnabled) return;
+
+    if (surfaceCoordinateParameters.size() != surfaceCoordinateLayerCount) {
+        throw std::runtime_error("Surface coordinate layer count mismatch!");
+    }
+
+    if (surfaceCoordinateParameters == surfaceCoordinateHistory) return;
+
+    bool initial = surfaceCoordinateHistory.empty();
+
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = surfaceCoordinateTexture.image;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, surfaceCoordinateLayerCount};
+
+    barrier.oldLayout = initial ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.srcAccessMask = initial ? 0 : VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+
+    VkPipelineStageFlags readers = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    VkPipelineStageFlags source = initial ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : readers;
+
+    vkCmdPipelineBarrier(commandBuffer, source, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, surfaceCoordinatePipeline);
+    vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, surfaceCoordinateLayout, 0, 1, &surfaceCoordinateDescriptorSet, 0, nullptr);
+
+    uint32_t groups = (surfaceCoordinateResolution + 7u) / 8u;
+
+    for (size_t i = 0; i < surfaceCoordinateParameters.size(); ++i) {
+        const auto& params = surfaceCoordinateParameters[i];
+
+        if (!initial && params == surfaceCoordinateHistory[i]) continue;
+
+        vkCmdPushConstants(commandBuffer, surfaceCoordinateLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SurfaceCoordinateParameters), &params);
+        vkCmdDispatch(commandBuffer, groups, groups, 1);
+    }
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, readers, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    surfaceCoordinatePending = true;
+}
+
+void Application::commitSurfaceCoordinateGeneration() {
+    if (!surfaceCoordinatePending) return;
+
+    surfaceCoordinateHistory = surfaceCoordinateParameters;
+    surfaceCoordinatePending = false;
+}

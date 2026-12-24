@@ -134,6 +134,7 @@ layout(set = 0, binding = 30) uniform sampler2DArray materialDisturbanceTexture;
 layout(set = 0, binding = 31) uniform sampler2DArray blendedDisturbanceTexture;
 layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
 layout(set = 0, binding = 33) uniform sampler2DArray surfaceTexture;
+layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
 layout(constant_id =  4) const uint RIPPLE_CACHE_ENABLED = 1u;
 layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
@@ -199,6 +200,7 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 
 #include "Include/Coordinates/deformation.glsl"
 #include "Include/Coordinates/surface.glsl"
+#include "Include/Coordinates/surfaceCache.glsl"
 
 #include "Include/Mode/refract.glsl"
 #include "Include/Mode/normal.glsl"
@@ -360,7 +362,17 @@ Coordinates materialCoordinates(SurfaceData S) {
         }
     }
 
-    vec2 position = metricSurfacePosition(restPosition);
+    vec2 position;
+    if (fragLens.y == 0.0 || (fragLens.y == 2.0 && p.x < 0.0)) {
+        position = metricSurfacePosition(restPosition);
+    }
+    else {
+        vec2 exponents = shapeExponent + vec2(1.0);
+        vec2 halfExtent = pow(vec2(f), vec2(1.0) / exponents) / geometryInverse.xy;
+
+        position = cachedSurfacePosition(surfaceCoordinateTexture, restPosition, halfExtent, fragElementID);
+    }
+    
     mat2 inputJacobian = mat2(S.positionDx.xy, S.positionDy.xy);
     mat2 outputJacobian = mat2(dFdx(position), dFdy(position));
     mat2 J = outputJacobian * inverse(inputJacobian);

@@ -156,6 +156,7 @@ private:
         uint32_t elementID;
         glm::vec4 profile;
         glm::vec4 inverseGeometry;
+        bool operator==(const SurfaceCoordinateParameters&) const = default;
     };
     static_assert(sizeof(SurfaceCoordinateParameters) == 48);
     static_assert(offsetof(SurfaceCoordinateParameters, profile) == 16);
@@ -423,6 +424,7 @@ private:
 
     // Surface Coordinate Cache
     bool surfaceCoordinateCacheEnabled = true;
+    bool surfaceCoordinateCompare = false;
     uint32_t surfaceCoordinateResolution = 256;
     uint32_t surfaceCoordinateLayerCount = 0;
     Texture surfaceCoordinateTexture{};

@@ -159,6 +159,7 @@ void Application::initVulkan() {
     surfaceCacheEnabled = surfaceEnv && std::strcmp(surfaceEnv, "1") == 0;
     const char* coordinateEnv = std::getenv("UNIFY_SURFACE_COORDINATE_CACHE");
     surfaceCoordinateCacheEnabled = !coordinateEnv || std::strcmp(coordinateEnv, "0") != 0;
+    surfaceCoordinateCompare = coordinateEnv && std::strcmp(coordinateEnv, "2") == 0;
 
     if (surfaceCacheEnabled) {
         const char* test = std::getenv("UNIFY_FEATURE_TEST");
@@ -673,7 +674,8 @@ void Application::updateElementBuffer() {
         ElementRenderGPU render{};
         render.rect = glm::vec4(data.position, G.size);
         render.drawRect = glm::vec4(data.position - padding, G.size + 2.0f * padding);
-        render.geometryLens = glm::vec4(data.geometryProfile.w, 0.0f, G.thickness, invBlurLength);
+        float coordinateMode = surfaceCoordinateCacheEnabled ? (surfaceCoordinateCompare ? 2.0f : 1.0f) : 0.0f;
+        render.geometryLens = glm::vec4(data.geometryProfile.w, coordinateMode, G.thickness, invBlurLength);
         render.geometryProfile = glm::vec4(G.exponents - glm::vec2(1.0f), data.geometryLens.w, invPanelLength);
         render.surface = glm::uvec2(data.surfaceID, data.surfaceType);
         render.rippleRange = glm::uvec2(offset, count);
@@ -1002,6 +1004,8 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, selected->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
+    recordSurfaceCoordinateGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Surface coordinate generation");
     recordRippleGeneration(commandBuffer);
     markGPUStage(commandBuffer, "Ripple field generation");
     recordFieldGeneration(commandBuffer);
@@ -1296,6 +1300,7 @@ void Application::drawOffscreenFrame() {
             if (vkQueueSubmit(queue, 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
                 throw std::runtime_error("Failed to submit offscreen scene!");
             }
+            commitSurfaceCoordinateGeneration();
         }
 
         finalCommand = commandBuffers[MAX_FRAMES_IN_FLIGHT + currentFrame];
@@ -1334,6 +1339,7 @@ void Application::drawOffscreenFrame() {
     if (result != VK_SUCCESS) {
         throw std::runtime_error("Failed to submit offscreen frame!");
     }
+    commitSurfaceCoordinateGeneration();
 
     if (timestampQueryPool != VK_NULL_HANDLE) timestampPending[currentFrame] = true;
 
@@ -1386,6 +1392,7 @@ void Application::drawFrame() {
         if (vkQueueSubmit(device->getGraphicsQueue(), 1, &sceneSubmit, VK_NULL_HANDLE) != VK_SUCCESS) {
             throw std::runtime_error("Failed to submit scene rendering!");
         }
+        commitSurfaceCoordinateGeneration();
     };
 
     auto splitHere = [&]() -> VkCommandBuffer {
@@ -1499,7 +1506,7 @@ void Application::drawFrame() {
     else if (result != VK_SUCCESS) {
         throw std::runtime_error("failed to present swap chain image!");
     }
-
+    commitSurfaceCoordinateGeneration();
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 }
 
@@ -2032,6 +2039,8 @@ void Application::createDescriptorSetLayout() {
     bindings.push_back({34, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
     bindings.push_back({35, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     bindings.push_back({36, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    bindings.push_back({37, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    
     for (auto& binding : bindings) {
         switch (binding.binding) {
             case 0: case 1: case 8: case 9: case 17: case 18: case 19:
@@ -2091,7 +2100,7 @@ void Application::createDescriptorPool() {
         poolSizes[1].descriptorCount += setCount;
     #endif
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSizes[2].descriptorCount = setCount * 23;
+    poolSizes[2].descriptorCount = setCount * 24;
     poolSizes[3] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, setCount};
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -2367,6 +2376,7 @@ void Application::createDescriptorSets() {
         // Irradiance and Fibre Textures
         bindOptionalCache(35, irradianceTexture);
         bindOptionalCache(36, fibreTexture);
+        bindOptionalCache(37, surfaceCoordinateTexture);
 
         // Background and Environment Descriptors
         std::array<Texture*, 2> textures = {&backgroundTexture, &environmentTexture};
