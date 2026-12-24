@@ -197,6 +197,7 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Geometry/geometry.glsl"
 #include "Include/Geometry/surface.glsl"
 
+#include "Include/Coordinates/deformation.glsl"
 #include "Include/Coordinates/surface.glsl"
 
 #include "Include/Mode/refract.glsl"
@@ -304,6 +305,41 @@ vec3 coordinateGrid(vec2 p) {
     return colour;
 }
 
+Coordinates metricSurfaceCoordinates(SurfaceData S) {
+    vec2 p = S.position.xy;
+    vec2 position = metricSurfacePosition(p);
+    mat2 inputJacobian = mat2(S.positionDx.xy, S.positionDy.xy);
+    mat2 outputJacobian = mat2(dFdx(position), dFdy(position));
+    mat2 J = outputJacobian * inverse(inputJacobian);
+    return Coordinates(position, J);
+}
+
+Coordinates hybridSurfaceCoordinates(SurfaceData S, float weight) {
+    vec2 p = S.position.xy;
+    vec2 separable = separableSurfacePosition(p);
+    vec2 metric = metricSurfacePosition(p);
+    vec2 position = mix(separable, metric, weight);
+    mat2 inputJacobian = mat2(S.positionDx.xy, S.positionDy.xy);
+    mat2 outputJacobian = mat2(dFdx(position), dFdy(position));
+    mat2 J = outputJacobian * inverse(inputJacobian);
+    return Coordinates(position, J);
+}
+
+Coordinates materialCoordinates(SurfaceData S) {
+    vec2 p = S.position.xy;
+    Coordinates rest = identityCoordinates(p);
+    if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
+        Function R = ripple(p);
+        vec2 power = vec2(1.0) / ((shapeExponent + vec2(1.0)) * shapeCurvature);
+        rest = restCoordinates(p, R, power, c_f / f);
+    }
+    vec2 position = metricSurfacePosition(rest.position);
+    mat2 inputJacobian = mat2(S.positionDx.xy, S.positionDy.xy);
+    mat2 outputJacobian = mat2(dFdx(position), dFdy(position));
+    mat2 J = outputJacobian * inverse(inputJacobian);
+    return Coordinates(position, J);
+}
+
 void main() {
 
 #ifdef UNIFY_SHADER_PROFILE
@@ -359,11 +395,11 @@ void main() {
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
     if (fragElementID == 3u) {
-        vec2 p = S.position.xy;
-        vec2 surfacePosition = radialSurfacePosition(p);
-        vec3 flatGrid = coordinateGrid(p);
-        vec3 curvedGrid = coordinateGrid(surfacePosition);
-        vec3 colour = p.x < 0.0 ? flatGrid : curvedGrid;
+        Coordinates C = materialCoordinates(S);
+        vec3 colour = coordinateGrid(C.position);
+        if (determinant(C.jacobian) <= 0.0) {
+            colour = vec3(1.0, 0.0, 1.0);
+        }
         if (S.opacity <= 0.0) discard;
         fragColor = vec4(colour * S.opacity, S.opacity);
         return;
