@@ -68,6 +68,12 @@ vec2 mappedPosition(vec2 fieldUV) {
         restPosition = materialRestPosition(p, R, power, c_f / f, c_d);
     }
 
+    for (int i = 0; i < 3; ++i) {
+        Function Q = shape(restPosition);
+        if (Q.value >= 0.0) break;
+        restPosition -= Q.gradient * Q.value / max(dot(Q.gradient, Q.gradient), 1e-12);
+    }
+
     return cachedSurfacePosition(surfaceCoordinateTexture, restPosition, fieldParams.bounds.xy, fieldParams.target.x);
 }
 

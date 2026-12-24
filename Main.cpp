@@ -200,6 +200,23 @@ int main() {
     });
 
     // ===================================================
+    // PAPER MATERIALS
+    // ===================================================
+
+    MaterialID paper = app.createMaterial({
+        .type = MaterialType::Paper,
+        .paper = {
+            .startColour = {0.34f, 0.018f, 0.038f},
+            .endColour = {0.055f, 0.003f, 0.009f},
+            .grain = 0.035f,
+            .environmentStrength = 4.0f,
+            .fibres = 1.0f,
+            .sheen = 2.85f
+        },
+        .roughness = 0.9f
+    });
+
+    // ===================================================
     // MATMAPS
     // ===================================================
 
@@ -286,12 +303,32 @@ int main() {
         .type = MatMapType::Ladybug,
         .baseMaterial = glass_pink,
         .patchMaterial = glass_green,
-        .boundaryBlendWidth = 2.0f,
+        .boundaryBlendWidth = 5.0f,
         .emboss = {
             .enabled = true,
-            .e_f = 0.2f,
-            .e_o = 0.1f,
-            .bevelWidth = 0.05f
+            .e_f = 0.1f,
+            .e_o = 0.0f,
+            .bevelWidth = 0.15f
+        },
+        .ladybug = {
+            .frequency = 7.0f,
+            .radius = 0.27f,
+            .jitter = 0.08f,
+            .speed = 0.0f,
+            .seed = 42
+        }
+    });
+
+    MatMapID miraculous = app.createMatMap({
+        .type = MatMapType::Ladybug,
+        .baseMaterial = paper,
+        .patchMaterial = black_metal_rough,
+        .boundaryBlendWidth = 5.0f,
+        .emboss = {
+            .enabled = true,
+            .e_f = 0.1f,
+            .e_o = 0.0f,
+            .bevelWidth = 0.15f
         },
         .ladybug = {
             .frequency = 7.0f,
@@ -441,7 +478,7 @@ int main() {
     // MatMap Benchmark
     const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
     if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
-    viewport.setMatMap(ladybug);
+    viewport.setMatMap(miraculous);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);

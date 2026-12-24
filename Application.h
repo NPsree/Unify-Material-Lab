@@ -285,7 +285,7 @@ private:
     std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
     bool anchorMatMaps = false;
     bool freezeMatMaps = false;
-    uint32_t fieldResolution = 256;
+    uint32_t fieldResolution = 1024;
     uint32_t fieldLayerCount = 0;
     bool spatialEmbossCacheEnabled = false;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> fieldTextures{};
