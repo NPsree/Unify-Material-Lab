@@ -10,6 +10,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Geometry/rippleBuffers.glsl"
 #include "Include/Geometry/rippleCoefficients.glsl"
 #include "Include/Geometry/ripple.glsl"
+#include "Include/Coordinates/deformation.glsl"
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
@@ -42,32 +43,16 @@ Function matMapRipple(vec2 p, vec2 fieldUV) {
 }
 
 Function anchoredField(vec2 uv, vec2 fieldUV, MatMapGPU map) {
-    vec2 restUV = uv;
-    vec2 scale = vec2(1.0);
-    vec2 logGradient = vec2(0.0);
-    vec2 power = fieldParams.restPower.xy;
+    if (fieldParams.target.z == 0u) return evaluateMatMapField(uv, map, true, false);
+    loadRippleProperties(fieldParams.rippleSpatial, fieldParams.rippleDerived);
+
     vec2 p = (uv - 0.5) * panelSize;
-
-    if (fieldParams.target.z != 0u) {
-        loadRippleProperties(fieldParams.rippleSpatial, fieldParams.rippleDerived);
-        Function R = matMapRipple(p, fieldUV);
-
-        // Recover undeformed material coordinates
-        float level = 1.0 + (c_f / f) * R.value;
-        const float minLevel = 0.05;
-        scale = pow(vec2(max(level, minLevel)), -power);
-        restUV = 0.5 + (uv - 0.5) * scale;
-        if (level > minLevel) logGradient = (c_f / f) * R.gradient / level;
-    }
-
+    Function R = matMapRipple(p, fieldUV);
+    Coordinates C = restCoordinates(p, R, fieldParams.restPower.xy, c_f / f);
+    vec2 restUV = C.position / panelSize + 0.5;
     Function P = evaluateMatMapField(restUV, map, true, false);
-    if (fieldParams.target.z != 0u) {
-        // Transform rest-space gradients into deformed-space gradients
-        P.gradient *= scale;
-        P.gradient -= logGradient * dot(P.gradient, power * p);
-    }
 
-    return P;
+    return transformFunction(P, C);
 }
 
 void main() {

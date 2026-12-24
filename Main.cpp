@@ -441,7 +441,7 @@ int main() {
     // MatMap Benchmark
     const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
     if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
-    viewport.setMatMap(pmap);
+    viewport.setMatMap(ladybug);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);
@@ -473,7 +473,7 @@ int main() {
         MaterialID paper = app.createMaterial({
             .type = MaterialType::Paper,
             .paper = {
-                .startColour = {0.24f, 0.018f, 0.038f},
+                .startColour = {0.34f, 0.018f, 0.038f},
                 .endColour = {0.055f, 0.003f, 0.009f},
                 .grain = 0.035f,
                 .environmentStrength = 4.0f,
@@ -481,6 +481,32 @@ int main() {
                 .sheen = (velvetDemo && velvetDemo[0] == '1') ? 2.85f : 0.0f
             },
             .roughness = 0.9f
+        });
+
+        MaterialID grass = app.createMaterial({
+            .type = MaterialType::Paper,
+            .paper = {
+                .startColour = {0.018f, 0.14f, 0.038f},
+                .endColour = {0.003f, 0.055f, 0.009f},
+                .grain = 0.035f,
+                .environmentStrength = 4.0f,
+                .fibres = 1.0f,
+                .sheen = (velvetDemo && velvetDemo[0] == '1') ? 2.85f : 0.0f
+            },
+            .roughness = 0.9f
+        });
+
+        MaterialID dirt = app.createMaterial({
+            .type = MaterialType::Paper,
+            .paper = {
+                .startColour = {0.102f, 0.051f, 0.027f},
+                .endColour = {0.033f, 0.017f, 0.009f},
+                .grain = 0.035f,
+                .environmentStrength = 4.0f,
+                .fibres = 0.0f,
+                .sheen = (velvetDemo && velvetDemo[0] == '1') ? 0.0f : 0.0f
+            },
+            .roughness = 1.9f
         });
 
         viewport.setGeometry({
@@ -507,6 +533,26 @@ int main() {
                 .type = MatMapType::Marble,
                 .baseMaterial = paper,
                 .patchMaterial = gold,
+                .boundaryBlendWidth = 1.0f,
+                .emboss = {
+                    .enabled = true,
+                    .e_f = 0.08f,
+                    .e_o = 0.0f,
+                    .bevelWidth = 0.32f
+                },
+                .marble = {
+                    .frequency = 8.5f,
+                    .veinWidth = 0.08f,
+                    .turbulence = 3.4f,
+                    .speed = 0.035f,
+                    .seed = 42
+                }
+            });
+
+            MatMapID lawn = app.createMatMap({
+                .type = MatMapType::Marble,
+                .baseMaterial = grass,
+                .patchMaterial = dirt,
                 .boundaryBlendWidth = 1.0f,
                 .emboss = {
                     .enabled = true,
