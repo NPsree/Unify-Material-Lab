@@ -215,16 +215,15 @@ float velvetPile(uint id) {
 }
 
 void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
-    const float fuzzLength = 9.0;
-    const float fuzzDensity = 3.5;
-    const float fuzzBend = 8.5;
+    const float fuzzDensity = 12.5;
+    const float fuzzBend = 12.5;
     
     // Skip pipelines without paper
     if ((MATERIAL_MASK & 8u) == 0u) return;
 
     // Restrict evaluation to the silhouette
     float dist = S.edgeDistance;
-    if (dist <= -fuzzLength || dist >= edgeBlendWidth) return;
+    if (dist <= -fuzzLength || dist >= velvetRootWidth()) return;
 
     // Material-dependent fibre density
     float base = velvetPile(M.baseMaterial);
@@ -239,16 +238,18 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
     // Fibre coordinates
     vec2 texSize = vec2(textureSize(fibreMap, 0));
     vec2 tangent = vec2(-outward.y, outward.x);
-    float t = clamp(-dist / fuzzLength, 0.0, 1.0);
+    float t = -dist / fuzzLength;
 
     // Local fibre orientation
     float lean = textureLod(fibreMap, (root / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
 
     // Progressive fibre bending
-    vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * t) * fuzzBend;
+    vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
 
     // Individual fibre variation
-    float noise = textureLod(fibreMap, bentRoot / texSize, 0.0).w;
+    S.fringeSample = textureLod(fibreMap, bentRoot / texSize, 0.0);
+    if (dist >= edgeBlendWidth) return;
+    float noise = S.fringeSample.w;
     float tuft = 0.5 + 0.5 * noise;
     float reach = mix(0.4, 1.0, tuft) * fuzzLength;
 
@@ -263,6 +264,8 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage) {
 
     // Density adjustment
     fringe = 1.0 - pow(1.0 - fringe, fuzzDensity);
+    float seal = smoothstep(-0.35 * reach, 0.0, dist);
+    fringe = mix(fringe, 1.0, seal);
     float extra = (qt_Opacity - S.opacity) * fringe;
     if (extra <= 0.0) return;
 

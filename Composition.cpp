@@ -280,7 +280,7 @@ float Application::getDrawPadding(const ElementGPU& E, const PreparedGeometry& G
         const auto& map = matMaps[E.surfaceID];
         fuzzy = hasFuzz(map.baseMaterial) || hasFuzz(map.patchMaterial);
     }
-    float fuzzPadding = fuzzy ? 12.0f : 0.0f;
+    float fuzzPadding = fuzzy ? 18.0f : 0.0f;
 
     if (!rippleActive && deformationBound <= 0.0f) return fuzzPadding;
     float expansionFactor = 1.0f + (std::max(E.rippleDamping.w, 0.0f) * E.geometryLens.y * rippleBound + deformationBound) / GEOMETRY_F;

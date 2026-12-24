@@ -11,7 +11,7 @@ SurfaceData finishSurface(vec2 p, Function H, float fieldValue, float edgeDistan
     S.normalDy = dFdy(S.normal);
     S.fieldValue = fieldValue;
     S.edgeDistance = edgeDistance;
-
+    S.fringeSample = vec4(0.0);
     S.opacity = smoothstep(0.0, edgeBlendWidth, edgeDistance) * qt_Opacity;
 
     vec3 I = vec3(0.0, 0.0, -1.0);

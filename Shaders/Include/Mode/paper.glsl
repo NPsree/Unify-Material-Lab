@@ -9,6 +9,12 @@ float napNoise(vec2 p) {
     return textureLod(fibreMap, uv, 0.0).w;
 }
 
+const float fuzzLength = 15.0;
+
+float velvetRootWidth() {
+    return max(edgeBlendWidth, 0.85 * fuzzLength);
+}
+
 vec3 shadePaper(SurfaceData S, MaterialGPU material) {
     // Pigmentation
     vec2 uv = clamp(qt_TexCoord0, 0.0, 1.0);
@@ -20,20 +26,49 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
     float grain = material.opticalA.w;
 
     vec3 N = S.normal;
+    float pileLight = 1.0;
 
     // Microscopic surface
     if (fibres > 0.0 || grain > 0.0) {
-        vec2 p = S.position.xy + 0.5 * panelSize;
         float pile = smoothstep(0.0, 0.85, sheen);
-
         float fibreScale = mix(1.6, 1.0, pile);
         float fibreRelief = mix(0.55, 0.075, pile);
         float fibrePigment = mix(0.25, 0.015, pile);
         float grainStrength = mix(1.0, 0.35, pile);
 
-        vec4 f = textureLod(fibreMap, p / (vec2(textureSize(fibreMap, 0)) * fibreScale), 0.0);
+        vec4 f = S.fringeSample;
+
+        if (S.edgeDistance >= 0.0) {
+            vec2 p = S.position.xy + 0.5 * panelSize;
+            vec2 texSize = vec2(textureSize(fibreMap, 0));
+            f = textureLod(fibreMap, p / (texSize * fibreScale), 0.0);
+
+            if (pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
+                float blend = smoothstep(0.0, velvetRootWidth(), S.edgeDistance);
+                f = mix(S.fringeSample, f, blend);
+            }
+        }
+
+        // Continuous fibre lighting normals
+        if (pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
+            float weight = pile * fibres * (1.0 - smoothstep(0.0, velvetRootWidth(), S.edgeDistance));
+            float tip = smoothstep(0.0, fuzzLength, -S.edgeDistance);
+            float lift = mix(0.24, 0.08, tip) + 0.05 * f.w;
+            vec2 outward = N.xy / max(length(N.xy), 1e-5);
+            vec3 fuzzNormal = normalize(vec3(outward, lift));
+            N = normalize(mix(N, fuzzNormal, weight));
+        }
+
+        // Surface relief
         N = normalize(N - vec3(f.xy, 0.0) * (N.z * fibreRelief * roughness * fibres));
+
+        // Pigmentation
         dye *= max(0.0, 1.0 + grainStrength * grain * f.w + fibrePigment * fibres * f.z);
+
+        // Individual tuft illumination
+        float grazing = 1.0 - clamp(N.z, 0.0, 1.0);
+        float tuft = clamp(0.60 * f.w + 0.40 * f.z, -1.0, 1.0);
+        pileLight += pile * fibres * mix(0.18, 0.45, grazing) * tuft;
     }
 
     // Environmental lighting coordinates
@@ -63,7 +98,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
         vec2 sheenUV = environmentUVUnit(pileNormal);
         sheenUV.y = 0.5 + 0.5 * clamp(sheenUV.y, margin, 1.0 - margin);
         vec4 velvet = textureLod(irradianceMap, sheenUV, 0.0);
-        vec3 tint = sheen * sqrt(clamp(dye, 0.0, 1.0));
+        vec3 tint = pileLight * sheen * sqrt(clamp(dye, 0.0, 1.0));
         colour *= 1.0 - clamp(tint * velvet.a, 0.0, 1.0);
         colour += tint * velvet.rgb;
     }
