@@ -2789,6 +2789,8 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(plastic.environmentStrength) || plastic.environmentStrength < 0.0f) throw std::runtime_error("Invalid plastic environment strength!");
         if (!std::isfinite(plastic.scatteringStrength) || plastic.scatteringStrength < 0.0f) throw std::runtime_error("Invalid plastic scattering strength!");
         if (!std::isfinite(plastic.scatteringFalloff) || plastic.scatteringFalloff < 0.0f) throw std::runtime_error("Invalid plastic scattering falloff!");
+        if (!std::isfinite(plastic.translucency) || plastic.translucency < 0.0f || plastic.translucency > 1.0f) throw std::runtime_error("Invalid plastic translucency!");
+        if (!std::isfinite(plastic.blurLevel) || plastic.blurLevel < 0.0f || plastic.blurLevel > 4.0f) throw std::runtime_error("Invalid plastic blur level!");
     }
 
     if (properties.type == MaterialType::Iridescent) {
@@ -2870,7 +2872,7 @@ void Application::createMaterialBuffer() {
             float ratio = (mu - 1.0f) / (mu + 1.0f);
             float F0 = ratio * ratio;
             data.opticalA = glm::vec4(colour[0], colour[1], colour[2], F0);
-            data.opticalB = glm::vec4(plastic.scatteringStrength, plastic.scatteringFalloff, 0.0f, 0.0f);
+            data.opticalB = glm::vec4(plastic.scatteringStrength, plastic.scatteringFalloff, plastic.translucency, plastic.blurLevel);
             data.surface.y = plastic.reflectionStrength;
             data.surface.z = plastic.environmentStrength;
             data.surface.w = 0.0f;

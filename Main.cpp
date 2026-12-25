@@ -617,7 +617,7 @@ int main() {
     const char* plasticDemo = std::getenv("UNIFY_PLASTIC");
 
     if (plasticDemo && std::strcmp(plasticDemo, "1") == 0) {
-        auto createPlastic = [&](std::array<float, 3> colour, float roughness, float strength, float falloff) {
+        auto createPlastic = [&](std::array<float, 3> colour, float roughness, float strength, float falloff, float translucency, float blur) {
             return app.createMaterial({
                 .type = MaterialType::Plastic,
                 .plastic = {
@@ -626,16 +626,18 @@ int main() {
                     .reflectionStrength = 2.0f,
                     .environmentStrength = 4.0f,
                     .scatteringStrength = strength,
-                    .scatteringFalloff = falloff
+                    .scatteringFalloff = falloff,
+                    .translucency = translucency,
+                    .blurLevel = blur
                 },
                 .roughness = roughness
             });
         };
 
-        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f, 9.5f, 3.4f);
-        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f, 1.5f, 3.0f);
-        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f, 5.0f, 2.8f);
-        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f, 0.0f, 3.4f);
+        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f, 4.5f, 3.4f, 0.08f, 2.3f);
+        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f, 1.5f, 3.0f, 0.65f, 4.0f);
+        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f, 3.0f, 2.8f, 0.90f, 1.0f);
+        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f, 0.0f, 3.4f, 0.0f, 0.0f);
 
         // viewport.setGeometry({.thickness = 40});
 

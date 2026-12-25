@@ -239,7 +239,9 @@ void Application::captureBackdrop(VkCommandBuffer commandBuffer, VkRect2D captur
 
 bool Application::requiresBackdrop(const ElementGPU& element) const {
     auto requiresSampling = [&](MaterialID id) {
-        return materials[id].type != MaterialType::Metal && materials[id].type != MaterialType::Paper && materials[id].type != MaterialType::Plastic;
+        const auto& material = materials[id];
+        if (material.type == MaterialType::Plastic) return material.plastic.translucency > 0.0f;
+        return material.type != MaterialType::Metal && material.type != MaterialType::Paper;
     };
 
     if (element.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
@@ -476,7 +478,14 @@ glm::vec4 Application::getSampleBounds(const ElementGPU& E, bool includeBlur) co
         float gap = 0.0f;
         float blurLevel = 0.0f;
 
-        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper || material.type == MaterialType::Plastic) return glm::vec2(0.0f);
+        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper) return glm::vec2(0.0f);
+
+        if (material.type == MaterialType::Plastic) {
+            if (material.plastic.translucency <= 0.0f) return glm::vec2(0.0f);
+            uint32_t level = static_cast<uint32_t>(std::ceil(material.plastic.blurLevel));
+            glm::vec2 blurRadius = includeBlur ? getBlurFootprint(level) : glm::vec2(0.0f);
+            return glm::vec2(2.0f) + blurRadius;
+        }
 
         if (material.type == MaterialType::Glass) {
             const auto& glass = material.glass;
@@ -623,7 +632,8 @@ uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
     uint32_t mask = 0u;
     auto materialMask = [&](MaterialID id, const ElementGPU& E) -> uint32_t {
         const auto& material = materials[id];
-        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper || material.type == MaterialType::Plastic) return 0u;
+        if (material.type == MaterialType::Metal || material.type == MaterialType::Paper) return 0u;
+        if (material.type == MaterialType::Plastic && material.plastic.translucency <= 0.0f) return 0u;
         if (material.type == MaterialType::Glass) {
             glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
             glm::vec2 size = E.opened != 0u ? E.size * E.scale : E.size;
@@ -635,9 +645,10 @@ uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
             return (1u << upper) - 1u;
         }
 
-        if (material.type == MaterialType::Iridescent) {
-            if (!std::isfinite(material.iridescent.blurLevel)) return 0b1111u;
-            float level = std::clamp(material.iridescent.blurLevel, 0.0f, 4.0f);
+        if (material.type == MaterialType::Iridescent || material.type == MaterialType::Plastic) {
+            float level = material.type == MaterialType::Plastic ? material.plastic.blurLevel : material.iridescent.blurLevel;
+            if (!std::isfinite(level)) return 0b1111u;
+            level = std::clamp(level, 0.0f, 4.0f);
             uint32_t lower = static_cast<uint32_t>(std::floor(level));
             uint32_t upper = static_cast<uint32_t>(std::ceil(level));
             uint32_t result = 0u;

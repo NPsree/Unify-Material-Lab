@@ -13,7 +13,10 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
 
     float scatteringStrength = material.opticalB.x;
     float scatteringFalloff = material.opticalB.y;
+    float translucency = material.opticalB.z;
+    float blurLevel = material.opticalB.w;
 
+    float thickness = max(S.position.z, 0.0) / max(b, 0.001);
     vec3 N = S.normal;
 
     // Diffuse environment illumination
@@ -26,7 +29,6 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
 
     // Approximate subsurface scattering
     if (scatteringStrength > 0.0) {
-        float thickness = max(S.position.z, 0.0) / max(b, 0.001);
         float transmission = exp(-scatteringFalloff * thickness);
 
         vec2 backUV = environmentUVUnit(-N);
@@ -38,6 +40,23 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
         vec3 scattering = scatterColour * backLight * transmission;
 
         diffuse += scattering * diffuseStrength * scatteringStrength;
+    }
+
+    // Thickness-dependent translucency
+    if (translucency > 0.0) {
+        vec2 samplePoint = S.position.xy + 0.5 * panelSize;
+        vec3 background = sampleBlurred(samplePoint, blurLevel).rgb;
+
+        // Optical attenuation
+        float transmission = translucency * exp(-0.55 * thickness);
+
+        // Pigment absorption
+        vec3 pigment = clamp(pigmentation, vec3(0.001), vec3(1.0));
+        vec3 tint = pow(pigment, vec3(0.35 * thickness));
+        vec3 transmitted = background * tint;
+
+        // Combine body illumination and transmitted light
+        diffuse = mix(diffuse, transmitted, transmission);
     }
 
     // Dielectric surface reflection
