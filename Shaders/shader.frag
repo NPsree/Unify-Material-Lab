@@ -237,7 +237,13 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
 
     // Project onto the silhouette
     vec2 outward = S.normal.xy / max(length(S.normal.xy), 1e-5);
-    vec2 root = S.position.xy + 0.5 * panelSize + outward * dist;
+    vec2 rootOffset = outward * dist;
+    vec2 rootPosition = S.position.xy + rootOffset;
+    vec2 root = rootPosition + 0.5 * panelSize;
+
+    // Anchor fibre roots to the surface
+    vec2 rootFieldUV = fragFieldUV + rootOffset * fieldStep;
+    vec2 surfaceRoot = fibrePosition(rootPosition, rootFieldUV);
 
     // Fibre coordinates
     vec2 texSize = vec2(textureSize(fibreMap, 0));
@@ -245,10 +251,12 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     float t = -dist / fuzzLength;
 
     // Local fibre orientation
-    float lean = textureLod(fibreMap, (root / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
+    float lean = textureLod(fibreMap, (surfaceRoot / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
 
     // Progressive fibre bending
-    vec2 bentRoot = root - tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
+    vec2 bend = tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
+    vec2 bentRoot = root - bend;
+    vec2 bentSurfaceRoot = surfaceRoot - bend;
 
     // Resolve material independently at the fibre root
     float rootCoverage = coverage;
@@ -261,11 +269,20 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
         R.field = Function(fieldAtRoot.x, fieldAtRoot.yz);
         rootCoverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));
     }
+    // if (base > 0.0 && top == 0.0) rootCoverage = 0.0;
     float pile = mix(base, top, rootCoverage);
     if (pile <= 0.0) return;
 
     // Individual fibre variation
-    S.fringeSample = textureLod(fibreMap, bentRoot / texSize, 0.0);
+    // Soft fibre sampling
+    vec2 fibreUV = bentSurfaceRoot / texSize;
+    vec2 fibreStep = tangent * 0.85 / texSize;
+
+    vec4 centre = textureLod(fibreMap, fibreUV, 0.0);
+    vec4 left = textureLod(fibreMap, fibreUV - fibreStep, 0.0);
+    vec4 right = textureLod(fibreMap, fibreUV + fibreStep, 0.0);
+
+    S.fringeSample = 0.5 * centre + 0.25 * (left + right);
     if (dist >= edgeBlendWidth) return;
     float noise = S.fringeSample.w;
     float tuft = 0.5 + 0.5 * noise;
@@ -284,7 +301,14 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     fringe = 1.0 - pow(1.0 - fringe, fuzzDensity);
     float seal = smoothstep(-0.35 * reach, 0.0, dist);
     fringe = mix(fringe, 1.0, seal);
+
+    // Progressive fibre translucency
+    float tipFade = smoothstep(0.0, reach, -dist);
+    fringe *= 1.0 - 0.65 * tipFade;
+    
     float extra = (qt_Opacity - S.opacity) * fringe;
+    // float marker = cos(surfaceRoot.x * 0.15);
+    // extra *= smoothstep(0.75, 0.95, marker);
     if (extra <= 0.0) return;
 
     // Preserve non-fibrous material coverage

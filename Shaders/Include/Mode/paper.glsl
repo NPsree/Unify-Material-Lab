@@ -9,7 +9,7 @@ float napNoise(vec2 p) {
     return textureLod(fibreMap, uv, 0.0).w;
 }
 
-const float fuzzLength = 22.0;
+const float fuzzLength = 33.0;
 
 float velvetRootWidth() {
     return max(edgeBlendWidth, 0.85 * fuzzLength);

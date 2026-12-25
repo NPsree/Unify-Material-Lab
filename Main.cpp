@@ -438,7 +438,7 @@ int main() {
     viewport.setGeometry({
         .thickness = 55.0f,
         .heightExponent = 2.0f,
-        .edgeSharpness = 2.0f,
+        .edgeSharpness = 1.5f,
         .curvature = 1.0f
     });
 
