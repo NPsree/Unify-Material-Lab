@@ -220,7 +220,7 @@ float velvetPile(uint id) {
 }
 
 void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, vec2 fieldStep) {
-    const float fuzzDensity = 5.5;
+    const float fuzzDensity = 7.5;
     const float fuzzBend = 12.5;
     
     // Skip pipelines without paper
@@ -254,7 +254,32 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     float lean = textureLod(fibreMap, (surfaceRoot / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
 
     // Progressive fibre bending
-    vec2 bend = tangent * lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
+    // Wind properties
+    const vec2 windDirection = normalize(vec2(1.0, 0.35));
+    const float windStrength = 30.0;
+    const float windSpeed = 3.8;
+
+    // Wind propagation
+    float windTime = frame.time * windSpeed;
+    float windPosition = dot(surfaceRoot, windDirection);
+
+    // Travelling gusts
+    float gust = 0.55;
+    gust += 0.28 * sin(1.8 * windTime - 0.012 * windPosition);
+    gust += 0.17 * sin(3.1 * windTime - 0.027 * windPosition);
+
+    // Individual fibre response
+    float response = 1.0 + 0.25 * lean;
+
+    // Project wind onto the local tangent
+    float wind = dot(windDirection, tangent) * windStrength * gust * response;
+
+    // Progressive fibre bending
+    float strand = clamp(t, 0.0, 1.0);
+    float naturalBend = lean * t * (0.5 + 1.6 * max(t, 0.0)) * fuzzBend;
+    float windBend = wind * strand * strand;
+
+    vec2 bend = tangent * (naturalBend + windBend);
     vec2 bentRoot = root - bend;
     vec2 bentSurfaceRoot = surfaceRoot - bend;
 
