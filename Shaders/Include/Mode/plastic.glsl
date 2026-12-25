@@ -17,6 +17,9 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
     float blurLevel = material.opticalB.w;
 
     float thickness = max(S.position.z, 0.0) / max(b, 0.001);
+    float opticalDepth = scatteringFalloff * thickness;
+    float attenuation = exp(-opticalDepth);
+    float diffusion = 1.0 - attenuation;
     vec3 N = S.normal;
 
     // Diffuse environment illumination
@@ -29,15 +32,13 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
 
     // Approximate subsurface scattering
     if (scatteringStrength > 0.0) {
-        float transmission = exp(-scatteringFalloff * thickness);
-
         vec2 backUV = environmentUVUnit(-N);
         backUV.y = 0.5 * clamp(backUV.y, margin, 1.0 - margin);
 
         vec3 backLight = textureLod(irradianceMap, backUV, 0.0).rgb;
 
         vec3 scatterColour = sqrt(max(pigmentation, vec3(0.0)));
-        vec3 scattering = scatterColour * backLight * transmission;
+        vec3 scattering = scatterColour * backLight * attenuation;
 
         diffuse += scattering * diffuseStrength * scatteringStrength;
     }
@@ -45,17 +46,17 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
     // Thickness-dependent translucency
     if (translucency > 0.0) {
         vec2 samplePoint = S.position.xy + 0.5 * panelSize;
-        vec3 background = sampleBlurred(samplePoint, blurLevel).rgb;
 
-        // Optical attenuation
-        float transmission = translucency * exp(-0.55 * thickness);
+        float blurPower = 3.0;
+        float effectiveBlur = blurLevel * pow(diffusion, blurPower);
+        float transmission = translucency * sqrt(attenuation);
 
-        // Pigment absorption
+        vec3 background = sampleBlurred(samplePoint, effectiveBlur).rgb;
+
         vec3 pigment = clamp(pigmentation, vec3(0.001), vec3(1.0));
         vec3 tint = pow(pigment, vec3(0.35 * thickness));
         vec3 transmitted = background * tint;
 
-        // Combine body illumination and transmitted light
         diffuse = mix(diffuse, transmitted, transmission);
     }
 

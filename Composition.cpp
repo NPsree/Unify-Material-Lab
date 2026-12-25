@@ -645,8 +645,15 @@ uint32_t Application::getRequiredBlurMask(const RenderLayer& layer) const {
             return (1u << upper) - 1u;
         }
 
-        if (material.type == MaterialType::Iridescent || material.type == MaterialType::Plastic) {
-            float level = material.type == MaterialType::Plastic ? material.plastic.blurLevel : material.iridescent.blurLevel;
+        if (material.type == MaterialType::Plastic) {
+            float level = material.plastic.blurLevel;
+            if (!std::isfinite(level)) return 0b1111u;
+            uint32_t upper = static_cast<uint32_t>(std::ceil(std::clamp(level, 0.0f, 4.0f)));
+            return (1u << upper) - 1u;
+        }
+
+        if (material.type == MaterialType::Iridescent) {
+            float level = material.iridescent.blurLevel;
             if (!std::isfinite(level)) return 0b1111u;
             level = std::clamp(level, 0.0f, 4.0f);
             uint32_t lower = static_cast<uint32_t>(std::floor(level));
