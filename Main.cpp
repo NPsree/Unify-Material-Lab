@@ -617,23 +617,27 @@ int main() {
     const char* plasticDemo = std::getenv("UNIFY_PLASTIC");
 
     if (plasticDemo && std::strcmp(plasticDemo, "1") == 0) {
-        auto createPlastic = [&](std::array<float, 3> colour, float roughness) {
+        auto createPlastic = [&](std::array<float, 3> colour, float roughness, float strength, float falloff) {
             return app.createMaterial({
                 .type = MaterialType::Plastic,
                 .plastic = {
                     .colour = colour,
                     .refractiveIndex = 1.49f,
-                    .reflectionStrength = 3.5f,
-                    .environmentStrength = 4.0f
+                    .reflectionStrength = 2.0f,
+                    .environmentStrength = 4.0f,
+                    .scatteringStrength = strength,
+                    .scatteringFalloff = falloff
                 },
                 .roughness = roughness
             });
         };
 
-        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f);
-        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f);
-        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f);
-        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f);
+        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f, 9.5f, 3.4f);
+        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f, 1.5f, 3.0f);
+        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f, 5.0f, 2.8f);
+        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f, 0.0f, 3.4f);
+
+        // viewport.setGeometry({.thickness = 40});
 
         viewport.setMaterial(cherry);
         navigation.setMaterial(ivory);

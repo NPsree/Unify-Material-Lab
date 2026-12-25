@@ -70,6 +70,8 @@ struct PlasticProperties {
     float refractiveIndex = 1.49f;
     float reflectionStrength = 3.5f;
     float environmentStrength = 4.0f;
+    float scatteringStrength = 0.0f;
+    float scatteringFalloff = 3.4f;
 };
 
 struct MaterialProperties {
