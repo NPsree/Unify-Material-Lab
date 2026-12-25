@@ -2,6 +2,7 @@ const uint MATERIAL_GLASS = 0u;
 const uint MATERIAL_METAL = 1u;
 const uint MATERIAL_IRIDESCENT = 2u;
 const uint MATERIAL_PAPER = 3u;
+const uint MATERIAL_PLASTIC = 4u;
 
 struct MaterialGPU {
     uvec4 info;

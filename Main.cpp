@@ -610,6 +610,37 @@ int main() {
         }
     }
 
+    // ===================================================
+    // PLASTIC SHOWCASE
+    // ===================================================
+
+    const char* plasticDemo = std::getenv("UNIFY_PLASTIC");
+
+    if (plasticDemo && std::strcmp(plasticDemo, "1") == 0) {
+        auto createPlastic = [&](std::array<float, 3> colour, float roughness) {
+            return app.createMaterial({
+                .type = MaterialType::Plastic,
+                .plastic = {
+                    .colour = colour,
+                    .refractiveIndex = 1.49f,
+                    .reflectionStrength = 3.5f,
+                    .environmentStrength = 4.0f
+                },
+                .roughness = roughness
+            });
+        };
+
+        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f);
+        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f);
+        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f);
+        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f);
+
+        viewport.setMaterial(cherry);
+        navigation.setMaterial(ivory);
+        titlebar.setMaterial(cobalt);
+        bar.setMaterial(graphite);
+    }
+
     viewport.setRipple({
         .amplitude = 0.65f,
         .c_f = 0.9f

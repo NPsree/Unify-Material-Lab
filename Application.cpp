@@ -2779,7 +2779,15 @@ void Application::destroyTexture(Texture& texture) {
 
 MaterialID Application::createMaterial(const MaterialProperties& properties) {
     if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
-    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent && properties.type != MaterialType::Paper) throw std::runtime_error("Invalid material type!");
+    if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent && properties.type != MaterialType::Paper && properties.type != MaterialType::Plastic) throw std::runtime_error("Invalid material type!");
+
+    if (properties.type == MaterialType::Plastic) {
+        const auto& plastic = properties.plastic;
+
+        if (!std::isfinite(plastic.refractiveIndex) || plastic.refractiveIndex < 1.0f) throw std::runtime_error("Invalid plastic refractive index!");
+        if (!std::isfinite(plastic.reflectionStrength) || plastic.reflectionStrength < 0.0f) throw std::runtime_error("Invalid plastic reflection strength!");
+        if (!std::isfinite(plastic.environmentStrength) || plastic.environmentStrength < 0.0f) throw std::runtime_error("Invalid plastic environment strength!");
+    }
 
     if (properties.type == MaterialType::Iridescent) {
         const auto& ir = properties.iridescent;
@@ -2851,6 +2859,18 @@ void Application::createMaterialBuffer() {
             data.opticalA = glm::vec4(A[0], A[1], A[2], std::clamp(paper.grain, 0.0f, 1.0f));
             data.opticalB = glm::vec4(B[0], B[1], B[2], std::max(paper.environmentStrength, 0.0f));
             data.surface = glm::vec4(material.roughness, 0.0f, std::clamp(paper.fibres, 0.0f, 1.0f), std::clamp(paper.sheen, 0.0f, 1.0f));
+        }
+
+        if (material.type == MaterialType::Plastic) {
+            const auto& plastic = material.plastic;
+            const auto& colour = plastic.colour;
+            float mu = plastic.refractiveIndex;
+            float ratio = (mu - 1.0f) / (mu + 1.0f);
+            float F0 = ratio * ratio;
+            data.opticalA = glm::vec4(colour[0], colour[1], colour[2], F0);
+            data.surface.y = plastic.reflectionStrength;
+            data.surface.z = plastic.environmentStrength;
+            data.surface.w = 0.0f;
         }
 
         if (material.type == MaterialType::Metal) {

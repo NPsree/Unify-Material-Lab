@@ -6,7 +6,8 @@ enum class MaterialType : uint32_t {
     Glass = 0,
     Metal = 1,
     Iridescent = 2,
-    Paper = 3
+    Paper = 3,
+    Plastic = 4
 };
 
 struct GlassProperties {
@@ -63,12 +64,21 @@ struct PaperProperties {
     float sheen = 0.0f;
 };
 
+struct PlasticProperties {
+    std::array<float, 3> colour = {0.72f, 0.025f, 0.055f};
+
+    float refractiveIndex = 1.49f;
+    float reflectionStrength = 3.5f;
+    float environmentStrength = 4.0f;
+};
+
 struct MaterialProperties {
     MaterialType type = MaterialType::Metal;
     GlassProperties glass;
     MetalProperties metal;
     IridescentProperties iridescent;
     PaperProperties paper;
+    PlasticProperties plastic;
     DisturbanceProperties disturbance;
     float roughness   = 0.0f;
 };
