@@ -209,7 +209,7 @@ int main() {
             .startColour = {0.34f, 0.018f, 0.038f},
             .endColour = {0.055f, 0.003f, 0.009f},
             .grain = 0.035f,
-            .environmentStrength = 4.0f,
+            .environmentStrength = 6.0f,
             .fibres = 1.0f,
             .sheen = 2.85f
         },
@@ -328,7 +328,7 @@ int main() {
             .enabled = true,
             .e_f = 0.0f,
             .e_o = 0.03813f,//0.1752f,
-            .bevelWidth = 0.05f
+            .bevelWidth = 0.20f
         },
         .ladybug = {
             .frequency = 7.0f,

@@ -408,6 +408,34 @@ void main() {
     if (SURFACE_CACHE_ENABLED == 0u) E = embossField(M);
     PROFILE_END(1);
 
+    if (fragElementID == 3u && testEnabled(512u)) {
+        // Underlying surface without emboss
+        SurfaceData base = calculateSurface(qt_TexCoord0, E, 0.0, 0.0, fragElementID, M);
+
+        // Normal displacement
+        float amplitude = b * M.emboss.z;
+        float displacement = amplitude * E.value;
+        vec3 delta = displacement * base.normal;
+        vec3 displaced = base.position + delta;
+
+        // Projected deformation Jacobian
+        mat2 J0 = mat2(base.positionDx.xy, base.positionDy.xy);
+        mat2 J1 = mat2(dFdx(displaced.xy), dFdy(displaced.xy));
+        mat2 J = J1 * inverse(J0);
+
+        // Visualise displacement components
+        vec3 colour = abs(delta) / max(abs(amplitude), 1e-6);
+
+        // Detect local folding
+        if (determinant(J) <= 0.0) {
+            colour = vec3(1.0, 1.0, 1.0);
+        }
+        if (base.opacity <= 0.0) discard;
+
+        fragColor = vec4(colour * base.opacity, base.opacity);
+        return;
+    }
+
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
     if (fragElementID == 3u && fragLens.y == 2.0) {

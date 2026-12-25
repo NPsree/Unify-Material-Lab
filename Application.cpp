@@ -2490,6 +2490,9 @@ void Application::updateUniformBuffer() {
     frameUniforms.brightness = 1.0f;
     frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
     frameUniforms.testFlags &= 0x0fffffffu;
+    if (!headless && !test && surfaceCoordinateCacheEnabled && glfwGetKey(window->getWindow(), GLFW_KEY_F) == GLFW_PRESS) {
+        frameUniforms.testFlags |= 2048u;
+    }
     if (visLayer >= 0) {
         if (extent.width > 4096 || extent.height > 2304) {
             throw std::runtime_error("Visibility resolution exceeded");

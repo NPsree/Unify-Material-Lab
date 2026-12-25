@@ -9,10 +9,40 @@ float napNoise(vec2 p) {
     return textureLod(fibreMap, uv, 0.0).w;
 }
 
-const float fuzzLength = 15.0;
+const float fuzzLength = 22.0;
 
 float velvetRootWidth() {
     return max(edgeBlendWidth, 0.85 * fuzzLength);
+}
+
+vec2 fibrePosition(vec2 p, vec2 fieldUV) {
+    if (!testEnabled(2048u) || fragLens.y != 1.0) return p + 0.5 * panelSize;
+    vec2 exponents = shapeExponent + vec2(1.0);
+
+    // Recover undeformed material position
+    if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
+        Function R;
+        if (RIPPLE_CACHE_ENABLED == 0u) {
+            R = ripple(p, fragRippleRange);
+        }
+        else {
+            vec3 cached = textureLod(rippleTexture, vec3(fieldUV, float(fragElementID)), 0.0).rgb;
+            R = Function(cached.x, cached.yz);
+        }
+        vec2 power = vec2(1.0) / (exponents * shapeCurvature);
+        p = materialRestPosition(p, R, power, c_f / f, c_d);
+    }
+
+    // Project exterior positions onto the rest surface
+    for (int i = 0; i < 3; ++i) {
+        Function Q = shape(p);
+        if (Q.value >= 0.0) break;
+        p -= Q.gradient * Q.value / max(dot(Q.gradient, Q.gradient), 1e-12);
+    }
+
+    // Resolve surface coordinates
+    vec2 halfExtent = pow(vec2(f), vec2(1.0) / exponents) / geometryInverse.xy;
+    return cachedSurfacePosition(surfaceCoordinateTexture, p, halfExtent, fragElementID) + 0.5 * panelSize;
 }
 
 vec3 shadePaper(SurfaceData S, MaterialGPU material) {
@@ -27,7 +57,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
 
     vec3 N = S.normal;
     float pileLight = 1.0;
-
+    vec2 fibrePoint = fibrePosition(S.position.xy, fragFieldUV);
     // Microscopic surface
     if (fibres > 0.0 || grain > 0.0) {
         float pile = smoothstep(0.0, 0.85, sheen);
@@ -39,7 +69,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
         vec4 f = S.fringeSample;
 
         if (S.edgeDistance >= 0.0) {
-            vec2 p = S.position.xy + 0.5 * panelSize;
+            vec2 p = fibrePoint;
             vec2 texSize = vec2(textureSize(fibreMap, 0));
             f = textureLod(fibreMap, p / (texSize * fibreScale), 0.0);
 
