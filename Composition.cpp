@@ -625,19 +625,16 @@ glm::vec4 Application::getSampleBounds(const ElementGPU& E, bool includeBlur) co
 
 std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
     const uint32_t count = static_cast<uint32_t>(EM.count());
-
     struct ElementBounds {
         glm::vec4 draw;
         glm::vec4 sample;
         bool needsBackdrop;
     };
-
     std::vector<ElementBounds> bounds(count);
     std::vector<uint32_t> layerIndices(count, 0);
     std::vector<RenderLayer> layers;
 
     // CALCULATE ELEMENT BOUNDS
-
     for (uint32_t i = 0; i < count; i++) {
         const ElementGPU E = EM.gpuData(i);
 
@@ -647,13 +644,13 @@ std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
     }
 
     // RESOLVE DEPENDENCIES
-
-    for (uint32_t i = 0; i < count; i++) {
+    const auto& order = EM.getDrawOrder();
+    for (uint32_t p = 0; p < count; p++) {
+        uint32_t i = order[p];
         uint32_t layer = 0;
-
         const auto& B = bounds[i];
-
-        for (uint32_t j = 0; j < i; j++) {
+        for (uint32_t q = 0; q < p; q++) {
+            uint32_t j = order[q];
             const auto& A = bounds[j];
 
             // READ AFTER WRITE
@@ -672,17 +669,13 @@ std::vector<Application::RenderLayer> Application::buildRenderLayers() const {
                 layer = std::max(layer, layerIndices[j]);
             }
         }
-
         layerIndices[i] = layer;
 
         // ASSIGN ELEMENT TO LAYER
-
         if (layers.size() <= layer) layers.resize(layer + 1);
-
         layers[layer].elements.push_back(i);
         layers[layer].needsBackdrop |= B.needsBackdrop;
     }
-
     return layers;
 }
 

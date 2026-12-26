@@ -1018,7 +1018,7 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
     static const bool sequential = mode && std::strcmp(mode, "1") == 0;
     std::vector<RenderLayer> layers;
     if (sequential) {
-        for (uint32_t i = 0; i < EM.count(); i++) {
+        for (uint32_t i : EM.getDrawOrder()) {
             layers.push_back({{i}, true});
         }
     }
@@ -1678,7 +1678,7 @@ void Application::mainLoop() {
         std::cout << "Preserved coverage: " << 100.0 - coverage << "%\n";
         std::cout << "====================================\n";
     }
-    
+
     if (detailedGPUProfile) {
         // READ REMAINING COMPLETED FRAMES
         uint32_t savedFrame = currentFrame;

@@ -1,12 +1,14 @@
 #include "Common.h"
 
 void ElementManager::addElement(Element E) {
+    drawOrder.push_back(static_cast<uint32_t>(Elements.size()));
     Elements.push_back(E);
     std::cout << E.getName() << '\n';
 }
 
 int ElementManager::checkLocation(float x, float y) {
-    for (int i = static_cast<int>(Elements.size()) - 1; i >= 0; --i) {
+    for (auto it = drawOrder.rbegin(); it != drawOrder.rend(); ++it) {
+        int i = static_cast<int>(*it);
         if (Elements[i].checkLocation(x, y, i == ElementOpen)) {
             return i;
         }
@@ -32,6 +34,7 @@ bool ElementManager::press(float x, float y, float now) {
     if (pressedElement != -1) return false;
     pressedElement = checkLocation(x, y);
     if (pressedElement == -1) return false;
+    bringToFront(static_cast<uint32_t>(pressedElement));
     pressedRipple  = Elements[pressedElement].beginRipple(x, y, now, pressedElement == ElementOpen);
     return true;
 }
@@ -88,4 +91,11 @@ void ElementManager::updateViewportWobble(float time, glm::vec2 resolution) {
 
         break;
     }
+}
+
+void ElementManager::bringToFront(uint32_t index) {
+    if (drawOrder.empty() || drawOrder.back() == index) return;
+    auto it = std::find(drawOrder.begin(), drawOrder.end(), index);
+    if (it == drawOrder.end()) return;
+    std::rotate(it, it + 1, drawOrder.end());
 }

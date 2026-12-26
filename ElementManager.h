@@ -16,6 +16,8 @@ public:
     void release(int hit, float now);
     void benchmarkRipple(uint32_t index, glm::vec2 uv, float now);
     void updateViewportWobble(float time, glm::vec2 resolution);
+    void bringToFront(uint32_t index);
+    const std::vector<uint32_t>& getDrawOrder() const { return drawOrder; }
 
 private:
     std::vector<Element> Elements;
@@ -23,4 +25,5 @@ private:
     int ElementOpen = -1;
     int pressedElement = -1;
     uint32_t pressedRipple = 0;
+    std::vector<uint32_t> drawOrder;
 };
