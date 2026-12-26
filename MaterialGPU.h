@@ -7,7 +7,7 @@ struct alignas(16) MaterialGPU {
     glm::vec4 surface;
     glm::vec4 opticalA;
     glm::vec4 opticalB;
-    glm::vec4 iridescentOptics;
+    glm::vec4 coatingOptics;
     glm::vec4 iridescentFilm;
     DisturbanceGPU disturbance;
 };
@@ -19,7 +19,7 @@ static_assert(offsetof(MaterialGPU, glassTint) == 32);
 static_assert(offsetof(MaterialGPU, surface) == 48);
 static_assert(offsetof(MaterialGPU, opticalA) == 64);
 static_assert(offsetof(MaterialGPU, opticalB) == 80);
-static_assert(offsetof(MaterialGPU, iridescentOptics) == 96);
+static_assert(offsetof(MaterialGPU, coatingOptics) == 96);
 static_assert(offsetof(MaterialGPU, iridescentFilm) == 112);
 static_assert(offsetof(MaterialGPU, disturbance) == 128);
 

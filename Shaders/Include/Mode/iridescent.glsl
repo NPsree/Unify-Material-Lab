@@ -60,12 +60,12 @@ vec3 resolveThinFilmFresnel(float cosI, float thicknessNm, MaterialGPU material)
         vec2 uv = (vec2(u, v) * (extent - 1.0) + 0.5) / extent;
         return textureLod(thinFilmTexture, vec3(uv, material.opticalB.x), 0.0).rgb;
     }
-    return thinFilmFresnel(cosI, material.iridescentOptics.x, material.iridescentOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
+    return thinFilmFresnel(cosI, material.coatingOptics.x, material.coatingOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
 }
 
 vec3 shadeIridescent(SurfaceData S, MaterialGPU material, uint materialSlot) {
-    float gap = material.iridescentOptics.z;
-    float transmissionStrength = material.iridescentOptics.w;
+    float gap = material.coatingOptics.z;
+    float transmissionStrength = material.coatingOptics.w;
 
     float thicknessNm = filmThickness(S.position.xy, material, materialSlot);
 

@@ -635,14 +635,31 @@ int main() {
             });
         };
 
-        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.05f, 7.5f, 4.8f, 0.95f, 3.3f, 3.2f);
+        MaterialID lacqueredGold = app.createMaterial({
+            .type = MaterialType::Metal,
+            .metal = {
+                .reflectance = {1.0f, 0.71f, 0.29f},
+                .reflectionStrength = 1.0f
+            },
+            .roughness = 0.8f,
+            .coating = {
+                .type = CoatingType::Clear,
+                .coverage = 1.0f,
+                .refractiveIndex = 1.52f,
+                .roughness = 0.02f,
+                .reflectionStrength = 4.0f
+            }
+        });
+
+        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.55f, 7.5f, 4.8f, 0.95f, 3.3f, 3.2f);
         MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f, 1.5f, 3.0f, 0.65f, 4.0f);
         MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f, 3.0f, 2.8f, 0.90f, 1.0f);
         MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f, 0.0f, 3.4f, 0.0f, 0.0f);
 
         // viewport.setGeometry({.thickness = 40});
 
-        viewport.setMaterial(cherry);
+        // viewport.setMaterial(cherry);
+        viewport.setMaterial(lacqueredGold);
         navigation.setMaterial(ivory);
         titlebar.setMaterial(cobalt);
         bar.setMaterial(graphite);

@@ -2810,6 +2810,18 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(ir.blurLevel) || ir.blurLevel < 0.0f) throw std::runtime_error("Invalid blur level!");
     }
 
+    const auto& coat = properties.coating;
+    if (coat.type != CoatingType::None && coat.type != CoatingType::Clear)
+        throw std::runtime_error("Unsupported coating type!");
+
+    if (coat.type != CoatingType::None) {
+        if (properties.type == MaterialType::Iridescent) throw std::runtime_error("Legacy iridescent material already contains a coating!");
+        if (!std::isfinite(coat.coverage) || coat.coverage < 0.0f || coat.coverage > 1.0f) throw std::runtime_error("Invalid coating coverage!");
+        if (!std::isfinite(coat.refractiveIndex) || coat.refractiveIndex < 1.0f) throw std::runtime_error("Invalid coating refractive index!");
+        if (!std::isfinite(coat.roughness) || coat.roughness < 0.0f || coat.roughness > 1.0f) throw std::runtime_error("Invalid coating roughness!");
+        if (!std::isfinite(coat.reflectionStrength) || coat.reflectionStrength < 0.0f) throw std::runtime_error("Invalid coating reflection strength!");
+    }
+
     validateDisturbance(properties.disturbance);
     MaterialID id = static_cast<MaterialID>(materials.size());
     materials.push_back(properties);
@@ -2915,6 +2927,15 @@ void Application::createMaterialBuffer() {
             }
         }
 
+        const auto& coat = material.coating;
+        data.coatingOptics = glm::vec4(0.0f);
+        if (coat.type == CoatingType::Clear && coat.coverage > 0.0f) {
+            float ratio = (coat.refractiveIndex - 1.0f) / (coat.refractiveIndex + 1.0f);
+            float F0 = ratio * ratio;
+            float spread = std::exp2(coat.roughness * 6.0f);
+            data.coatingOptics = glm::vec4(coat.coverage, F0, spread, coat.reflectionStrength);
+        }
+        
         if (material.type == MaterialType::Iridescent) {
             const auto& ir = material.iridescent;
             const auto& film = ir.film;
@@ -2932,7 +2953,7 @@ void Application::createMaterialBuffer() {
             data.surface.y = ir.reflectionStrength;
             data.surface.z = ir.blurLevel;
             data.opticalA = computeThinFilmCoefficients(ir);
-            data.iridescentOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
+            data.coatingOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
             data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
             float amplitude = std::abs(film.amplitude);
             float minThickness = film.baseThickness - amplitude;

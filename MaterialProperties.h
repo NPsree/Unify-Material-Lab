@@ -10,6 +10,12 @@ enum class MaterialType : uint32_t {
     Plastic = 4
 };
 
+enum class CoatingType : uint32_t {
+    None = 0,
+    Clear = 1,
+    ThinFilm = 2
+};
+
 struct GlassProperties {
     float refractiveIndex     = 1.5f;
     float dispersion          = 0.007f;
@@ -77,6 +83,17 @@ struct PlasticProperties {
     float blurPower = 3.0f;
 };
 
+struct CoatingProperties {
+    CoatingType type = CoatingType::None;
+
+    float coverage = 1.0f;
+    float refractiveIndex = 1.52f;
+    float roughness = 0.02f;
+    float reflectionStrength = 4.0f;
+
+    FilmThicknessProperties film;
+};
+
 struct MaterialProperties {
     MaterialType type = MaterialType::Metal;
     GlassProperties glass;
@@ -86,4 +103,5 @@ struct MaterialProperties {
     PlasticProperties plastic;
     DisturbanceProperties disturbance;
     float roughness   = 0.0f;
+    CoatingProperties coating;
 };

@@ -11,7 +11,7 @@ struct MaterialGPU {
     vec4 surface;
     vec4 opticalA;
     vec4 opticalB;
-    vec4 iridescentOptics;
+    vec4 coatingOptics;
     vec4 iridescentFilm;
     DisturbanceGPU disturbance;
 };
