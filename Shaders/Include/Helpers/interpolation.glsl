@@ -170,3 +170,50 @@ Function filteredEmbossTransition(Function P, float width) {
 
     return Function(value, slope * invWidth * P.gradient);
 }
+
+vec4 sampleBicubic(sampler2DArray src, vec2 uv, uint layer) {
+    vec2 size = vec2(textureSize(src, 0).xy);
+    vec2 p = uv * size - 0.5;
+
+    vec2 cell = floor(p);
+    vec2 u = fract(p);
+    vec2 v = 1.0 - u;
+
+    // Cubic B-spline weights
+    vec2 w0 = v * v * v / 6.0;
+    vec2 w1 = (4.0 - 6.0 * u * u + 3.0 * u * u * u) / 6.0;
+    vec2 w2 = (4.0 - 6.0 * v * v + 3.0 * v * v * v) / 6.0;
+    vec2 w3 = u * u * u / 6.0;
+
+    // Combined bilinear weights
+    vec2 g0 = w0 + w1;
+    vec2 g1 = w2 + w3;
+
+    // Hardware interpolation coordinates
+    vec2 lo = (cell + 0.5 - w0 / g0) / size;
+    vec2 hi = (cell + 1.5 + w3 / g1) / size;
+
+    float z = float(layer);
+
+    vec4 A = textureLod(src, vec3(lo.x, lo.y, z), 0.0);
+    vec4 B = textureLod(src, vec3(hi.x, lo.y, z), 0.0);
+    vec4 C = textureLod(src, vec3(lo.x, hi.y, z), 0.0);
+    vec4 D = textureLod(src, vec3(hi.x, hi.y, z), 0.0);
+
+    return mix(mix(A, B, g1.x), mix(C, D, g1.x), g1.y);
+}
+
+vec3 sampleBiquadratic(sampler2DArray tex, vec2 uv, uint layer) {
+    vec2 size = vec2(textureSize(tex, 0).xy);
+    vec2 f = fract(uv * size) - 0.5;
+    vec2 offset = (f * f + 0.25) / size;
+
+    vec3 p = vec3(uv, float(layer));
+
+    vec3 a = textureLod(tex, p + vec3(-offset.x, -offset.y, 0.0), 0.0).rgb;
+    vec3 b = textureLod(tex, p + vec3( offset.x, -offset.y, 0.0), 0.0).rgb;
+    vec3 c = textureLod(tex, p + vec3(-offset.x,  offset.y, 0.0), 0.0).rgb;
+    vec3 d = textureLod(tex, p + vec3( offset.x,  offset.y, 0.0), 0.0).rgb;
+
+    return (a + b + c + d) * 0.25;
+}

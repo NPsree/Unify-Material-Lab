@@ -136,7 +136,7 @@ layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
 layout(set = 0, binding = 33) uniform sampler2DArray surfaceTexture;
 layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
-layout(constant_id =  4) const uint RIPPLE_CACHE_ENABLED = 1u;
+layout(constant_id =  4) const uint RIPPLE_CACHE_MODE = 3u;
 layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
 layout(constant_id =  6) const uint METAL_CACHE_ENABLED = 1u;
 layout(constant_id =  7) const uint REFRACTION_CACHE_ENABLED = 1u;
@@ -180,8 +180,17 @@ layout(constant_id = 20) const uint SURFACE_CACHE_ENABLED = 0u;
 
 Function ripple(vec2 point) {
     if (fragRippleRange.y == 0u) return Function(0.0, vec2(0.0));
-    if (RIPPLE_CACHE_ENABLED == 0u) return ripple(point, fragRippleRange);
-    vec3 cached = textureLod(rippleTexture, vec3(fragFieldUV, float(fragElementID)), 0.0).rgb;
+    if (RIPPLE_CACHE_MODE == 0u) return ripple(point, fragRippleRange);
+    vec3 cached;
+    if (RIPPLE_CACHE_MODE == 1u) {
+        cached = sampleBicubic(rippleTexture, fragFieldUV, fragElementID).rgb;
+    }
+    else if (RIPPLE_CACHE_MODE == 2u) {
+        cached = textureLod(rippleTexture, vec3(fragFieldUV, float(fragElementID)), 0.0).rgb;
+    }
+    else {
+        cached = sampleBiquadratic(rippleTexture, fragFieldUV, fragElementID);
+    }
     return Function(cached.x, cached.yz);
 }
 

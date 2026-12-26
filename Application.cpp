@@ -108,10 +108,12 @@ void Application::initVulkan() {
     anchorMatMaps = anchorEnv && std::strcmp(anchorEnv, "1") == 0;
     freezeMatMaps = freezeEnv && std::strcmp(freezeEnv, "1") == 0;
 
-    // Cache Enable Check
+    // Cache Enable Checks
     const char* rippleCacheEnv = std::getenv("UNIFY_RIPPLE_CACHE");
-    rippleCacheEnabled = !rippleCacheEnv || std::strcmp(rippleCacheEnv, "0") != 0;
-    std::cout << "Ripple cache: " << (rippleCacheEnabled ? "ON" : "OFF") << '\n';
+    uint32_t rippleCacheMode = rippleCacheEnv ? static_cast<uint32_t>(std::clamp(std::atoi(rippleCacheEnv), 0, 3)) : 3u;
+    rippleCacheEnabled = rippleCacheMode != 0u;
+    const char* rippleModes[] = {"OFF", "Bicubic", "Bilinear", "Biquadratic"};
+    std::cout << "Ripple cache: " << rippleModes[rippleCacheMode] << '\n';
     const char* thinFilmCacheEnv = std::getenv("UNIFY_THIN_FILM_CACHE");
     bool thinFilmCacheEnabled = !thinFilmCacheEnv || std::strcmp(thinFilmCacheEnv, "0") != 0;
     std::cout << "Thin-film Fresnel cache: " << (thinFilmCacheEnabled ? "ON" : "OFF") << '\n';
@@ -182,7 +184,7 @@ void Application::initVulkan() {
         matMapPoolCapacity, 
         elementPoolCapacity, 
         glassSamples, 
-        static_cast<uint32_t>(rippleCacheEnabled), 
+        rippleCacheMode, 
         static_cast<uint32_t>(thinFilmCacheEnabled), 
         static_cast<uint32_t>(metalCacheEnabled), 
         static_cast<uint32_t>(refractionCacheEnabled), 
@@ -1535,7 +1537,7 @@ void Application::mainLoop() {
             while (now >= nextRippleAt) {
                 float x = 0.2f + 0.6f * float(rippleSequence % 7) / 6.0f;
                 float y = 0.2f + 0.6f * float((rippleSequence * 3) % 7) / 6.0f;
-                EM.benchmarkRipple(0, glm::vec2(x, y), nextRippleAt);
+                EM.benchmarkRipple(3, glm::vec2(x, y), nextRippleAt);
                 nextRippleAt += rippleInterval;
                 rippleSequence++;
             }
@@ -2935,7 +2937,7 @@ void Application::createMaterialBuffer() {
             float spread = std::exp2(coat.roughness * 6.0f);
             data.coatingOptics = glm::vec4(coat.coverage, F0, spread, coat.reflectionStrength);
         }
-        
+
         if (material.type == MaterialType::Iridescent) {
             const auto& ir = material.iridescent;
             const auto& film = ir.film;

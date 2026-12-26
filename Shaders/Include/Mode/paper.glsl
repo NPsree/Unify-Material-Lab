@@ -22,7 +22,7 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
     // Recover undeformed material position
     if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
         Function R;
-        if (RIPPLE_CACHE_ENABLED == 0u) {
+        if (RIPPLE_CACHE_MODE == 0u) {
             R = ripple(p, fragRippleRange);
         }
         else {
