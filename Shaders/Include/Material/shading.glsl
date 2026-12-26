@@ -1,15 +1,24 @@
 layout(constant_id = 21) const uint MATERIAL_MASK = 0xffffffffu;
 
-vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material) {
-    // Temporary legacy iridescent support
+vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint materialSlot) {
     if (material.info.x == MATERIAL_IRIDESCENT) return baseColour;
     vec4 coat = material.coatingOptics;
-    if (coat.x <= 0.0 || coat.y <= 0.0) return baseColour;
-    float F = dielectricFresnel(S.normal.z, coat.y);
+    if (coat.x <= 0.0) return baseColour;
+    float cosI = clamp(S.normal.z, 0.0, 1.0);
+    uint profileID = uint(material.iridescentFilm.x);
+    vec3 F;
+    if (profileID != 0u) {
+        MaterialGPU profile = loadMaterial(profileID);
+        float thicknessNm = filmThickness(S.position.xy, profile, materialSlot);
+        F = resolveThinFilmFresnel(cosI, thicknessNm, profile);
+        F = clamp(F, vec3(0.0), vec3(1.0));
+    }
+    else {
+        if (coat.y <= 0.0) return baseColour;
+        F = vec3(dielectricFresnel(cosI, coat.y));
+    }
     vec3 reflection = textureGrad(environmentMap, S.envUV, S.envDx * coat.z, S.envDy * coat.z).rgb;
     return mix(baseColour, reflection * coat.w, F * coat.x);
-    // float coverage = coat.x * smoothstep(-2.0, 2.0, S.position.x);
-    // return mix(baseColour, reflection * coat.w, F * coverage);
 }
 
 vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
@@ -48,7 +57,7 @@ vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
 vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     MaterialGPU material = loadMaterial(materialID);
     vec3 baseColour = shadeBaseMaterial(material, S, materialSlot);
-    return applyCoating(baseColour, S, material);
+    return applyCoating(baseColour, S, material, materialSlot);
 }
 
 vec3 shadeSurface(MatMapSample M, SurfaceData S, float coverage) {

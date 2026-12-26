@@ -91,6 +91,9 @@ struct CoatingProperties {
     float roughness = 0.02f;
     float reflectionStrength = 4.0f;
 
+    float substrateMu = 1.3f;
+    int spectralSamples = 64;
+
     FilmThicknessProperties film;
 };
 

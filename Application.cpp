@@ -812,8 +812,10 @@ void Application::updateElementBuffer() {
             glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
             auto prepareFilm = [&](uint32_t materialID, uint32_t slot) {
                 const MaterialProperties& material = materials.at(materialID);
-                if (material.type != MaterialType::Iridescent) return;
-                const FilmThicknessProperties& film = material.iridescent.film;
+                bool legacy = material.type == MaterialType::Iridescent;
+                bool coated = material.coating.type == CoatingType::ThinFilm && material.coating.coverage > 0.0f;
+                if (!legacy && !coated) return;
+                const FilmThicknessProperties& film = legacy ? material.iridescent.film : material.coating.film;
                 if (film.amplitude == 0.0f) return;
                 FilmThicknessParameters params{};
                 params.domain = glm::vec4(origin, span);
@@ -2779,6 +2781,16 @@ void Application::destroyTexture(Texture& texture) {
 // MATERIALS
 // ================================================
 
+static IridescentProperties makeFilmProfile(const CoatingProperties& coat) {
+    IridescentProperties ir{};
+    ir.filmMu = coat.refractiveIndex;
+    ir.substrateMu = coat.substrateMu;
+    ir.reflectionStrength = coat.reflectionStrength;
+    ir.spectralSamples = coat.spectralSamples;
+    ir.film = coat.film;
+    return ir;
+}
+
 MaterialID Application::createMaterial(const MaterialProperties& properties) {
     if (materialBuffer != VK_NULL_HANDLE) throw std::runtime_error("Cannot register materials while the renderer is running!");
     if (properties.type != MaterialType::Glass && properties.type != MaterialType::Metal && properties.type != MaterialType::Iridescent && properties.type != MaterialType::Paper && properties.type != MaterialType::Plastic) throw std::runtime_error("Invalid material type!");
@@ -2796,8 +2808,8 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(plastic.blurPower) || plastic.blurPower < 0.0f) throw std::runtime_error("Invalid plastic blur power!");
     }
 
-    if (properties.type == MaterialType::Iridescent) {
-        const auto& ir = properties.iridescent;
+    if (properties.type == MaterialType::Iridescent || properties.coating.type == CoatingType::ThinFilm) {
+        const auto ir = properties.type == MaterialType::Iridescent ? properties.iridescent : makeFilmProfile(properties.coating);
         const auto& film = ir.film;
         if (!std::isfinite(ir.filmMu) || ir.filmMu < 1.0f) throw std::runtime_error("Invalid film refractive index!");
         if (!std::isfinite(ir.substrateMu) || ir.substrateMu < 1.0f) throw std::runtime_error("Invalid substrate refractive index!");
@@ -2813,7 +2825,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
     }
 
     const auto& coat = properties.coating;
-    if (coat.type != CoatingType::None && coat.type != CoatingType::Clear)
+    if (coat.type != CoatingType::None && coat.type != CoatingType::Clear && coat.type != CoatingType::ThinFilm)
         throw std::runtime_error("Unsupported coating type!");
 
     if (coat.type != CoatingType::None) {
@@ -2853,6 +2865,44 @@ void Application::createMaterialBuffer() {
         uint32_t offset = MAX_SPECTRAL_SAMPLES + static_cast<uint32_t>(spectralWeights.size());
         spectralWeights.insert(spectralWeights.end(), samples.begin(), samples.end());
         return offset;
+    };
+
+    std::vector<MaterialGPU> filmProfiles;
+    auto packFilm = [&](MaterialGPU& data, const IridescentProperties& ir) {
+        const auto& film = ir.film;
+
+        data.info.y = static_cast<uint32_t>(ir.spectralSamples);
+        data.info.z = film.seed;
+
+        auto weights = computeSpectralWeights(ir.spectralSamples);
+        std::vector<SpectralSampleGPU> samples;
+        samples.reserve(weights.size());
+
+        for (const auto& weight : weights) {
+            glm::vec4 spectralWeight = glm::vec4(glm::vec3(weight), 1.0f / weight.w);
+            samples.push_back({spectralWeight, glm::vec4(0.0f)});
+        }
+
+        data.info.w = allocateSpectralSamples(samples);
+        data.surface.y = ir.reflectionStrength;
+        data.surface.z = ir.blurLevel;
+        data.opticalA = computeThinFilmCoefficients(ir);
+        data.coatingOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
+        data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
+
+        float amplitude = std::abs(film.amplitude);
+        float minThickness = film.baseThickness - amplitude;
+        float maxThickness = film.baseThickness + amplitude;
+
+        uint32_t layer = static_cast<uint32_t>(thinFilmParameters.size());
+
+        ThinFilmParameters params{};
+        params.info = glm::uvec4(layer, data.info.y, data.info.w, 0u);
+        params.optics = glm::vec4(ir.filmMu, ir.substrateMu, minThickness, maxThickness);
+        params.coefficients = data.opticalA;
+        thinFilmParameters.push_back(params);
+
+        data.opticalB = glm::vec4(static_cast<float>(layer), minThickness, maxThickness, 0.0f);
     };
 
     gpuMaterials.reserve(materials.size());
@@ -2931,46 +2981,28 @@ void Application::createMaterialBuffer() {
 
         const auto& coat = material.coating;
         data.coatingOptics = glm::vec4(0.0f);
-        if (coat.type == CoatingType::Clear && coat.coverage > 0.0f) {
+        data.iridescentFilm = glm::vec4(0.0f);
+        if (coat.type != CoatingType::None && coat.coverage > 0.0f) {
             float ratio = (coat.refractiveIndex - 1.0f) / (coat.refractiveIndex + 1.0f);
             float F0 = ratio * ratio;
             float spread = std::exp2(coat.roughness * 6.0f);
             data.coatingOptics = glm::vec4(coat.coverage, F0, spread, coat.reflectionStrength);
-        }
-
-        if (material.type == MaterialType::Iridescent) {
-            const auto& ir = material.iridescent;
-            const auto& film = ir.film;
-
-            data.info.y = static_cast<uint32_t>(ir.spectralSamples);
-            data.info.z = film.seed;
-            auto weights = computeSpectralWeights(ir.spectralSamples);
-            std::vector<SpectralSampleGPU> samples;
-            samples.reserve(weights.size());
-            for (const auto& weight : weights) {
-                glm::vec4 spectralWeight = glm::vec4(glm::vec3(weight), 1.0f / weight.w);
-                samples.push_back({spectralWeight, glm::vec4(0.0f)});
+            if (coat.type == CoatingType::ThinFilm) {
+                MaterialGPU profile{};
+                profile.info = glm::uvec4(static_cast<uint32_t>(MaterialType::Iridescent), 0u, 0u, 0u);
+                packFilm(profile, makeFilmProfile(coat));
+                uint32_t profileID = static_cast<uint32_t>(materials.size() + filmProfiles.size());
+                data.iridescentFilm.x = static_cast<float>(profileID);
+                filmProfiles.push_back(profile);
             }
-            data.info.w = allocateSpectralSamples(samples);
-            data.surface.y = ir.reflectionStrength;
-            data.surface.z = ir.blurLevel;
-            data.opticalA = computeThinFilmCoefficients(ir);
-            data.coatingOptics = glm::vec4(ir.filmMu, ir.substrateMu, ir.backgroundGap, ir.transmissionStrength);
-            data.iridescentFilm = glm::vec4(film.baseThickness, film.amplitude, film.frequency, film.speed);
-            float amplitude = std::abs(film.amplitude);
-            float minThickness = film.baseThickness - amplitude;
-            float maxThickness = film.baseThickness + amplitude;
-            uint32_t layer = static_cast<uint32_t>(thinFilmParameters.size());
-            ThinFilmParameters params{};
-            params.info = glm::uvec4(layer, data.info.y, data.info.w, 0u);
-            params.optics = glm::vec4(ir.filmMu, ir.substrateMu, minThickness, maxThickness);
-            params.coefficients = data.opticalA;
-            thinFilmParameters.push_back(params);
-            data.opticalB = glm::vec4(static_cast<float>(layer), minThickness, maxThickness, 0.0f);
+        }
+        if (material.type == MaterialType::Iridescent) {
+            packFilm(data, material.iridescent);
         }
         data.disturbance = packDisturbance(material.disturbance);
         gpuMaterials.push_back(data);
     }
+    gpuMaterials.insert(gpuMaterials.end(), filmProfiles.begin(), filmProfiles.end());
     size_t poolCount = std::min<size_t>(gpuMaterials.size(), materialPoolCapacity);
     size_t overflowCount = gpuMaterials.size() - poolCount;
 

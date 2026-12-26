@@ -643,11 +643,20 @@ int main() {
             },
             .roughness = 0.8f,
             .coating = {
-                .type = CoatingType::Clear,
+                .type = CoatingType::ThinFilm,
                 .coverage = 1.0f,
-                .refractiveIndex = 1.52f,
+                .refractiveIndex = 2.0f,
                 .roughness = 0.02f,
-                .reflectionStrength = 4.0f
+                .reflectionStrength = 4.0f,
+                .substrateMu = 1.3f,
+                .spectralSamples = 64,
+                .film = {
+                    .baseThickness = 350.0f,
+                    .amplitude = 180.0f,
+                    .frequency = 3.0f,
+                    .speed = 0.35f,
+                    .seed = 42
+                }
             }
         });
 
