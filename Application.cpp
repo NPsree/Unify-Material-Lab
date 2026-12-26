@@ -1669,6 +1669,13 @@ void Application::mainLoop() {
             rippleTarget = static_cast<uint32_t>(value);
         }
     }
+
+    const char* raiseEnv = std::getenv("UNIFY_RAISE_TARGET");
+    bool raiseTarget = raiseEnv && std::strcmp(raiseEnv, "1") == 0;
+    if (rippleBenchmark && raiseTarget) {
+        EM.bringToFront(rippleTarget);
+    }
+    
     float nextRippleAt = animationTime();
     uint32_t rippleSequence = 0;
     while (headless || !glfwWindowShouldClose(window->getWindow())) {
