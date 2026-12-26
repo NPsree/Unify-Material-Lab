@@ -33,19 +33,29 @@ float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
 
     if (amplitude == 0.0 || testEnabled(TEST_NO_FILM_NOISE)) return baseThickness;
 
-    float N;
+    vec2 restPoint = point;
+    vec2 fieldUV = fragFieldUV;
 
+    if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
+        Function R = ripple(point);
+        vec2 power = vec2(1.0) / ((shapeExponent + vec2(1.0)) * shapeCurvature);
+        restPoint = materialRestPosition(point, R, power, c_f / f, c_d);
+        if (FILM_THICKNESS_CACHE_ENABLED != 0u) {
+            vec2 drawSize = 0.5 * frame.resolution * loadElement(fragElementID).drawRect.zw;
+            fieldUV += (restPoint - point) / drawSize;
+        }
+    }
+
+    float N;
     if (FILM_THICKNESS_CACHE_ENABLED != 0u) {
         uint layer = fragElementID * 2u + materialSlot;
-        N = textureLod(filmThicknessTexture, vec3(fragFieldUV, float(layer)), 0.0).r;
+        N = textureLod(filmThicknessTexture, vec3(fieldUV, float(layer)), 0.0).r;
     }
     else {
         float scale = material.iridescentFilm.z * invPanelLength;
-        vec3 p = vec3(point * scale, frame.time * material.iridescentFilm.w);
-
+        vec3 p = vec3(restPoint * scale, frame.time * material.iridescentFilm.w);
         N = valueNoise3D(p, material.info.z, false).value;
     }
-
     return baseThickness + amplitude * (2.0 * N - 1.0);
 }
 

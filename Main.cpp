@@ -639,22 +639,54 @@ int main() {
             .type = MaterialType::Metal,
             .metal = {
                 .reflectance = {1.0f, 0.71f, 0.29f},
-                .reflectionStrength = 1.0f
+                .reflectionStrength = 0.8f
             },
-            .roughness = 0.8f,
+            .roughness = 0.4f,
             .coating = {
                 .type = CoatingType::ThinFilm,
                 .coverage = 1.0f,
                 .refractiveIndex = 2.0f,
                 .roughness = 0.02f,
-                .reflectionStrength = 4.0f,
+                .reflectionStrength = 1.6f,
                 .substrateMu = 1.3f,
                 .spectralSamples = 64,
                 .film = {
                     .baseThickness = 350.0f,
                     .amplitude = 180.0f,
-                    .frequency = 3.0f,
-                    .speed = 0.35f,
+                    .frequency = 4.0f,
+                    .speed = 0.0f,
+                    .seed = 314159265
+                }
+            }
+        });
+
+        MaterialID coatedGlass = app.createMaterial({
+            .type = MaterialType::Glass,
+            .glass = {
+                .refractiveIndex = 1.3f,
+                .dispersion = 0.0f,
+                .backgroundGap = 50.0f,
+                .spectralSamples = 6,
+                .blurStrength = 4.0f,
+                .blurPower = 3.0f,
+                .tint = {1.0f, 1.0f, 1.0f},
+                .absorptionStrength = 0.0f,
+                .reflectionStrength = 0.0f
+            },
+            .roughness = 0.0f,
+            .coating = {
+                .type = CoatingType::ThinFilm,
+                .coverage = 1.0f,
+                .refractiveIndex = 1.8f,
+                .roughness = 0.4f,
+                .reflectionStrength = 5.8f,
+                .substrateMu = 1.3f,
+                .spectralSamples = 64,
+                .film = {
+                    .baseThickness = 262.5f,
+                    .amplitude = 50.0f,
+                    .frequency = 4.0f,
+                    .speed = 0.55f,
                     .seed = 42
                 }
             }
@@ -669,6 +701,7 @@ int main() {
 
         // viewport.setMaterial(cherry);
         viewport.setMaterial(lacqueredGold);
+        // viewport.setMaterial(coatedGlass);
         navigation.setMaterial(ivory);
         titlebar.setMaterial(cobalt);
         bar.setMaterial(graphite);

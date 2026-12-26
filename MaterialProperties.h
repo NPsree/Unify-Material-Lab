@@ -94,7 +94,9 @@ struct CoatingProperties {
     float substrateMu = 1.3f;
     int spectralSamples = 64;
 
-    FilmThicknessProperties film;
+    FilmThicknessProperties film = {
+        .speed = 0.0f
+    };
 };
 
 struct MaterialProperties {
