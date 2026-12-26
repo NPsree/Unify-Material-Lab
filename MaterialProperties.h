@@ -74,6 +74,7 @@ struct PlasticProperties {
     float scatteringFalloff = 3.4f;
     float translucency = 0.0f;
     float blurLevel = 3.0f;
+    float blurPower = 3.0f;
 };
 
 struct MaterialProperties {

@@ -47,8 +47,8 @@ vec3 shadePlastic(SurfaceData S, MaterialGPU material) {
     if (translucency > 0.0) {
         vec2 samplePoint = S.position.xy + 0.5 * panelSize;
 
-        float blurPower = 3.0;
-        float effectiveBlur = blurLevel * pow(diffusion, blurPower);
+        float plasticBlurPower = material.surface.w;
+        float effectiveBlur = plasticBlurPower == 0.0 ? blurLevel : blurLevel * pow(diffusion, plasticBlurPower);
         float transmission = translucency * pow(attenuation, 0.5);
 
         vec3 background = sampleBlurred(samplePoint, effectiveBlur).rgb;

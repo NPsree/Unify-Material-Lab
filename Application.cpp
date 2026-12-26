@@ -2791,6 +2791,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(plastic.scatteringFalloff) || plastic.scatteringFalloff < 0.0f) throw std::runtime_error("Invalid plastic scattering falloff!");
         if (!std::isfinite(plastic.translucency) || plastic.translucency < 0.0f || plastic.translucency > 1.0f) throw std::runtime_error("Invalid plastic translucency!");
         if (!std::isfinite(plastic.blurLevel) || plastic.blurLevel < 0.0f || plastic.blurLevel > 4.0f) throw std::runtime_error("Invalid plastic blur level!");
+        if (!std::isfinite(plastic.blurPower) || plastic.blurPower < 0.0f) throw std::runtime_error("Invalid plastic blur power!");
     }
 
     if (properties.type == MaterialType::Iridescent) {
@@ -2875,7 +2876,7 @@ void Application::createMaterialBuffer() {
             data.opticalB = glm::vec4(plastic.scatteringStrength, plastic.scatteringFalloff, plastic.translucency, plastic.blurLevel);
             data.surface.y = plastic.reflectionStrength;
             data.surface.z = plastic.environmentStrength;
-            data.surface.w = 0.0f;
+            data.surface.w = plastic.blurPower;
         }
 
         if (material.type == MaterialType::Metal) {
