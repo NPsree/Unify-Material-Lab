@@ -51,6 +51,9 @@ void Application::initVulkan() {
     createSceneRenderPass();
     backdropSlotsPerFrame = std::max(1u, static_cast<uint32_t>(EM.count()));
     temporalBackdropCache = true;
+    const char* retainedSceneEnv = std::getenv("UNIFY_RETAINED_SCENE");
+    retainedScene = retainedSceneEnv && std::strcmp(retainedSceneEnv, "1") == 0;
+    std::cout << "Retained scene: " << (retainedScene ? "ON" : "OFF") << '\n';
     createSceneTargets();
 
     // Pool Capacity Configuration and Specialisation
@@ -1007,34 +1010,6 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, selected->getPipelineLayout(), 0, 1, &descriptorSets[activeBackdropSlot], 0, nullptr);
     };
 
-    recordSurfaceCoordinateGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Surface coordinate generation");
-    recordRippleGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Ripple field generation");
-    recordFieldGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "MatMap field generation");
-    recordFilmThicknessGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Film thickness generation");
-    recordElementDisturbanceGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Element disturbance generation");
-    prepareBackdropForFrame(commandBuffer);
-    markGPUStage(commandBuffer, "Backdrop preparation");
-    recordMaterialDisturbanceGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Material disturbance generation");
-    recordBlendedDisturbanceGeneration(commandBuffer);
-    markGPUStage(commandBuffer, "Blended disturbance generation");
-    if (surfaceCacheEnabled) {
-        recordSurfaceGeneration(commandBuffer);
-        markGPUStage(commandBuffer, "Surface generation");
-    }
-
-    // Render original background
-    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-    bindMaterialPipeline(textureVariant ? textureVariant : pipeline);
-    vkCmdDraw(commandBuffer, 4, 1, 0, 0);
-    vkCmdEndRenderPass(commandBuffer);
-    markGPUStage(commandBuffer, "Background rendering");
-
     // AUTOMATIC LAYER COMPOSITION
     static const char* mode = std::getenv("UNIFY_SEQUENTIAL");
     static const bool sequential = mode && std::strcmp(mode, "1") == 0;
@@ -1077,11 +1052,12 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
     if (temporalBackdropCache) {
         nextHistory.valid = true;
         nextHistory.time = frameUniforms.time;
+        nextHistory.testFlags = frameUniforms.testFlags;
         nextHistory.layers = layers;
         nextHistory.elementData.resize(EM.count() * sizeof(ElementGPU));
         nextHistory.animatedElements.resize(EM.count());
         nextHistory.drawBounds.resize(EM.count());
-        bool sameLayout = previous.valid && previous.layers.size() == layers.size();
+        bool sameLayout = previous.valid && previous.layers.size() == layers.size() && previous.testFlags == frameUniforms.testFlags;
         if (sameLayout) {
             for (uint32_t i = 0; i < layers.size(); i++) {
                 if (previous.layers[i].elements != layers[i].elements || previous.layers[i].needsBackdrop != layers[i].needsBackdrop) {
@@ -1115,6 +1091,47 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
             elementChanged[i] = dataChanged || (timeChanged && animated);
         }
     }
+
+    // RETAINED SCENE
+    if (retainedScene && temporalBackdropCache && !sourceChanged && shaderProfileBytes == 0 && visLayer < 0) {
+        bool unchanged = std::none_of(elementChanged.begin(), elementChanged.end(), [](uint8_t changed) {
+            return changed != 0u;
+        });
+        if (unchanged) {
+            scenesReused++;
+            markGPUStage(commandBuffer, "Scene reuse");
+            return;
+        }
+    }
+    scenesRendered++;
+
+    recordSurfaceCoordinateGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Surface coordinate generation");
+    recordRippleGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Ripple field generation");
+    recordFieldGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "MatMap field generation");
+    recordFilmThicknessGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Film thickness generation");
+    recordElementDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Element disturbance generation");
+    prepareBackdropForFrame(commandBuffer);
+    markGPUStage(commandBuffer, "Backdrop preparation");
+    recordMaterialDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Material disturbance generation");
+    recordBlendedDisturbanceGeneration(commandBuffer);
+    markGPUStage(commandBuffer, "Blended disturbance generation");
+    if (surfaceCacheEnabled) {
+        recordSurfaceGeneration(commandBuffer);
+        markGPUStage(commandBuffer, "Surface generation");
+    }
+
+    // Render original background
+    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    bindMaterialPipeline(textureVariant ? textureVariant : pipeline);
+    vkCmdDraw(commandBuffer, 4, 1, 0, 0);
+    vkCmdEndRenderPass(commandBuffer);
+    markGPUStage(commandBuffer, "Background rendering");
 
     // Temporal Damage
     bool layoutChanged = sourceChanged;
@@ -1601,6 +1618,16 @@ void Application::mainLoop() {
             gpuTimeSamples = 0;
             frames = 0;
             lastReport = now;
+
+            std::cout << "\n========== RETAINED SCENE ==========\n";
+            std::cout << "Scenes rendered: " << scenesRendered << '\n';
+            std::cout << "Scenes reused: " << scenesReused << '\n';
+
+            uint64_t totalScenes = scenesRendered + scenesReused;
+            double reuseRate = totalScenes ? 100.0 * scenesReused / totalScenes : 0.0;
+
+            std::cout << "Scene reuse rate: " << reuseRate << "%\n";
+            std::cout << "====================================\n";
         }
     }
     vkDeviceWaitIdle(device->getDevice());

@@ -181,6 +181,7 @@ private:
         std::vector<uint8_t> elementData;
         std::vector<uint8_t> animatedElements;
         std::vector<glm::vec4> drawBounds;
+        uint32_t testFlags = 0u;
     };
 
 
@@ -456,6 +457,9 @@ private:
 
     // Composition Resources
     bool temporalBackdropCache = false;
+    bool retainedScene = false;
+    uint64_t scenesReused = 0;
+    uint64_t scenesRendered = 0;
     std::vector<BackdropCacheState> backdropCacheStates;
     std::array<BackdropFrameHistory, MAX_FRAMES_IN_FLIGHT> backdropHistory{};
     VkRect2D validBackdropRegion{};

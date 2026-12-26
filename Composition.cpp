@@ -726,7 +726,17 @@ bool Application::isBackdropContributorAnimated(const ElementGPU& E) const {
     auto animatedMaterial = [&](MaterialID id) {
         const auto& M = materials[id];
         if (animatedDisturbance(packDisturbance(M.disturbance))) return true;
-        if (M.type == MaterialType::Iridescent && M.iridescent.film.speed != 0.0f) return true;
+        if (M.type == MaterialType::Iridescent) {
+            const auto& film = M.iridescent.film;
+            if (film.amplitude != 0.0f && film.speed != 0.0f) return true;
+        }
+        if (M.coating.type == CoatingType::ThinFilm && M.coating.coverage > 0.0f) {
+            const auto& film = M.coating.film;
+            if (film.amplitude != 0.0f && film.speed != 0.0f) return true;
+        }
+        if (M.type == MaterialType::Paper) {
+            if (M.paper.fibres > 0.0f && M.paper.sheen > 0.0f) return true;
+        }
         return false;
     };
     if (E.surfaceType == static_cast<uint32_t>(SurfaceType::Material)) {
