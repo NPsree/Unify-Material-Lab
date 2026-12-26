@@ -18,6 +18,19 @@ vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint mat
         F = vec3(dielectricFresnel(cosI, coat.y));
     }
     vec3 reflection = textureGrad(environmentMap, S.envUV, S.envDx * coat.z, S.envDy * coat.z).rgb;
+
+    if (material.info.x == MATERIAL_METAL && profileID != 0u) {
+        const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);
+        float intensity = dot(F, luminance);
+        vec3 interference = F / max(intensity, 0.0001);
+        vec3 coated = baseColour * interference;
+        float originalLuminance = dot(baseColour, luminance);
+        float coatedLuminance = dot(coated, luminance);
+        coated *= originalLuminance / max(coatedLuminance, 0.0001);
+        float strength = clamp(coat.x * coat.w * 0.25, 0.0, 1.0);
+        return mix(baseColour, coated, strength);
+    }
+
     return mix(baseColour, reflection * coat.w, F * coat.x);
 }
 

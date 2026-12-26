@@ -639,15 +639,15 @@ int main() {
             .type = MaterialType::Metal,
             .metal = {
                 .reflectance = {1.0f, 0.71f, 0.29f},
-                .reflectionStrength = 0.8f
+                .reflectionStrength = 1.0f
             },
-            .roughness = 0.4f,
+            .roughness = 0.0f,
             .coating = {
                 .type = CoatingType::ThinFilm,
                 .coverage = 1.0f,
                 .refractiveIndex = 2.0f,
                 .roughness = 0.02f,
-                .reflectionStrength = 1.6f,
+                .reflectionStrength = 0.7f,
                 .substrateMu = 1.3f,
                 .spectralSamples = 64,
                 .film = {
@@ -655,6 +655,7 @@ int main() {
                     .amplitude = 180.0f,
                     .frequency = 4.0f,
                     .speed = 0.0f,
+                    .phase = 7.43f,
                     .seed = 314159265
                 }
             }

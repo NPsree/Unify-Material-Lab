@@ -53,7 +53,7 @@ float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
     }
     else {
         float scale = material.iridescentFilm.z * invPanelLength;
-        vec3 p = vec3(restPoint * scale, frame.time * material.iridescentFilm.w);
+        vec3 p = vec3(restPoint * scale, material.opticalB.w + frame.time * material.iridescentFilm.w);
         N = valueNoise3D(p, material.info.z, false).value;
     }
     return baseThickness + amplitude * (2.0 * N - 1.0);

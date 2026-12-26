@@ -819,7 +819,7 @@ void Application::updateElementBuffer() {
                 if (film.amplitude == 0.0f) return;
                 FilmThicknessParameters params{};
                 params.domain = glm::vec4(origin, span);
-                params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, frameUniforms.time * film.speed);
+                params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, film.phase + frameUniforms.time * film.speed);
                 params.target = glm::uvec4(static_cast<uint32_t>(i) * 2u + slot, film.seed, 0u, 0u);
                 filmThicknessParameters.push_back(params);
             };
@@ -2817,6 +2817,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
         if (!std::isfinite(film.amplitude) || film.amplitude < 0.0f || film.amplitude > film.baseThickness) throw std::runtime_error("Invalid film thickness amplitude!");
         if (!std::isfinite(film.frequency) || film.frequency <= 0.0f) throw std::runtime_error("Invalid film frequency!");
         if (!std::isfinite(film.speed)) throw std::runtime_error("Invalid film speed!");
+        if (!std::isfinite(film.phase)) throw std::runtime_error("Invalid film phase!");
         if (ir.spectralSamples < 6) throw std::runtime_error("Invalid iridescent spectral sample count!");
         if (!std::isfinite(ir.reflectionStrength) || ir.reflectionStrength < 0.0f) throw std::runtime_error("Invalid reflection strength!");
         if (!std::isfinite(ir.transmissionStrength) || ir.transmissionStrength < 0.0f) throw std::runtime_error("Invalid transmission strength!");
@@ -2902,7 +2903,7 @@ void Application::createMaterialBuffer() {
         params.coefficients = data.opticalA;
         thinFilmParameters.push_back(params);
 
-        data.opticalB = glm::vec4(static_cast<float>(layer), minThickness, maxThickness, 0.0f);
+        data.opticalB = glm::vec4(static_cast<float>(layer), minThickness, maxThickness, film.phase);
     };
 
     gpuMaterials.reserve(materials.size());

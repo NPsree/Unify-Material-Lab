@@ -45,6 +45,7 @@ struct FilmThicknessProperties {
     float amplitude = 80.0f;
     float frequency = 2.0f;
     float speed = 0.55f;
+    float phase = 0.0f;
     uint32_t seed = 42;
 };
 
