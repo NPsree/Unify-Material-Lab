@@ -341,6 +341,94 @@ glm::vec4 Application::getDrawBounds(const ElementGPU& E) const {
     return glm::vec4(lower, upper);
 }
 
+std::vector<VkRect2D> Application::buildDamageRegions(const std::vector<glm::vec4>& bounds) const {
+    std::vector<VkRect2D> regions;
+    std::vector<glm::ivec4> rectangles;
+    std::vector<int32_t> edges;
+
+    const auto extent = swapChain->getExtent();
+    const int32_t width = static_cast<int32_t>(extent.width);
+    const int32_t height = static_cast<int32_t>(extent.height);
+
+    rectangles.reserve(bounds.size());
+    edges.reserve(bounds.size() * 2);
+
+    // COLLECT RECTANGLES
+    for (const auto& B : bounds) {
+        int32_t x0 = std::clamp(static_cast<int32_t>(std::floor(B.x)), 0, width);
+        int32_t y0 = std::clamp(static_cast<int32_t>(std::floor(B.y)), 0, height);
+        int32_t x1 = std::clamp(static_cast<int32_t>(std::ceil(B.z)), 0, width);
+        int32_t y1 = std::clamp(static_cast<int32_t>(std::ceil(B.w)), 0, height);
+
+        if (x1 <= x0 || y1 <= y0) continue;
+
+        rectangles.emplace_back(x0, y0, x1, y1);
+        edges.push_back(y0);
+        edges.push_back(y1);
+    }
+
+    if (rectangles.empty()) return regions;
+
+    // SORT HORIZONTAL BOUNDARIES
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+
+    // SORT RECTANGLES BY LEFT EDGE
+    std::sort(rectangles.begin(), rectangles.end(), [](const auto& A, const auto& B) {
+        return A.x < B.x;
+    });
+
+    // SWEEP HORIZONTAL BANDS
+    for (size_t i = 1; i < edges.size(); i++) {
+        int32_t y0 = edges[i - 1];
+        int32_t y1 = edges[i];
+
+        int32_t x0 = -1;
+        int32_t x1 = -1;
+
+        auto emit = [&]() {
+            if (x1 <= x0) return;
+
+            VkRect2D region{};
+            region.offset = {x0, y0};
+            region.extent = {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)};
+
+            // MERGE VERTICALLY ADJACENT REGIONS
+            for (auto& previous : regions) {
+                if (previous.offset.x != x0) continue;
+                if (previous.extent.width != region.extent.width) continue;
+                if (previous.offset.y + static_cast<int32_t>(previous.extent.height) != y0) continue;
+
+                previous.extent.height += region.extent.height;
+                return;
+            }
+
+            regions.push_back(region);
+        };
+
+        for (const auto& R : rectangles) {
+            if (R.y >= y1 || R.w <= y0) continue;
+
+            if (x0 < 0) {
+                x0 = R.x;
+                x1 = R.z;
+            }
+            else if (R.x <= x1) {
+                x1 = std::max(x1, R.z);
+            }
+            else {
+                emit();
+                x0 = R.x;
+                x1 = R.z;
+            }
+        }
+
+        emit();
+    }
+
+    return regions;
+}
+
 float Application::getRippleMagnitudeBound(const ElementGPU& E) const {
     if (E.rippleTiming.w <= 0.0f) return 0.0f;
 

@@ -54,6 +54,9 @@ void Application::initVulkan() {
     const char* retainedSceneEnv = std::getenv("UNIFY_RETAINED_SCENE");
     retainedScene = retainedSceneEnv && std::strcmp(retainedSceneEnv, "1") == 0;
     std::cout << "Retained scene: " << (retainedScene ? "ON" : "OFF") << '\n';
+    const char* regionalSceneEnv = std::getenv("UNIFY_REGIONAL_SCENE");
+    regionalScene = retainedScene && regionalSceneEnv && std::strcmp(regionalSceneEnv, "1") == 0;
+    std::cout << "Regional scene: " << (regionalScene ? "ON" : "OFF") << '\n';
     createSceneTargets();
 
     // Pool Capacity Configuration and Specialisation
@@ -1136,9 +1139,12 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
     // Temporal Damage
     bool layoutChanged = sourceChanged;
     VkRect2D temporalDamage{};
+    std::vector<glm::vec4> sceneDamage;
+    bool collectDamage = regionalScene && temporalBackdropCache && !layoutChanged && shaderProfileBytes == 0 && visLayer < 0;
+    if (collectDamage) sceneDamage.reserve(EM.count() * 2);
     auto addTemporalDamage = [&](const glm::vec4& bounds) {
         if (bounds.z <= bounds.x || bounds.w <= bounds.y) return;
-
+        if (collectDamage) sceneDamage.push_back(bounds);
         int32_t x0 = static_cast<int32_t>(bounds.x);
         int32_t y0 = static_cast<int32_t>(bounds.y);
         int32_t x1 = static_cast<int32_t>(bounds.z);
@@ -1222,6 +1228,17 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
             }
         }
     }
+
+    // REGIONAL SCENE DAMAGE
+    if (collectDamage) {
+        auto regions = buildDamageRegions(sceneDamage);
+        damageFrames++;
+        damageRectangles += regions.size();
+        for (const auto& region : regions) {
+            damagePixels += uint64_t(region.extent.width) * region.extent.height;
+        }
+    }
+
     if (temporalBackdropCache) previous = std::move(nextHistory);
 
     prepareSceneForPresentation(commandBuffer);
@@ -1541,6 +1558,15 @@ void Application::mainLoop() {
     if (!std::isfinite(rippleInterval) || rippleInterval <= 0.0f) rippleInterval = 0.35f;
     const char* rippleBenchEnv = std::getenv("UNIFY_RIPPLE_BENCHMARK");
     bool rippleBenchmark = headless && rippleBenchEnv && std::strcmp(rippleBenchEnv, "1") == 0;
+    uint32_t rippleTarget = 3u;
+    if (rippleBenchmark) {
+        if (const char* target = std::getenv("UNIFY_RIPPLE_TARGET")) {
+            char* end = nullptr;
+            unsigned long value = std::strtoul(target, &end, 10);
+            if (end == target || *end != '\0' || value >= EM.count()) throw std::runtime_error("Invalid ripple target");
+            rippleTarget = static_cast<uint32_t>(value);
+        }
+    }
     float nextRippleAt = animationTime();
     uint32_t rippleSequence = 0;
     while (headless || !glfwWindowShouldClose(window->getWindow())) {
@@ -1556,7 +1582,7 @@ void Application::mainLoop() {
             while (now >= nextRippleAt) {
                 float x = 0.2f + 0.6f * float(rippleSequence % 7) / 6.0f;
                 float y = 0.2f + 0.6f * float((rippleSequence * 3) % 7) / 6.0f;
-                EM.benchmarkRipple(3, glm::vec2(x, y), nextRippleAt);
+                EM.benchmarkRipple(rippleTarget, glm::vec2(x, y), nextRippleAt);
                 nextRippleAt += rippleInterval;
                 rippleSequence++;
             }
@@ -1618,16 +1644,6 @@ void Application::mainLoop() {
             gpuTimeSamples = 0;
             frames = 0;
             lastReport = now;
-
-            std::cout << "\n========== RETAINED SCENE ==========\n";
-            std::cout << "Scenes rendered: " << scenesRendered << '\n';
-            std::cout << "Scenes reused: " << scenesReused << '\n';
-
-            uint64_t totalScenes = scenesRendered + scenesReused;
-            double reuseRate = totalScenes ? 100.0 * scenesReused / totalScenes : 0.0;
-
-            std::cout << "Scene reuse rate: " << reuseRate << "%\n";
-            std::cout << "====================================\n";
         }
     }
     vkDeviceWaitIdle(device->getDevice());
@@ -1637,7 +1653,32 @@ void Application::mainLoop() {
     printShaderProfile();
     double duration = std::chrono::duration<double>(Clock::now() - start).count();
     std::cout << "Average FPS: " << totalFrames / duration << '\n';
+    
+    std::cout << "\n========== RETAINED SCENE ==========\n";
+    std::cout << "Scenes rendered: " << scenesRendered << '\n';
+    std::cout << "Scenes reused: " << scenesReused << '\n';
+    uint64_t totalScenes = scenesRendered + scenesReused;
+    double reuseRate = totalScenes ? 100.0 * scenesReused / totalScenes : 0.0;
+    std::cout << "Scene reuse rate: " << reuseRate << "%\n";
+    std::cout << "====================================\n";
+    
+    if (regionalScene && damageFrames > 0) {
+        auto extent = swapChain->getExtent();
 
+        double screenPixels = double(extent.width) * extent.height;
+        double averagePixels = double(damagePixels) / damageFrames;
+        double averageRegions = double(damageRectangles) / damageFrames;
+        double coverage = 100.0 * averagePixels / screenPixels;
+
+        std::cout << "\n========== REGIONAL SCENE ==========\n";
+        std::cout << "Damage frames: " << damageFrames << '\n';
+        std::cout << "Average damage rectangles: " << averageRegions << '\n';
+        std::cout << "Average damage pixels: " << averagePixels << '\n';
+        std::cout << "Damage coverage: " << coverage << "%\n";
+        std::cout << "Preserved coverage: " << 100.0 - coverage << "%\n";
+        std::cout << "====================================\n";
+    }
+    
     if (detailedGPUProfile) {
         // READ REMAINING COMPLETED FRAMES
         uint32_t savedFrame = currentFrame;

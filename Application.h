@@ -458,6 +458,10 @@ private:
     // Composition Resources
     bool temporalBackdropCache = false;
     bool retainedScene = false;
+    bool regionalScene = false;
+    uint64_t damageFrames = 0;
+    uint64_t damagePixels = 0;
+    uint64_t damageRectangles = 0;
     uint64_t scenesReused = 0;
     uint64_t scenesRendered = 0;
     std::vector<BackdropCacheState> backdropCacheStates;
@@ -706,6 +710,7 @@ private:
     VkRect2D getBlurOutputRegion(const RenderLayer& layer) const;
     void markBackdropDirty(const RenderLayer& layer);
     bool isBackdropContributorAnimated(const ElementGPU& E) const;
+    std::vector<VkRect2D> buildDamageRegions(const std::vector<glm::vec4>& bounds) const;
 
     // Material Methods
     void createMaterialBuffer();
