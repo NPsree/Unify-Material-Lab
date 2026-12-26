@@ -1129,13 +1129,6 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         markGPUStage(commandBuffer, "Surface generation");
     }
 
-    // Render original background
-    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-    bindMaterialPipeline(textureVariant ? textureVariant : pipeline);
-    vkCmdDraw(commandBuffer, 4, 1, 0, 0);
-    vkCmdEndRenderPass(commandBuffer);
-    markGPUStage(commandBuffer, "Background rendering");
-
     // Temporal Damage
     bool layoutChanged = sourceChanged;
     VkRect2D temporalDamage{};
@@ -1160,82 +1153,191 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
         temporalDamage = {{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
     };
 
-    // RENDER LAYERS
-    renderPassInfo.renderPass = sceneLoadRenderPass;
-    renderPassInfo.clearValueCount = 0;
-    renderPassInfo.pClearValues = nullptr;
-    validBackdropRegion = {};
-    dirtyBackdropRegion = {};
-    validBlurRegions = {};
+    // PLAN BACKDROPS AND SCENE DAMAGE
+    std::vector<BackdropPlan> plans(layers.size());
     for (uint32_t i = 0; i < layers.size(); i++) {
-        if (splitHere && static_cast<int>(i) == splitAfter) {
-            commandBuffer = splitHere();
-        }
         const auto& layer = layers[i];
         bool backdropUpdated = false;
-        if (backdropSlotsPerFrame > 1 || temporalBackdropCache) {
-            activeBackdropSlot = currentFrame * backdropSlotsPerFrame + i;
-            validBackdropRegion = {};
-            dirtyBackdropRegion = {};
-            validBlurRegions = {};
-            bool cacheReusable = regionalTemporal ? !layoutChanged : !sourceChanged;
-            if (temporalBackdropCache && cacheReusable) {
-                const auto& cache = backdropCacheStates[activeBackdropSlot];
-                validBackdropRegion = cache.validRegion;
-                validBlurRegions = cache.validBlurRegions;
-                if (regionalTemporal) dirtyBackdropRegion = temporalDamage;
-            }
-        }
+
         if (layer.needsBackdrop) {
-            uint32_t blurMask = getRequiredBlurMask(layer);
-            VkRect2D blurRegion = getBlurOutputRegion(layer);
-            backdropUpdated = recordBackdropBlur(commandBuffer, blurMask, blurRegion);
-            if (temporalBackdropCache) {
-                auto& cache = backdropCacheStates[activeBackdropSlot];
-                cache.validRegion = validBackdropRegion;
-                cache.validBlurRegions = validBlurRegions;
+            uint32_t slot = currentFrame * backdropSlotsPerFrame + i;
+            uint32_t mask = getRequiredBlurMask(layer);
+            VkRect2D output = getBlurOutputRegion(layer);
+
+            VkRect2D valid{};
+            VkRect2D dirty{};
+
+            if (temporalBackdropCache && !layoutChanged && regionalTemporal) {
+                valid = backdropCacheStates[slot].validRegion;
+                dirty = temporalDamage;
+            }
+
+            plans[i] = planBackdropBlur(slot, mask, output, valid, dirty);
+
+            const auto& copy = plans[i].copyRegion;
+            backdropUpdated = copy.extent.width > 0 && copy.extent.height > 0;
+
+            if (collectDamage && backdropUpdated) {
+                float x = static_cast<float>(copy.offset.x);
+                float y = static_cast<float>(copy.offset.y);
+
+                sceneDamage.emplace_back(x, y, x + copy.extent.width, y + copy.extent.height);
             }
         }
-        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-        GraphicsPipeline* boundPipeline = nullptr;
-        for (uint32_t index : layer.elements) {
-            GraphicsPipeline* selected = drawPipelines[index];
-            if (selected != boundPipeline) {
-                bindMaterialPipeline(selected);
-                boundPipeline = selected;
-            }
-            vkCmdDraw(commandBuffer, 4, 1, 0, index + 1);
-        }
-        vkCmdEndRenderPass(commandBuffer);
-        if (detailedGPUProfile) markGPUStage(commandBuffer, "Layer " + std::to_string(i) + " rendering");
-        if (temporalBackdropCache && regionalTemporal) {
+
+        if (temporalBackdropCache) {
             for (uint32_t index : layer.elements) {
                 bool changed = elementChanged[index] != 0u;
-                bool affectedByBackdrop = backdropUpdated && requiresBackdrop(EM.gpuData(index));
-                if (!changed && !affectedByBackdrop) continue;
+                bool affected = backdropUpdated && requiresBackdrop(EM.gpuData(index));
+
+                if (!changed && !affected) continue;
+
                 addTemporalDamage(nextHistory.drawBounds[index]);
+
                 if (previous.drawBounds.size() == EM.count()) {
                     addTemporalDamage(previous.drawBounds[index]);
                 }
             }
         }
-        else {
-            markBackdropDirty(layer);
-            if (temporalBackdropCache) {
-                for (uint32_t index : layer.elements) {
-                    sourceChanged |= elementChanged[index] != 0u;
-                }
+    }
+
+    // BUILD REGIONAL SCISSORS
+    std::vector<VkRect2D> regions;
+    bool partial = false;
+
+    if (collectDamage) {
+        regions = buildDamageRegions(sceneDamage);
+
+        uint64_t pixels = 0;
+
+        for (const auto& region : regions) {
+            pixels += uint64_t(region.extent.width) * region.extent.height;
+        }
+
+        uint64_t screenPixels = uint64_t(scissor.extent.width) * scissor.extent.height;
+
+        partial = !regions.empty() && pixels < screenPixels;
+
+        damageFrames++;
+        damagePixels += pixels;
+        damageRectangles += regions.size();
+    }
+
+    if (!partial) {
+        regions.clear();
+        regions.push_back(scissor);
+    }
+
+    // REGIONAL DRAW
+    auto drawRegional = [&](uint32_t instance) {
+        if (!partial) {
+            vkCmdDraw(commandBuffer, 4, 1, 0, instance);
+            return;
+        }
+
+        for (const auto& region : regions) {
+            if (instance > 0u) {
+                const auto& B = nextHistory.drawBounds[instance - 1u];
+
+                float x0 = static_cast<float>(region.offset.x);
+                float y0 = static_cast<float>(region.offset.y);
+                float x1 = x0 + region.extent.width;
+                float y1 = y0 + region.extent.height;
+
+                if (B.z <= x0 || B.w <= y0 || B.x >= x1 || B.y >= y1) continue;
             }
+
+            vkCmdSetScissor(commandBuffer, 0, 1, &region);
+            vkCmdDraw(commandBuffer, 4, 1, 0, instance);
+        }
+    };
+
+    // RENDER BACKGROUND
+    if (partial) {
+        prepareSceneForRegionalRendering(commandBuffer);
+
+        renderPassInfo.renderPass = sceneLoadRenderPass;
+        renderPassInfo.clearValueCount = 0;
+        renderPassInfo.pClearValues = nullptr;
+    }
+
+    vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+    if (partial) {
+        VkClearAttachment attachment{};
+        attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        attachment.colorAttachment = 0;
+        attachment.clearValue = clearColor;
+
+        for (const auto& region : regions) {
+            VkClearRect rect{};
+            rect.rect = region;
+            rect.baseArrayLayer = 0;
+            rect.layerCount = 1;
+
+            vkCmdClearAttachments(commandBuffer, 1, &attachment, 1, &rect);
         }
     }
 
-    // REGIONAL SCENE DAMAGE
-    if (collectDamage) {
-        auto regions = buildDamageRegions(sceneDamage);
-        damageFrames++;
-        damageRectangles += regions.size();
-        for (const auto& region : regions) {
-            damagePixels += uint64_t(region.extent.width) * region.extent.height;
+    bindMaterialPipeline(textureVariant ? textureVariant : pipeline);
+    drawRegional(0);
+
+    vkCmdEndRenderPass(commandBuffer);
+    markGPUStage(commandBuffer, "Background rendering");
+
+    // RENDER LAYERS
+    renderPassInfo.renderPass = sceneLoadRenderPass;
+    renderPassInfo.clearValueCount = 0;
+    renderPassInfo.pClearValues = nullptr;
+
+    for (uint32_t i = 0; i < layers.size(); i++) {
+        if (splitHere && static_cast<int>(i) == splitAfter) {
+            commandBuffer = splitHere();
+        }
+
+        const auto& layer = layers[i];
+
+        activeBackdropSlot = currentFrame * backdropSlotsPerFrame + i;
+
+        validBackdropRegion = {};
+        dirtyBackdropRegion = {};
+        validBlurRegions = {};
+
+        if (layer.needsBackdrop) {
+            auto& cache = backdropCacheStates[activeBackdropSlot];
+
+            if (temporalBackdropCache && !layoutChanged && regionalTemporal) {
+                validBackdropRegion = cache.validRegion;
+                validBlurRegions = cache.validBlurRegions;
+            }
+
+            recordBackdropBlur(commandBuffer, plans[i]);
+
+            if (temporalBackdropCache) {
+                cache.validRegion = validBackdropRegion;
+                cache.validBlurRegions = validBlurRegions;
+            }
+        }
+
+        vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+        GraphicsPipeline* boundPipeline = nullptr;
+
+        for (uint32_t index : layer.elements) {
+            GraphicsPipeline* selected = drawPipelines[index];
+
+            if (selected != boundPipeline) {
+                bindMaterialPipeline(selected);
+                boundPipeline = selected;
+            }
+
+            drawRegional(index + 1);
+        }
+
+        vkCmdEndRenderPass(commandBuffer);
+
+        if (detailedGPUProfile) {
+            markGPUStage(commandBuffer, "Layer " + std::to_string(i) + " rendering");
         }
     }
 

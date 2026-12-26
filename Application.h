@@ -184,6 +184,12 @@ private:
         uint32_t testFlags = 0u;
     };
 
+    struct BackdropPlan {
+        uint32_t mask = 0u;
+        std::array<VkRect2D, 14> regions{};
+        VkRect2D captureRegion{};
+        VkRect2D copyRegion{};
+    };
 
     // ====================================================================================================================================================//
     // MEMBERS                                                                                                                                             // 
@@ -579,7 +585,9 @@ private:
     void destroyBlurTargets();
     void createBlurDescriptors();
     void destroyBlurDescriptors();
-    bool recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion);
+    BackdropPlan planBackdropBlur(uint32_t slot, uint32_t mask, VkRect2D outputRegion, VkRect2D validRegion, VkRect2D dirtyRegion) const;
+    bool recordBackdropBlur(VkCommandBuffer commandBuffer, const BackdropPlan& plan);
+    void prepareSceneForRegionalRendering(VkCommandBuffer commandBuffer);
     uint32_t getRequiredBlurMask(const RenderLayer& layer) const;
     void bakeMaterialMap(Texture& target, VkExtent2D extent, VkPipeline pipeline, VkSamplerAddressMode addressV);
 

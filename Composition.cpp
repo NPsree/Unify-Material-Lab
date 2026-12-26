@@ -196,6 +196,19 @@ static VkImageMemoryBarrier compositionBarrier(VkImage image, VkImageLayout oldL
     return barrier;
 }
 
+void Application::prepareSceneForRegionalRendering(VkCommandBuffer commandBuffer) {
+    VkImageMemoryBarrier barrier = compositionBarrier(
+        sceneTextures[currentFrame].image,
+        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
+    );
+    VkPipelineStageFlags source = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkPipelineStageFlags destination = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    vkCmdPipelineBarrier(commandBuffer, source, destination, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+}
+
 void Application::prepareBackdropForFrame(VkCommandBuffer commandBuffer) {
     std::vector<VkImageMemoryBarrier> barriers;
     for (uint32_t i = 0; i < backdropSlotsPerFrame; i++) {

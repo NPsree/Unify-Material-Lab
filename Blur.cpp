@@ -443,7 +443,61 @@ void Application::markBackdropDirty(const RenderLayer& layer) {
     }
 }
 
-bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mask, VkRect2D outputRegion) {
+Application::BackdropPlan Application::planBackdropBlur(uint32_t slot, uint32_t mask, VkRect2D outputRegion, VkRect2D validRegion, VkRect2D dirtyRegion) const {
+    BackdropPlan plan{};
+    plan.mask = mask;
+
+    const auto& targets = blurTargets[slot];
+    auto& regions = plan.regions;
+
+    static constexpr uint32_t finalPasses[4] = {4, 6, 9, 13};
+
+    // INITIALISE REQUIRED OUTPUT REGIONS
+    VkExtent2D fullExtent = swapChain->getExtent();
+
+    for (uint32_t level = 0; level < 4; level++) {
+        if ((mask & (1u << level)) == 0u) continue;
+
+        VkExtent2D outputExtent = targets.output[level].extent;
+
+        if (outputExtent.width == fullExtent.width && outputExtent.height == fullExtent.height) {
+            regions[finalPasses[level]] = outputRegion;
+        }
+        else {
+            regions[finalPasses[level]] = getRequiredSourceRegion(outputRegion, fullExtent, outputExtent);
+        }
+    }
+
+    // PROPAGATE THROUGH DEPENDENCIES
+    for (int32_t i = 13; i >= 0; i--) {
+        const auto& region = regions[i];
+        if (region.extent.width == 0 || region.extent.height == 0) continue;
+
+        int32_t parent = targets.passes[i].sourcePass;
+        if (parent < 0) continue;
+
+        VkRect2D required = getRequiredSourceRegion(region, targets.passes[i].extent, targets.passes[parent].extent);
+        regions[parent] = mergeBlurRegions(regions[parent], required);
+    }
+
+    // BACKDROP CAPTURE REGION
+    plan.captureRegion = outputRegion;
+
+    if (regions[0].extent.width > 0 && regions[0].extent.height > 0) {
+        VkRect2D blurSource = getRequiredSourceRegion(regions[0], targets.passes[0].extent, fullExtent);
+        plan.captureRegion = mergeBlurRegions(plan.captureRegion, blurSource);
+    }
+
+    plan.copyRegion = plan.captureRegion;
+
+    if (containsBlurRegion(validRegion, plan.captureRegion)) {
+        plan.copyRegion = intersectBlurRegions(plan.captureRegion, dirtyRegion);
+    }
+
+    return plan;
+}
+
+bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, const BackdropPlan& plan) {
     const auto& targets = blurTargets[activeBackdropSlot];
 
     uint32_t passIndex = 0;
@@ -472,44 +526,12 @@ bool Application::recordBackdropBlur(VkCommandBuffer commandBuffer, uint32_t mas
         4, 4, 4, 4
     };
 
-    static constexpr uint32_t finalPasses[4] = {4, 6, 9, 13};
-    std::array<VkRect2D, 14> regions{};
-
-    // INITIALISE REQUIRED OUTPUT REGIONS
-    VkExtent2D fullExtent = swapChain->getExtent();
-    for (uint32_t level = 0; level < 4; level++) {
-        if ((mask & (1u << level)) == 0u) continue;
-        VkExtent2D outputExtent = targets.output[level].extent;
-        if (outputExtent.width == fullExtent.width && outputExtent.height == fullExtent.height) {
-            regions[finalPasses[level]] = outputRegion;
-        }
-        else {
-            regions[finalPasses[level]] = getRequiredSourceRegion(outputRegion, fullExtent, outputExtent);
-        }
-    }
-
-    // PROPAGATE THROUGH DEPENDENCIES
-    for (int32_t i = 13; i >= 0; i--) {
-        const auto& region = regions[i];
-        if (region.extent.width == 0 || region.extent.height == 0) continue;
-        int32_t parent = targets.passes[i].sourcePass;
-        if (parent < 0) continue;
-        VkRect2D required = getRequiredSourceRegion(region, targets.passes[i].extent, targets.passes[parent].extent);
-        regions[parent] = mergeBlurRegions(regions[parent], required);
-    }
-
-    // BACKDROP CAPTURE REGION
-    VkRect2D captureRegion = outputRegion;
-    if (regions[0].extent.width > 0 && regions[0].extent.height > 0) {
-        VkRect2D blurSource = getRequiredSourceRegion(regions[0], targets.passes[0].extent, fullExtent);
-        captureRegion = mergeBlurRegions(captureRegion, blurSource);
-    }
-
-    VkRect2D copyRegion = captureRegion;
-    if (containsBlurRegion(validBackdropRegion, captureRegion)) {
-            copyRegion = intersectBlurRegions(captureRegion, dirtyBackdropRegion);
-    }
-
+    const uint32_t mask = plan.mask;
+    const auto& regions = plan.regions;
+    const auto& captureRegion = plan.captureRegion;
+    const auto& copyRegion = plan.copyRegion;
+    const VkExtent2D fullExtent = swapChain->getExtent();
+    
     bool backdropUpdated = copyRegion.extent.width > 0 && copyRegion.extent.height > 0;
     if (detailedGPUProfile) {
         auto& workload = frameWorkloads[currentFrame];
