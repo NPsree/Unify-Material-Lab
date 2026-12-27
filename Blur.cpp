@@ -10,11 +10,11 @@ Texture Application::createStorageTexture(VkExtent2D extent, uint32_t layers, Vk
 
     VkDevice logicalDevice = device->getDevice();
 
-    if (format == VK_FORMAT_R16_SFLOAT) {
+    if (format == VK_FORMAT_R16_SFLOAT || format == VK_FORMAT_R16G16_SFLOAT) {
         VkFormatProperties properties{};
         vkGetPhysicalDeviceFormatProperties(device->getPhysicalDevice(), format, &properties);
         constexpr VkFormatFeatureFlags required = VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-        if ((properties.optimalTilingFeatures & required) != required) throw std::runtime_error("R16F storage image or linear filtering unsupported!");
+        if ((properties.optimalTilingFeatures & required) != required) throw std::runtime_error("Required floating-point storage image format unsupported!");
     }
 
     VkImageCreateInfo imageInfo{};

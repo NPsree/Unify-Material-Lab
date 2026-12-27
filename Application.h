@@ -318,6 +318,7 @@ private:
     // Film Thickness Cache
     uint32_t filmThicknessResolution = 256;
     uint32_t filmThicknessLayerCount = 0;
+    uint32_t filmAnimationPlanes = 1u;
     bool filmThicknessCacheEnabled = true;
     std::vector<FilmThicknessParameters> filmThicknessParameters;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> filmThicknessTextures{};

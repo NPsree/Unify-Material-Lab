@@ -701,8 +701,8 @@ int main() {
         // viewport.setGeometry({.thickness = 40});
 
         // viewport.setMaterial(cherry);
-        viewport.setMaterial(lacqueredGold);
-        // viewport.setMaterial(coatedGlass);
+        // viewport.setMaterial(lacqueredGold);
+        viewport.setMaterial(coatedGlass);
         navigation.setMaterial(ivory);
         titlebar.setMaterial(cobalt);
         bar.setMaterial(graphite);

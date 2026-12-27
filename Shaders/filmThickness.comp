@@ -12,7 +12,11 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Helpers/hash.glsl"
 #include "Include/Helpers/noise.glsl"
 
+#ifdef UNIFY_BAKED_ANIMATION
+layout(rg16f, set = 0, binding = 1) uniform writeonly image2DArray filmThicknessTexture;
+#else
 layout(r16f, set = 0, binding = 1) uniform writeonly image2DArray filmThicknessTexture;
+#endif
 
 layout(push_constant) uniform FilmThicknessParameters {
     vec4 domain;
@@ -24,16 +28,36 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(filmThicknessTexture);
 
+    uint plane = gl_GlobalInvocationID.z;
+    uint planes = filmParams.target.z;
+    uint layer = filmParams.target.w + plane;
+
     if (any(greaterThanEqual(pixel, extent.xy))) return;
-    if (filmParams.target.x >= uint(extent.z)) return;
+    if (plane >= planes || layer >= uint(extent.z)) return;
 
     vec2 uv = (vec2(pixel) + 0.5) / vec2(extent.xy);
     uv = filmParams.domain.xy + uv * filmParams.domain.zw;
 
     vec2 point = (uv - 0.5) * filmParams.geometry.xy;
-    vec3 p = vec3(point * filmParams.geometry.z, filmParams.geometry.w);
+    vec2 p = point * filmParams.geometry.z;
 
-    float N = valueNoise3D(p, filmParams.target.y, false).value;
+    float phase = filmParams.geometry.w;
+    uint seed = filmParams.target.y;
 
-    imageStore(filmThicknessTexture, ivec3(pixel, int(filmParams.target.x)), vec4(N, 0.0, 0.0, 0.0));
+#ifdef UNIFY_BAKED_ANIMATION
+
+    uint nextPlane = (plane + 1u) % planes;
+
+    float A = valueNoise3D(vec3(p, phase + float(plane)), seed, false).value;
+    float B = valueNoise3D(vec3(p, phase + float(nextPlane)), seed, false).value;
+
+    imageStore(filmThicknessTexture, ivec3(pixel, int(layer)), vec4(A, B, 0.0, 0.0));
+
+#else
+
+    float N = valueNoise3D(vec3(p, phase), seed, false).value;
+
+    imageStore(filmThicknessTexture, ivec3(pixel, int(layer)), vec4(N, 0.0, 0.0, 0.0));
+
+#endif
 }

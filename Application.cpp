@@ -138,6 +138,16 @@ void Application::initVulkan() {
     const char* filmThicknessCacheEnv = std::getenv("UNIFY_FILM_THICKNESS_CACHE");
     filmThicknessCacheEnabled = !filmThicknessCacheEnv || std::strcmp(filmThicknessCacheEnv, "0") != 0;
     std::cout << "Film thickness cache: " << (filmThicknessCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* animationEnv = std::getenv("UNIFY_ANIMATION_CACHE");
+    bool animationCache = animationEnv && std::strcmp(animationEnv, "1") == 0;
+    if (filmThicknessCacheEnabled && animationCache) {
+        filmAnimationPlanes = 8u;
+        if (const char* planes = std::getenv("UNIFY_ANIMATION_PLANES")) {
+            unsigned long value = std::strtoul(planes, nullptr, 10);
+            filmAnimationPlanes = static_cast<uint32_t>(std::clamp(value, 2ul, 32ul));
+        }
+    }
+    std::cout << "Film animation planes: " << filmAnimationPlanes << '\n';
     const char* elementDisturbanceCacheEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE_CACHE");
     elementDisturbanceCacheEnabled = !elementDisturbanceCacheEnv || std::strcmp(elementDisturbanceCacheEnv, "0") != 0;
     std::cout << "Element disturbance cache: " << (elementDisturbanceCacheEnabled ? "ON" : "OFF") << '\n';
@@ -196,7 +206,7 @@ void Application::initVulkan() {
         static_cast<uint32_t>(refractionCacheEnabled), 
         static_cast<uint32_t>(shapeCacheEnabled), 
         static_cast<uint32_t>(spatialShapeCacheEnabled),
-        static_cast<uint32_t>(filmThicknessCacheEnabled),
+        filmThicknessCacheEnabled ? filmAnimationPlanes : 0u,
         static_cast<uint32_t>(elementDisturbanceCacheEnabled),
         static_cast<uint32_t>(materialDisturbanceCacheEnabled),
         adaptiveBlendedDisturbance ? 2u : static_cast<uint32_t>(blendedDisturbanceCacheEnabled),
@@ -825,8 +835,12 @@ void Application::updateElementBuffer() {
                 if (film.amplitude == 0.0f) return;
                 FilmThicknessParameters params{};
                 params.domain = glm::vec4(origin, span);
-                params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, film.phase + frameUniforms.time * film.speed);
-                params.target = glm::uvec4(static_cast<uint32_t>(i) * 2u + slot, film.seed, 0u, 0u);
+                bool animated = filmAnimationPlanes > 1u && film.speed != 0.0f;
+                float phase = animated ? std::floor(film.phase) : film.phase + frameUniforms.time * film.speed;
+                uint32_t field = static_cast<uint32_t>(i) * 2u + slot;
+                uint32_t planes = animated ? filmAnimationPlanes : 1u;
+                params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, phase);
+                params.target = glm::uvec4(field, film.seed, planes, field * filmAnimationPlanes);
                 filmThicknessParameters.push_back(params);
             };
 
@@ -1675,7 +1689,7 @@ void Application::mainLoop() {
     if (rippleBenchmark && raiseTarget) {
         EM.bringToFront(rippleTarget);
     }
-    
+
     float nextRippleAt = animationTime();
     uint32_t rippleSequence = 0;
     while (headless || !glfwWindowShouldClose(window->getWindow())) {

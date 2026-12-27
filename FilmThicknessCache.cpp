@@ -11,6 +11,7 @@ void Application::createFilmThicknessCache() {
     filmThicknessLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()) * 2u);
 
     for (auto& history : filmThicknessHistory) history.assign(filmThicknessLayerCount, FilmThicknessCacheState{});
+    filmThicknessLayerCount *= filmAnimationPlanes;
     filmThicknessGenerated = 0;
     filmThicknessReused = 0;
 
@@ -22,7 +23,8 @@ void Application::createFilmThicknessCache() {
     VkExtent2D extent = {filmThicknessResolution, filmThicknessResolution};
 
     for (auto& texture : filmThicknessTextures) {
-        texture = createStorageTexture(extent, filmThicknessLayerCount, VK_IMAGE_VIEW_TYPE_2D_ARRAY, VK_FORMAT_R16_SFLOAT);
+        VkFormat format = filmAnimationPlanes > 1u ? VK_FORMAT_R16G16_SFLOAT : VK_FORMAT_R16_SFLOAT;
+        texture = createStorageTexture(extent, filmThicknessLayerCount, VK_IMAGE_VIEW_TYPE_2D_ARRAY, format);
 
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -89,7 +91,8 @@ void Application::createFilmThicknessPipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &filmThicknessLayout));
 
-    std::ifstream file(UNIFY_SHADER_DIR "/filmThickness.spv", std::ios::ate | std::ios::binary);
+    const char* path = filmAnimationPlanes > 1u ? UNIFY_SHADER_DIR "/filmThicknessAnimated.spv" : UNIFY_SHADER_DIR "/filmThickness.spv";
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
     if (!file) throw std::runtime_error("Failed to open filmThickness.spv!");
 
     auto size = static_cast<std::streamsize>(file.tellg());
@@ -249,7 +252,7 @@ void Application::recordFilmThicknessGeneration(VkCommandBuffer commandBuffer) {
             if (i > 0) vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &writeBarrier, 0, nullptr, 0, nullptr);
 
             vkCmdPushConstants(commandBuffer, filmThicknessLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FilmThicknessParameters), dirtyFields[i]);
-            vkCmdDispatch(commandBuffer, groups, groups, 1);
+            vkCmdDispatch(commandBuffer, groups, groups, dirtyFields[i]->target.z);
         }
     }
 
