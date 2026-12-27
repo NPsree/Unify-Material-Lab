@@ -215,7 +215,9 @@ private:
     // Pipelines
     GraphicsPipeline* pipeline = nullptr;
     GraphicsPipeline* presentationPipeline = nullptr;
-    std::array<GraphicsPipeline*, 5> materialVariants{};
+    static constexpr uint32_t materialTypeCount = 5u;
+    static constexpr uint32_t materialMaskCount = 1u << materialTypeCount;
+    std::array<GraphicsPipeline*, materialMaskCount> materialVariants{};
     GraphicsPipeline* textureVariant = nullptr;
     std::vector<GraphicsPipeline*> drawPipelines;
     
@@ -294,7 +296,7 @@ private:
     std::array<bool, MAX_FRAMES_IN_FLIGHT> fieldInitialized{};
     bool anchorMatMaps = false;
     bool freezeMatMaps = false;
-    uint32_t fieldResolution = 1024;
+    uint32_t fieldResolution = 256;
     uint32_t fieldLayerCount = 0;
     bool spatialEmbossCacheEnabled = false;
     std::array<Texture, MAX_FRAMES_IN_FLIGHT> fieldTextures{};

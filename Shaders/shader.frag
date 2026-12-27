@@ -479,6 +479,7 @@ void main() {
     if (SURFACE_CACHE_ENABLED == 0u) E = embossField(M);
     PROFILE_END(1);
 
+#if 0
     if (fragElementID == 3u && testEnabled(512u)) {
         // Underlying surface without emboss
         SurfaceData base = calculateSurface(qt_TexCoord0, E, 0.0, 0.0, fragElementID, M);
@@ -506,9 +507,11 @@ void main() {
         fragColor = vec4(colour * base.opacity, base.opacity);
         return;
     }
+#endif
 
     SurfaceData S = calculateSurface(qt_TexCoord0, E, M.emboss.y, M.emboss.z, fragElementID, M);
 
+#if 0
     if (fragElementID == 3u && fragLens.y == 2.0) {
         Coordinates C = materialCoordinates(S);
         vec3 colour = coordinateGrid(C.position);
@@ -519,6 +522,7 @@ void main() {
         fragColor = vec4(colour * S.opacity, S.opacity);
         return;
     }
+#endif
 
     if (SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
         vec2 fieldStep = vec2(dFdx(fragFieldUV.x), dFdy(fragFieldUV.y)) / vec2(S.positionDx.x, S.positionDy.y);
@@ -539,6 +543,7 @@ void main() {
 
     PROFILE_BEGIN(7);
     vec3 colour = shadeSurface(M, S, coverage);
+    // vec3 colour = mix(0.5 + 0.5 * S.normal, vec3(coverage), 0.25);
 #ifdef UNIFY_SHADER_PROFILE
     if (testEnabled(0x40000000u)) visRecord(S.opacity);
 #endif

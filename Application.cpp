@@ -266,11 +266,21 @@ void Application::initVulkan() {
     pipeline = createVariant(0xffffffffu);
 
     // Material-specific pipelines
+    bool specializeCombinations = enabled("UNIFY_MATERIAL_COMBINATIONS");
     if (specializeMaterials) {
-        for (uint32_t t = 0; t < materialVariants.size(); ++t) {
-            uint32_t mask = 1u << t;
+        auto createMaterialVariant = [&](uint32_t mask) {
+            if (materialVariants[mask]) return;
             std::cout << "Creating material pipeline: " << mask << '\n';
-            materialVariants[t] = createVariant(mask);
+            materialVariants[mask] = createVariant(mask);
+        };
+
+        for (uint32_t t = 0; t < materialTypeCount; ++t) {
+            createMaterialVariant(1u << t);
+        }
+
+        if (specializeCombinations) {
+            createMaterialVariant(3u); // Glass + Metal
+            createMaterialVariant(6u); // Metal + Iridescent
         }
     }
 
@@ -634,18 +644,25 @@ void Application::updateElementBuffer() {
 
         // Resolve material pipeline
         drawPipelines[i] = pipeline;
-        if (materialVariants[0]) {
+        if (materialVariants[1u]) {
             uint32_t a = data.surfaceID;
-            uint32_t b = a;
+            uint32_t b = data.surfaceID;
+
             if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
                 const auto& map = matMaps[data.surfaceID];
                 a = map.baseMaterial;
                 b = map.patchMaterial;
             }
-            const auto type = materials.at(a).type;
-            const uint32_t t = static_cast<uint32_t>(type);
-            if (t < materialVariants.size() && materials.at(b).type == type) {
-                drawPipelines[i] = materialVariants[t];
+
+            uint32_t typeA = static_cast<uint32_t>(materials.at(a).type);
+            uint32_t typeB = static_cast<uint32_t>(materials.at(b).type);
+
+            if (typeA < materialTypeCount && typeB < materialTypeCount) {
+                uint32_t mask = (1u << typeA) | (1u << typeB);
+
+                if (materialVariants[mask]) {
+                    drawPipelines[i] = materialVariants[mask];
+                }
             }
         }
 

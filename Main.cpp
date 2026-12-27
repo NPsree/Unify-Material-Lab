@@ -478,7 +478,7 @@ int main() {
     // MatMap Benchmark
     const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
     if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
-    viewport.setMatMap(miraculous);
+    viewport.setMatMap(pmap);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);

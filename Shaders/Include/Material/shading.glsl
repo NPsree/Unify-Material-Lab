@@ -39,38 +39,45 @@ vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
 
     uint type = material.info.x;
 
-    if (MATERIAL_MASK == 1u) type = MATERIAL_GLASS;
-    if (MATERIAL_MASK == 2u) type = MATERIAL_METAL;
-    if (MATERIAL_MASK == 4u) type = MATERIAL_IRIDESCENT;
-    if (MATERIAL_MASK == 8u) type = MATERIAL_PAPER;
-    if (MATERIAL_MASK == 16u) type = MATERIAL_PLASTIC;
-
-    switch (type) {
-        case MATERIAL_GLASS:
+    if ((MATERIAL_MASK & 1u) != 0u) {
+        if (MATERIAL_MASK == 1u || type == MATERIAL_GLASS) {
             loadGlassProperties(material);
             return shadeGlass(S, material);
-
-        case MATERIAL_METAL:
-            return shadeMetal(S, material);
-
-        case MATERIAL_IRIDESCENT:
-            return shadeIridescent(S, material, materialSlot);
-
-        case MATERIAL_PAPER:
-            return shadePaper(S, material);
-
-        case MATERIAL_PLASTIC:
-            return shadePlastic(S, material);
-
-        default:
-            return vec3(0.0);
+        }
     }
+
+    if ((MATERIAL_MASK & 2u) != 0u) {
+        if (MATERIAL_MASK == 2u || type == MATERIAL_METAL) {
+            return shadeMetal(S, material);
+        }
+    }
+
+    if ((MATERIAL_MASK & 4u) != 0u) {
+        if (MATERIAL_MASK == 4u || type == MATERIAL_IRIDESCENT) {
+            return shadeIridescent(S, material, materialSlot);
+        }
+    }
+
+    if ((MATERIAL_MASK & 8u) != 0u) {
+        if (MATERIAL_MASK == 8u || type == MATERIAL_PAPER) {
+            return shadePaper(S, material);
+        }
+    }
+
+    if ((MATERIAL_MASK & 16u) != 0u) {
+        if (MATERIAL_MASK == 16u || type == MATERIAL_PLASTIC) {
+            return shadePlastic(S, material);
+        }
+    }
+
+    return vec3(0.0);
 }
 
 vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     MaterialGPU material = loadMaterial(materialID);
     vec3 baseColour = shadeBaseMaterial(material, S, materialSlot);
-    return applyCoating(baseColour, S, material, materialSlot);
+    // return applyCoating(baseColour, S, material, materialSlot);
+    return baseColour;
 }
 
 vec3 shadeSurface(MatMapSample M, SurfaceData S, float coverage) {
