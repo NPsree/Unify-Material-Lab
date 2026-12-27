@@ -31,6 +31,10 @@ uint fragElementID;
 vec2 fragFieldUV;
 vec4 fragSpatialShape;
 
+vec2 matMapFieldUV(vec2 uv) {
+    return uv;
+}
+
 #include "Include/MatMap/emboss.glsl"
 #include "Include/Geometry/geometry.glsl"
 

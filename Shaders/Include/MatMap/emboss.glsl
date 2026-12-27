@@ -17,7 +17,7 @@ Function embossField(MatMapSample M) {
     if (testEnabled(TEST_HARD_EMBOSS)) return Function(M.field.value > 0.0 ? 1.0 : 0.0, vec2(0.0));
     if (EMBOSS_CACHE_MODE == 2u) {
         int embossLayer = int(fragElementID) + textureSize(fieldTexture, 0).z / 2;
-        vec3 cached     = textureLod(fieldTexture, vec3(fragFieldUV, float(embossLayer)), 0.0).rgb;
+        vec3 cached     = textureLod(fieldTexture, vec3(matMapFieldUV(fragFieldUV), float(embossLayer)), 0.0).rgb;
         return Function(cached.x, cached.yz);
     }
     return resolveEmbossTransition(M.field, M.emboss.w);

@@ -58,12 +58,16 @@ void main() {
     Function W = zero;
 
     if (mixedMaterials) {
-        vec3 cached = textureLod(fieldTexture, vec3(uv, float(elementID)), 0.0).rgb;
+        vec2 fieldExtent = blendParams.boundary.yz;
+        vec2 capacity = vec2(textureSize(fieldTexture, 0).xy);
 
+        vec2 fieldPixel = clamp(uv * fieldExtent, vec2(0.5), fieldExtent - 0.5);
+        vec2 fieldUV = fieldPixel / capacity;
+
+        vec3 cached = textureLod(fieldTexture, vec3(fieldUV, float(elementID)), 0.0).rgb;
         Function P = Function(cached.x, cached.yz);
 
         MatMapSample M = MatMapSample(0u, 1u, P, 0.0, blendParams.boundary.x, blendParams.emboss);
-
         W = materialDisturbanceWeight(M, hardTransition);
     }
 

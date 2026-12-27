@@ -207,9 +207,7 @@ DisturbanceContribution resolveBlendedDisturbance(vec2 point, MatMapSample M) {
 
     if (BLENDED_DISTURBANCE_CACHE_ENABLED == 2u && M.baseMaterial != M.patchMaterial) {
         ivec2 grid = textureSize(blendedDisturbanceTexture, 0).xy;
-
-        bool aligned = all(equal(grid, textureSize(fieldTexture, 0).xy)) && all(equal(grid, textureSize(materialDisturbanceTexture, 0).xy));
-
+        bool aligned = all(equal(grid, ivec2(playback.fieldExtent.xy))) && all(equal(grid, textureSize(materialDisturbanceTexture, 0).xy));
         if (!aligned || abs(side) < 1.0) return resolveMaterialDisturbance(point, M);
     }
 

@@ -138,7 +138,15 @@ layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
 layout(push_constant) uniform AnimationPlayback {
     vec4 film;
+    vec4 fieldExtent;
 } playback;
+
+vec2 matMapFieldUV(vec2 uv) {
+    vec2 extent = playback.fieldExtent.xy;
+    vec2 capacity = vec2(textureSize(fieldTexture, 0).xy);
+    vec2 pixel = clamp(uv * extent, vec2(0.5), extent - 0.5);
+    return pixel / capacity;
+}
 
 layout(constant_id =  4) const uint RIPPLE_CACHE_MODE = 3u;
 layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
@@ -303,7 +311,7 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
         vec2 sampleRoot = bentRoot - outward * (edgeBlendWidth + 1.0);
         vec2 delta = sampleRoot - (S.position.xy + 0.5 * panelSize);
         vec2 rootUV = fragFieldUV + delta * fieldStep;
-        vec3 fieldAtRoot = textureLod(fieldTexture, vec3(rootUV, float(fragElementID)), 0.0).rgb;
+        vec3 fieldAtRoot = textureLod(fieldTexture, vec3(matMapFieldUV(rootUV), float(fragElementID)), 0.0).rgb;
         MatMapSample R = M;
         R.field = Function(fieldAtRoot.x, fieldAtRoot.yz);
         rootCoverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));

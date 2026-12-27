@@ -62,6 +62,8 @@ private:
         uint32_t flags = 0;
         bool valid = false;
         uint64_t revision = 0;
+        glm::uvec2 extent{0u};
+        bool mappingValid = false;
     };
 
     // Ripple Cache Structs
@@ -301,6 +303,9 @@ private:
     VkPipeline fieldPipeline = VK_NULL_HANDLE;
     VkDescriptorPool fieldDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> fieldDescriptorSets{};
+    bool aspectMatMapFields = false;
+    bool matMapMappingCache = false;
+    std::vector<glm::uvec2> fieldExtents;
 
     // MatMap Animation Lattice
     uint32_t matMapLatticeMode = 0;
@@ -609,6 +614,7 @@ private:
     void destroyFieldDescriptors();
     void recordFieldGeneration(VkCommandBuffer commandBuffer);
     bool isFieldAnimated(const FieldParameters& params) const;
+    glm::uvec2 getFieldExtent(glm::vec2 size) const;
 
     // MatMap Animation Lattice Methods
     void createMatMapLattice();

@@ -617,6 +617,7 @@ void Application::updateElementBuffer() {
 
     drawPipelines.resize(EM.count());
     filmPlayback.assign(EM.count() + 1u, glm::vec4(0.0f));
+    fieldExtents.assign(EM.count() + 1u, glm::uvec2(fieldResolution));
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -717,6 +718,10 @@ void Application::updateElementBuffer() {
             break;
         }
         render.disturbance = data.disturbance;
+        if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+            glm::vec2 drawSize = G.panelSize + glm::vec2(2.0f * drawPadding);
+            fieldExtents[i + 1u] = getFieldExtent(drawSize);
+        }
         const DisturbanceGPU& D = data.disturbance;
         if (elementDisturbanceCacheEnabled && (frameUniforms.testFlags & 4u) == 0u && D.type != static_cast<uint32_t>(DisturbanceType::None) && (D.params.x != 0.0f || D.params.y != 0.0f)) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
@@ -782,7 +787,7 @@ void Application::updateElementBuffer() {
                 params.target = glm::uvec4(static_cast<uint32_t>(i), mixedMaterials ? 1u : 0u, activeMask, (frameUniforms.testFlags & 128u) != 0u ? 1u : 0u);
                 params.coefficients = glm::vec4(glm::vec2(A.params), glm::vec2(B.params));
                 params.emboss = emboss;
-                params.boundary = glm::vec4(blendWidth, 0.0f, 0.0f, 0.0f);
+                params.boundary = glm::vec4(blendWidth, glm::vec2(fieldExtents[i + 1u]), 0.0f);
                 blendedDisturbanceParameters.push_back(params);
             }
         }
@@ -871,6 +876,17 @@ void Application::updateElementBuffer() {
         else {
             memcpy(elementDst + (i - elementPoolCapacity) * sizeof(ElementRenderGPU), &render, sizeof(ElementRenderGPU));
         }
+    }
+
+    // Field Extent Debugging
+    static bool printedFieldExtents = false;
+    if (!printedFieldExtents) {
+        for (size_t i = 0; i < EM.count(); ++i) {
+            if (EM.gpuData(i).surfaceType != static_cast<uint32_t>(SurfaceType::MatMap)) continue;
+            const auto extent = fieldExtents[i + 1u];
+            std::cout << "MatMap field " << i << ": " << extent.x << " x " << extent.y << '\n';
+        }
+        printedFieldExtents = true;
     }
 
     if (stressBenchmark) {
@@ -1256,7 +1272,10 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
 
     // REGIONAL DRAW
     auto drawRegional = [&](uint32_t instance) {
-        vkCmdPushConstants(commandBuffer, pipeline->getPipelineLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(glm::vec4), &filmPlayback[instance]);
+        std::array<glm::vec4, 2> playback{};
+        playback[0] = filmPlayback[instance];
+        playback[1] = glm::vec4(glm::vec2(fieldExtents[instance]), 0.0f, 0.0f);
+        vkCmdPushConstants(commandBuffer, pipeline->getPipelineLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(playback), playback.data());
         if (!partial) {
             vkCmdDraw(commandBuffer, 4, 1, 0, instance);
             return;

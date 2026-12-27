@@ -1,6 +1,17 @@
 #include "Common.h"
 
 void Application::createFieldCache() {
+    const char* aspectEnv = std::getenv("UNIFY_MATMAP_ASPECT");
+    aspectMatMapFields = aspectEnv && std::strcmp(aspectEnv, "1") == 0;
+    std::cout << "Aspect-aware MatMap fields: " << (aspectMatMapFields ? "ON" : "OFF") << '\n';
+    const char* mappingEnv = std::getenv("UNIFY_MATMAP_MAPPING_CACHE");
+    matMapMappingCache = mappingEnv && std::strcmp(mappingEnv, "1") == 0;
+    std::cout << "MatMap mapping cache: " << (matMapMappingCache ? "ON" : "OFF") << '\n';
+
+    if (fieldResolution < 8u || fieldResolution % 8u != 0u) {
+        throw std::runtime_error("Field resolution must be a multiple of 8!");
+    }
+
     fieldInitialized.fill(false);
     fieldParameters.clear();
     fieldLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()));
@@ -236,30 +247,58 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
     static const char* reuse = std::getenv("UNIFY_FIELD_REUSE");
     static const bool reuseEnabled = !reuse || std::strcmp(reuse, "0") != 0;
     auto& history = fieldHistory[currentFrame];
-    std::vector<const FieldParameters*> dirtyFields;
+    std::vector<FieldParameters> dirtyFields;
+    dirtyFields.reserve(fieldParameters.size());
     uint32_t flags = frameUniforms.testFlags & 16u;
     for (const auto& params : fieldParameters) {
         auto& cached = history.at(params.target.x);
-        float time = isFieldAnimated(params) ? frameUniforms.time : 0.0f;
-        bool valid = cached.valid
-            && params.target.z == 0u
+
+        const auto extent = fieldExtents.at(params.target.x + 1u);
+        const float time = isFieldAnimated(params) ? frameUniforms.time : 0.0f;
+
+        bool stationary = params.target.z == 0u;
+        bool sameMapping = cached.valid
+            && stationary
             && cached.params.target.z == 0u
-            && cached.params.info == params.info
-            && cached.params.pattern == params.pattern
+            && cached.extent == extent
             && cached.params.domain == params.domain
             && cached.params.geometry == params.geometry
             && cached.params.profile == params.profile
-            && cached.params.bounds == params.bounds
+            && cached.params.bounds == params.bounds;
+
+        bool valid = sameMapping
+            && cached.params.info == params.info
+            && cached.params.pattern == params.pattern
             && cached.time == time
             && cached.flags == flags;
+
         if (valid && reuseEnabled) {
             fieldsReused++;
             continue;
         }
-        dirtyFields.push_back(&params);
+
+        bool fits = extent.x <= fieldResolution / 3u || extent.y <= fieldResolution / 3u;
+        bool cacheMapping = matMapMappingCache
+            && stationary
+            && params.profile.w > 0.0f
+            && fits;
+
+        bool reuseMapping = cacheMapping && sameMapping && cached.mappingValid;
+        FieldParameters job = params;
+
+        if (cacheMapping) {
+            job.profile.w = reuseMapping ? 3.0f : 2.0f;
+        }
+
+        dirtyFields.push_back(job);
+
         cached = {params, time, flags, true, cached.revision + 1u};
+        cached.extent = extent;
+        cached.mappingValid = cacheMapping;
+
         fieldsGenerated++;
     }
+
     if (dirtyFields.empty() && fieldInitialized[currentFrame]) return;
     
     Texture& texture = fieldTextures[currentFrame];
@@ -277,7 +316,7 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
     barrier.oldLayout = initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     barrier.srcAccessMask = initialized ? VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT : 0;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
 
     VkPipelineStageFlags sourceStage = initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 
@@ -287,18 +326,17 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
     if (!dirtyFields.empty()) {
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, fieldPipeline);
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, fieldLayout, 0, 1, &fieldDescriptorSets[currentFrame], 0, nullptr);
-        uint32_t groups = (fieldResolution + 7u) / 8u;
-        for (const auto* params : dirtyFields) {
-            FieldParameters job = *params;
+        for (auto& job : dirtyFields) {
+            const uint32_t elementID = job.target.x;
+            const auto extent = fieldExtents.at(elementID + 1u);
             if (matMapLatticeMode != 0u) {
-                uint32_t elementID = params->target.x;
                 uint32_t mapID = EM.gpuData(elementID).surfaceID;
                 const auto& offsets = matMapLatticeOffsets.at(mapID);
                 job.info.y = offsets.x;
                 job.info.z = offsets.y;
             }
             vkCmdPushConstants(commandBuffer, fieldLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FieldParameters), &job);
-            vkCmdDispatch(commandBuffer, groups, groups, 1);
+            vkCmdDispatch(commandBuffer, extent.x / 8u, extent.y / 8u, 1);
         }
     }
 
@@ -341,4 +379,19 @@ bool Application::isFieldAnimated(const FieldParameters& params) const {
         default:
             return false;
     }
+}
+
+glm::uvec2 Application::getFieldExtent(glm::vec2 size) const {
+    if (!aspectMatMapFields || surfaceCacheEnabled) {
+        return glm::uvec2(fieldResolution);
+    }
+    const float longest = std::max(size.x, size.y);
+    if (longest <= 0.0f) return glm::uvec2(fieldResolution);
+    const float scale = float(fieldResolution) / longest;
+    auto dimension = [&](float length) {
+        uint32_t pixels = static_cast<uint32_t>(std::ceil(length * scale));
+        uint32_t aligned = (pixels + 7u) & ~7u;
+        return std::clamp(aligned, std::min(128u, fieldResolution), fieldResolution);
+    };
+    return glm::uvec2(dimension(size.x), dimension(size.y));
 }

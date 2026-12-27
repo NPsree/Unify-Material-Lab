@@ -42,7 +42,7 @@ layout(push_constant) uniform FieldParameters {
 #include "Include/MatMap/marble.glsl"
 #include "Include/MatMap/field.glsl"
 
-layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray fieldTexture;
+layout(rgba16f, set = 0, binding = 1) uniform image2DArray fieldTexture;
 layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
 layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
@@ -118,12 +118,39 @@ Coordinates tileCoordinates(ivec2 pixel, ivec2 extent) {
     return Coordinates(position, mat2(Jx, Jy));
 }
 
+ivec2 mappingOffset(ivec2 extent) {
+    return extent.x < extent.y ? ivec2(extent.x, 0) : ivec2(0, extent.y);
+}
+
+void storeMapping(ivec2 pixel, ivec2 extent, Coordinates C) {
+    ivec2 offset = mappingOffset(extent);
+    int layer = int(fieldParams.target.x);
+    vec2 high = unpackHalf2x16(packHalf2x16(C.position));
+    vec2 low = C.position - high;
+    imageStore(fieldTexture, ivec3(pixel + offset, layer), vec4(high, low));
+    imageStore(fieldTexture, ivec3(pixel + 2 * offset, layer), vec4(C.jacobian[0], C.jacobian[1]));
+}
+
+Coordinates loadMapping(ivec2 pixel, ivec2 extent) {
+    ivec2 offset = mappingOffset(extent);
+    int layer = int(fieldParams.target.x);
+    vec4 position = imageLoad(fieldTexture, ivec3(pixel + offset, layer));
+    vec4 jacobian = imageLoad(fieldTexture, ivec3(pixel + 2 * offset, layer));
+    return Coordinates(position.xy + position.zw, mat2(jacobian.xy, jacobian.zw));
+}
+
 Function anchoredField(ivec2 pixel, ivec2 extent, vec2 uv, vec2 fieldUV, MatMapGPU map) {
     vec2 p = (uv - 0.5) * panelSize;
     Coordinates C;
 
-    if (fieldParams.profile.w > 0.0) {
+    if (fieldParams.profile.w == 3.0) {
+        C = loadMapping(pixel, extent);
+    }
+    else if (fieldParams.profile.w > 0.0) {
         C = tileCoordinates(pixel, extent);
+        if (fieldParams.profile.w == 2.0) {
+            storeMapping(pixel, extent, C);
+        }
     }
     else if (fieldParams.target.z != 0u) {
         Function R = matMapRipple(p, fieldUV);
@@ -142,7 +169,7 @@ Function anchoredField(ivec2 pixel, ivec2 extent, vec2 uv, vec2 fieldUV, MatMapG
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(fieldTexture);
-
+    extent.xy = ivec2(gl_NumWorkGroups.xy * gl_WorkGroupSize.xy);
     panelSize = fieldParams.geometry.xy;
     invPanelLength = fieldParams.geometry.z;
 
@@ -158,11 +185,10 @@ void main() {
         loadRippleProperties(vec4(spatial, -2.0 * spatial), vec4(exponent, exponent - 1.0, 0.0, fieldParams.ripple.w));
     }
 
-    if (fieldParams.profile.w > 0.0) {
+    if (fieldParams.profile.w > 0.0 && fieldParams.profile.w < 3.0) {
         prepareCoordinateTile(extent.xy);
+        barrier();
     }
-
-    barrier();
 
     if (any(greaterThanEqual(pixel, extent.xy))) return;
     if (fieldParams.target.x >= uint(extent.z)) return;
