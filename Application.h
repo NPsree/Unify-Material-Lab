@@ -302,6 +302,13 @@ private:
     VkDescriptorPool fieldDescriptorPool = VK_NULL_HANDLE;
     std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT> fieldDescriptorSets{};
 
+    // MatMap Animation Lattice
+    uint32_t matMapLatticeMode = 0;
+    VkBuffer matMapLatticeBuffer = VK_NULL_HANDLE;
+    VkDeviceMemory matMapLatticeMemory = VK_NULL_HANDLE;
+    VkDeviceSize matMapLatticeBytes = 0;
+    std::vector<glm::uvec2> matMapLatticeOffsets;
+
     // Ripple Field Cache
     uint32_t rippleResolution = 256;
     uint32_t rippleLayerCount = 0;
@@ -602,6 +609,10 @@ private:
     void destroyFieldDescriptors();
     void recordFieldGeneration(VkCommandBuffer commandBuffer);
     bool isFieldAnimated(const FieldParameters& params) const;
+
+    // MatMap Animation Lattice Methods
+    void createMatMapLattice();
+    void destroyMatMapLattice();
 
     // Ripple Field Cache Methods
     void createRippleCache();

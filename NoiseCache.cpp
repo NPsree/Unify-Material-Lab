@@ -198,3 +198,109 @@ void Application::destroyNoiseCache() {
 
     noiseCacheBytes = 0;
 }
+
+void Application::createMatMapLattice() {
+    const char* env = std::getenv("UNIFY_MATMAP_LATTICE");
+    matMapLatticeMode = env ? static_cast<uint32_t>(std::min(std::strtoul(env, nullptr, 10), 2ul)) : 0u;
+    matMapLatticeOffsets.assign(gpuMatMaps.size(), glm::uvec2(0u));
+    std::cout << "MatMap animation lattice: "
+              << (matMapLatticeMode == 2u ? "Baked" : matMapLatticeMode == 1u ? "Analytical loop" : "OFF")
+              << '\n';
+
+    if (matMapLatticeMode == 0u) return;
+
+    constexpr int size = 32;
+    constexpr uint32_t primaryPlanes = 8;
+    constexpr uint32_t detailPlanes = 7;
+
+    std::vector<glm::vec4> cells;
+    std::map<std::array<uint32_t, 3>, uint32_t> banks;
+
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
+
+    auto bake = [&](uint32_t seed, int origin, uint32_t planes) -> uint32_t {
+        if (matMapLatticeMode != 2u) return 0u;
+        std::array<uint32_t, 3> key = {seed, static_cast<uint32_t>(origin), planes};
+        auto existing = banks.find(key);
+        if (existing != banks.end()) return existing->second;
+        uint64_t required = uint64_t(cells.size()) + uint64_t(planes) * size * size;
+
+        if (required * sizeof(glm::vec4) > properties.limits.maxStorageBufferRange) {
+            throw std::runtime_error("MatMap lattice exceeds storage buffer range!");
+        }
+
+        uint32_t offset = static_cast<uint32_t>(cells.size()) + 1u;
+        banks.emplace(key, offset);
+        for (uint32_t plane = 0; plane < planes; plane++) {
+            int z = origin + static_cast<int>(plane);
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    int px = x - size / 2 + origin;
+                    int py = y - size / 2 + origin;
+                    cells.emplace_back(
+                        latticeHash(px,     py,     z, seed),
+                        latticeHash(px + 1, py,     z, seed),
+                        latticeHash(px,     py + 1, z, seed),
+                        latticeHash(px + 1, py + 1, z, seed)
+                    );
+                }
+            }
+        }
+        return offset;
+    };
+
+    for (size_t i = 0; i < gpuMatMaps.size(); i++) {
+        const MatMapGPU& map = gpuMatMaps[i];
+        if (map.pattern.w == 0.0f) continue;
+        uint32_t seed = map.info.w;
+        switch (static_cast<MatMapType>(map.info.x)) {
+            case MatMapType::Cow:
+                matMapLatticeOffsets[i].x = bake(seed, 0, primaryPlanes);
+
+                if (map.pattern.z > 0.0f) {
+                    matMapLatticeOffsets[i].y = bake(seed ^ 0x9e3779b9u, 0, detailPlanes);
+                }
+                break;
+
+            case MatMapType::Marble:
+                if (map.pattern.z > 0.0f) {
+                    matMapLatticeOffsets[i].x = bake(seed, 0, primaryPlanes);
+                    matMapLatticeOffsets[i].y = bake(seed, 13, detailPlanes);
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    // A valid descriptor is still required for the analytical loop variant.
+    if (cells.empty()) cells.emplace_back(0.0f);
+    matMapLatticeBytes = cells.size() * sizeof(glm::vec4);
+    createBuffer(matMapLatticeBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, matMapLatticeBuffer, matMapLatticeMemory);
+    void* mapped = nullptr;
+
+    if (vkMapMemory(device->getDevice(), matMapLatticeMemory, 0, matMapLatticeBytes, 0, &mapped) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to map MatMap animation lattice!");
+    }
+
+    std::memcpy(mapped, cells.data(), matMapLatticeBytes);
+    vkUnmapMemory(device->getDevice(), matMapLatticeMemory);
+
+    std::cout << "MatMap lattice banks: " << banks.size() << '\n';
+    std::cout << "MatMap lattice storage: " << double(matMapLatticeBytes) / 1024.0 << " KiB\n";
+}
+
+void Application::destroyMatMapLattice() {
+    VkDevice logicalDevice = device->getDevice();
+
+    if (matMapLatticeBuffer) vkDestroyBuffer(logicalDevice, matMapLatticeBuffer, nullptr);
+    if (matMapLatticeMemory) vkFreeMemory(logicalDevice, matMapLatticeMemory, nullptr);
+
+    matMapLatticeBuffer = VK_NULL_HANDLE;
+    matMapLatticeMemory = VK_NULL_HANDLE;
+    matMapLatticeBytes = 0;
+
+    matMapLatticeOffsets.clear();
+}

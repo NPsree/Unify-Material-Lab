@@ -118,6 +118,7 @@ compile_shader(blur.comp blur.spv)
 compile_shader(present.vert present_vert.spv)
 compile_shader(present.frag present_frag.spv)
 compile_shader(matmap.comp matmap.spv)
+compile_shader(matmap.comp matmap_lattice.spv -DUNIFY_ANIMATION_LATTICE=1)
 compile_shader(ripple.comp ripple.spv)
 compile_shader(thinFilm.comp thinFilm.spv)
 compile_shader(metal.comp metal.spv)
@@ -143,6 +144,7 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/present_vert.spv"
     "${SHADER_BINARY_DIR}/present_frag.spv"
     "${SHADER_BINARY_DIR}/matmap.spv"
+    "${SHADER_BINARY_DIR}/matmap_lattice.spv"
     "${SHADER_BINARY_DIR}/ripple.spv"
     "${SHADER_BINARY_DIR}/thinFilm.spv"
     "${SHADER_BINARY_DIR}/metal.spv"

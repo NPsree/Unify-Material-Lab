@@ -16,17 +16,6 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Helpers/maths.glsl"
 #include "Include/Helpers/interpolation.glsl"
 #include "Include/Helpers/hash.glsl"
-#include "Include/Helpers/noise.glsl"
-#include "Include/Helpers/marble.glsl"
-#include "Include/MatMap/matmaps.glsl"
-#include "Include/MatMap/cow.glsl"
-#include "Include/MatMap/ladybug.glsl"
-#include "Include/MatMap/marble.glsl"
-#include "Include/MatMap/field.glsl"
-
-layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray fieldTexture;
-layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
-layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
 layout(push_constant) uniform FieldParameters {
     uvec4 info;
@@ -38,6 +27,24 @@ layout(push_constant) uniform FieldParameters {
     vec4 profile;
     vec4 bounds;
 } fieldParams;
+
+#include "Include/MatMap/matmaps.glsl"
+
+#ifdef UNIFY_ANIMATION_LATTICE
+    #define UNIFY_NOISE_CACHE 1
+    #include "Include/Helpers/animationLattice.glsl"
+#endif
+
+#include "Include/Helpers/noise.glsl"
+#include "Include/Helpers/marble.glsl"
+#include "Include/MatMap/cow.glsl"
+#include "Include/MatMap/ladybug.glsl"
+#include "Include/MatMap/marble.glsl"
+#include "Include/MatMap/field.glsl"
+
+layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray fieldTexture;
+layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
+layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
 Function shape(vec2 point) {
     float u = point.x * geometryInverse.x;
@@ -124,11 +131,11 @@ Function anchoredField(ivec2 pixel, ivec2 extent, vec2 uv, vec2 fieldUV, MatMapG
         C = restCoordinates(p, R, power, c_f / f);
     }
     else {
-        return evaluateMatMapField(uv, map, true, false);
+        return evaluateMatMapField(uv, map, true, true);
     }
 
     vec2 materialUV = C.position / panelSize + 0.5;
-    Function P = evaluateMatMapField(materialUV, map, true, false);
+    Function P = evaluateMatMapField(materialUV, map, true, true);
     return transformFunction(P, C);
 }
 

@@ -352,6 +352,7 @@ void Application::initVulkan() {
     createRippleDescriptors();
 
     // MatMap Field Cache
+    createMatMapLattice();
     createFieldCache();
     createFieldPipeline();
     createFieldDescriptors();
@@ -3470,6 +3471,7 @@ void Application::cleanup() {
     destroyFieldDescriptors();
     destroyFieldPipeline();
     destroyFieldCache();
+    destroyMatMapLattice();
     destroyRippleDescriptors();
     destroyRipplePipeline();
     destroyRippleCache();

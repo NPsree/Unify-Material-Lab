@@ -36,7 +36,7 @@ void Application::createFieldPipeline() {
         if (result != VK_SUCCESS) throw std::runtime_error("Vulkan field operation failed: " + std::to_string(result));
     };
 
-    std::array<VkDescriptorSetLayoutBinding, 6> bindings{};
+    std::array<VkDescriptorSetLayoutBinding, 7> bindings{};
 
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -52,10 +52,11 @@ void Application::createFieldPipeline() {
     bindings[3] = {20, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
     bindings[4] = {22, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
     bindings[5] = {37, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
+    bindings[6] = {38, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
+    layoutInfo.bindingCount = matMapLatticeMode != 0u ? 7u : 6u;
     layoutInfo.pBindings = bindings.data();
 
     check(vkCreateDescriptorSetLayout(logicalDevice, &layoutInfo, nullptr, &fieldSetLayout));
@@ -74,7 +75,8 @@ void Application::createFieldPipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &fieldLayout));
 
-    std::ifstream file(UNIFY_SHADER_DIR "/matmap.spv", std::ios::ate | std::ios::binary);
+    const char* path = matMapLatticeMode != 0u ? UNIFY_SHADER_DIR "/matmap_lattice.spv" : UNIFY_SHADER_DIR "/matmap.spv";
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
     if (!file) throw std::runtime_error("Failed to open matmap.spv!");
 
     auto size = static_cast<std::streamsize>(file.tellg());
@@ -118,7 +120,7 @@ void Application::createFieldDescriptors() {
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     poolSizes[1].descriptorCount = MAX_FRAMES_IN_FLIGHT;
 
-    poolSizes[2] = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES_IN_FLIGHT};
+    poolSizes[2] = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, (matMapLatticeMode != 0u ? 2u : 1u) * MAX_FRAMES_IN_FLIGHT};
     poolSizes[3] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2u * MAX_FRAMES_IN_FLIGHT};
 
     VkDescriptorPoolCreateInfo poolInfo{};
@@ -150,7 +152,7 @@ void Application::createFieldDescriptors() {
         imageInfo.imageView = fieldTextures[i].view;
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-        std::array<VkWriteDescriptorSet, 6> writes{};
+        std::array<VkWriteDescriptorSet, 7> writes{};
 
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = fieldDescriptorSets[i];
@@ -194,7 +196,18 @@ void Application::createFieldDescriptors() {
         writes[5].dstBinding = 37;
         writes[5].pImageInfo = &coordinateInfo;
 
-        vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        // Animation Lattice Cache
+        VkDescriptorBufferInfo latticeInfo{};
+        if (matMapLatticeMode != 0u) {
+            latticeInfo.buffer = matMapLatticeBuffer;
+            latticeInfo.offset = 0;
+            latticeInfo.range = matMapLatticeBytes;
+            writes[6] = writes[3];
+            writes[6].dstBinding = 38;
+            writes[6].pBufferInfo = &latticeInfo;
+        }
+
+        vkUpdateDescriptorSets(logicalDevice, matMapLatticeMode != 0u ? 7u : 6u, writes.data(), 0, nullptr);
     }
 
     std::cout << "Field descriptor sets: " << MAX_FRAMES_IN_FLIGHT << '\n';
@@ -276,7 +289,15 @@ void Application::recordFieldGeneration(VkCommandBuffer commandBuffer) {
         vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, fieldLayout, 0, 1, &fieldDescriptorSets[currentFrame], 0, nullptr);
         uint32_t groups = (fieldResolution + 7u) / 8u;
         for (const auto* params : dirtyFields) {
-            vkCmdPushConstants(commandBuffer, fieldLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FieldParameters), params);
+            FieldParameters job = *params;
+            if (matMapLatticeMode != 0u) {
+                uint32_t elementID = params->target.x;
+                uint32_t mapID = EM.gpuData(elementID).surfaceID;
+                const auto& offsets = matMapLatticeOffsets.at(mapID);
+                job.info.y = offsets.x;
+                job.info.z = offsets.y;
+            }
+            vkCmdPushConstants(commandBuffer, fieldLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FieldParameters), &job);
             vkCmdDispatch(commandBuffer, groups, groups, 1);
         }
     }
