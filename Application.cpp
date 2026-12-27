@@ -615,6 +615,7 @@ void Application::updateElementBuffer() {
     blendedDisturbanceParameters.clear();
 
     drawPipelines.resize(EM.count());
+    filmPlayback.assign(EM.count() + 1u, glm::vec4(0.0f));
 
     for (size_t i = 0; i < EM.count(); i++) {
         ElementGPU data = EM.gpuData(i);
@@ -841,6 +842,16 @@ void Application::updateElementBuffer() {
                 uint32_t planes = animated ? filmAnimationPlanes : 1u;
                 params.geometry = glm::vec4(G.panelSize, film.frequency * invPanelLength, phase);
                 params.target = glm::uvec4(field, film.seed, planes, field * filmAnimationPlanes);
+                if (animated) {
+                    float position = (film.phase - std::floor(film.phase)) + frameUniforms.time * film.speed;
+                    float period = static_cast<float>(filmAnimationPlanes);
+                    float t = position - period * std::floor(position / period);
+                    float plane = std::floor(t);
+                    float u = t - plane;
+                    float weight = u * u * (3.0f - 2.0f * u);
+                    filmPlayback[i + 1u][slot * 2u] = static_cast<float>(params.target.w) + plane;
+                    filmPlayback[i + 1u][slot * 2u + 1u] = weight;
+                }
                 filmThicknessParameters.push_back(params);
             };
 
@@ -1244,6 +1255,7 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
 
     // REGIONAL DRAW
     auto drawRegional = [&](uint32_t instance) {
+        vkCmdPushConstants(commandBuffer, pipeline->getPipelineLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(glm::vec4), &filmPlayback[instance]);
         if (!partial) {
             vkCmdDraw(commandBuffer, 4, 1, 0, instance);
             return;

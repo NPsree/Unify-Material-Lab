@@ -49,18 +49,14 @@ float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
     float N;
     if (FILM_THICKNESS_CACHE_ENABLED != 0u) {
         uint planes = FILM_THICKNESS_CACHE_ENABLED;
-        uint field = fragElementID * 2u + materialSlot;
-        uint baseLayer = field * planes;
         if (planes > 1u && material.iridescentFilm.w != 0.0) {
-            float speed = material.iridescentFilm.w;
-            float phase = fract(material.opticalB.w) + frame.time * speed;
-            float t = mod(phase, float(planes));
-            float layer = float(baseLayer) + floor(t);
-            vec2 samples = textureLod(filmThicknessTexture, vec3(fieldUV, layer), 0.0).rg;
-            N = mix(samples.x, samples.y, cubicSmooth(fract(t)));
+            vec2 animation = materialSlot == 0u ? playback.film.xy : playback.film.zw;
+            vec2 samples = textureLod(filmThicknessTexture, vec3(fieldUV, animation.x), 0.0).rg;
+            N = mix(samples.x, samples.y, animation.y);
         }
         else {
-            N = textureLod(filmThicknessTexture, vec3(fieldUV, float(baseLayer)), 0.0).r;
+            uint layer = (fragElementID * 2u + materialSlot) * planes;
+            N = textureLod(filmThicknessTexture, vec3(fieldUV, float(layer)), 0.0).r;
         }
     }
     else {

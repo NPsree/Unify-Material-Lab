@@ -136,6 +136,10 @@ layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
 layout(set = 0, binding = 33) uniform sampler2DArray surfaceTexture;
 layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 
+layout(push_constant) uniform AnimationPlayback {
+    vec4 film;
+} playback;
+
 layout(constant_id =  4) const uint RIPPLE_CACHE_MODE = 3u;
 layout(constant_id =  5) const uint THIN_FILM_CACHE_ENABLED = 1u;
 layout(constant_id =  6) const uint METAL_CACHE_ENABLED = 1u;
