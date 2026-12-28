@@ -1,4 +1,7 @@
-layout(constant_id = 21) const uint MATERIAL_MASK = 0xffffffffu;
+layout(constant_id = 21) const uint PIPELINE_KEY = 0xffffffffu;
+
+const uint MATERIAL_MASK = PIPELINE_KEY & 31u;
+const uint COATING_MASK = (PIPELINE_KEY >> 5u) & 3u;
 
 vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint materialSlot) {
     if (material.info.x == MATERIAL_IRIDESCENT) return baseColour;
@@ -7,19 +10,20 @@ vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint mat
     float cosI = clamp(S.normal.z, 0.0, 1.0);
     uint profileID = uint(material.iridescentFilm.x);
     vec3 F;
-    if (profileID != 0u) {
+    bool thinFilm = (COATING_MASK & 2u) != 0u && profileID != 0u;
+    if (thinFilm) {
         MaterialGPU profile = loadMaterial(profileID);
         float thicknessNm = filmThickness(S.position.xy, profile, materialSlot);
         F = resolveThinFilmFresnel(cosI, thicknessNm, profile);
         F = clamp(F, vec3(0.0), vec3(1.0));
     }
     else {
-        if (coat.y <= 0.0) return baseColour;
+        if ((COATING_MASK & 1u) == 0u || coat.y <= 0.0) return baseColour;
         F = vec3(dielectricFresnel(cosI, coat.y));
     }
     vec3 reflection = textureGrad(environmentMap, S.envUV, S.envDx * coat.z, S.envDy * coat.z).rgb;
 
-    if (material.info.x == MATERIAL_METAL && profileID != 0u) {
+    if (material.info.x == MATERIAL_METAL && thinFilm) {
         const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);
         float intensity = dot(F, luminance);
         vec3 interference = F / max(intensity, 0.0001);
@@ -76,8 +80,8 @@ vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
 vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     MaterialGPU material = loadMaterial(materialID);
     vec3 baseColour = shadeBaseMaterial(material, S, materialSlot);
-    // return applyCoating(baseColour, S, material, materialSlot);
-    return baseColour;
+    if (COATING_MASK == 0u) return baseColour;
+    return applyCoating(baseColour, S, material, materialSlot);
 }
 
 vec3 shadeSurface(MatMapSample M, SurfaceData S, float coverage) {

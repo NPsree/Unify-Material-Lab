@@ -14,6 +14,26 @@ namespace {
     }
 }
 
+uint32_t Application::getMaterialPipelineKey(const ElementGPU& element) const {
+    auto materialKey = [&](uint32_t id) {
+        const auto& material = materials.at(id);
+        const auto& coating = material.coating;
+        uint32_t type = static_cast<uint32_t>(material.type);
+        if (type >= materialTypeCount)
+            throw std::runtime_error("Invalid material type!");
+        uint32_t mask = 1u << type;
+        uint32_t coat = coating.coverage > 0.0f ? static_cast<uint32_t>(coating.type) : 0u;
+        return mask | (coat << materialTypeCount);
+    };
+
+    if (element.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
+        const auto& map = matMaps.at(element.surfaceID);
+        return materialKey(map.baseMaterial) | materialKey(map.patchMaterial);
+    }
+
+    return materialKey(element.surfaceID);
+}
+
 void Application::initVulkan() {
     const char* deferredEnv = std::getenv("UNIFY_DEFERRED_ACQUIRE");
     deferredAcquire = !headless && deferredEnv && std::strcmp(deferredEnv, "1") == 0;
@@ -268,19 +288,15 @@ void Application::initVulkan() {
     // Material-specific pipelines
     bool specializeCombinations = enabled("UNIFY_MATERIAL_COMBINATIONS");
     if (specializeMaterials) {
-        auto createMaterialVariant = [&](uint32_t mask) {
-            if (materialVariants[mask]) return;
-            std::cout << "Creating material pipeline: " << mask << '\n';
-            materialVariants[mask] = createVariant(mask);
-        };
-
-        for (uint32_t t = 0; t < materialTypeCount; ++t) {
-            createMaterialVariant(1u << t);
-        }
-
-        if (specializeCombinations) {
-            createMaterialVariant(3u); // Glass + Metal
-            createMaterialVariant(6u); // Metal + Iridescent
+        for (size_t i = 0; i < EM.count(); ++i) {
+            uint32_t key = getMaterialPipelineKey(EM.gpuData(i));
+            uint32_t mask = key & (materialMaskCount - 1u);
+            uint32_t coating = key >> materialTypeCount;
+            bool combination = (mask & (mask - 1u)) != 0u;
+            if (combination && !specializeCombinations) continue;
+            if (materialVariants[key]) continue;
+            std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << '\n';
+            materialVariants[key] = createVariant(key);
         }
     }
 
@@ -643,28 +659,9 @@ void Application::updateElementBuffer() {
         }
 
         // Resolve material pipeline
-        drawPipelines[i] = pipeline;
-        if (materialVariants[1u]) {
-            uint32_t a = data.surfaceID;
-            uint32_t b = data.surfaceID;
-
-            if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
-                const auto& map = matMaps[data.surfaceID];
-                a = map.baseMaterial;
-                b = map.patchMaterial;
-            }
-
-            uint32_t typeA = static_cast<uint32_t>(materials.at(a).type);
-            uint32_t typeB = static_cast<uint32_t>(materials.at(b).type);
-
-            if (typeA < materialTypeCount && typeB < materialTypeCount) {
-                uint32_t mask = (1u << typeA) | (1u << typeB);
-
-                if (materialVariants[mask]) {
-                    drawPipelines[i] = materialVariants[mask];
-                }
-            }
-        }
+        uint32_t key = getMaterialPipelineKey(data);
+        GraphicsPipeline* variant = materialVariants[key];
+        drawPipelines[i] = variant ? variant : pipeline;
 
         prepareRipples(data);
 
