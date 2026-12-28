@@ -708,6 +708,71 @@ int main() {
         bar.setMaterial(graphite);
     }
 
+    // ===================================================
+    // COATING SHOWCASE
+    // ===================================================
+
+    const char* coatingTest = std::getenv("UNIFY_COATING_TEST");
+
+    if (coatingTest && std::strcmp(coatingTest, "1") == 0) {
+        MaterialProperties base{};
+        base.type = MaterialType::Metal;
+        base.metal.reflectance = {1.0f, 0.71f, 0.29f};
+        base.metal.reflectionStrength = 1.0f;
+        base.roughness = 0.32f;
+
+        MaterialID bareGold = app.createMaterial(base);
+
+        base.coating = {
+            .type = CoatingType::Clear,
+            .coverage = 1.0f,
+            .refractiveIndex = 1.52f,
+            .roughness = 0.02f,
+            .reflectionStrength = 5.0f
+        };
+
+        MaterialID clearGold = app.createMaterial(base);
+
+        base.coating = {
+            .type = CoatingType::ThinFilm,
+            .coverage = 1.0f,
+            .refractiveIndex = 2.0f,
+            .roughness = 0.02f,
+            .reflectionStrength = 0.7f,
+            .substrateMu = 1.3f,
+            .spectralSamples = 64,
+            .film = {
+                .baseThickness = 350.0f,
+                .amplitude = 180.0f,
+                .frequency = 4.0f,
+                .speed = 0.0f,
+                .phase = 7.43f,
+                .seed = 314159265
+            }
+        };
+
+        MaterialID filmGold = app.createMaterial(base);
+
+        MatMapID coatedMarble = app.createMatMap({
+            .type = MatMapType::Marble,
+            .baseMaterial = clearGold,
+            .patchMaterial = filmGold,
+            .boundaryBlendWidth = 2.0f,
+            .marble = {
+                .frequency = 5.0f,
+                .veinWidth = 0.26f,
+                .turbulence = 3.5f,
+                .speed = 0.0f,
+                .seed = 42
+            }
+        });
+
+        bar.setMaterial(bareGold);
+        titlebar.setMaterial(clearGold);
+        navigation.setMaterial(filmGold);
+        viewport.setMatMap(coatedMarble);
+    }
+
     viewport.setRipple({
         .amplitude = 0.65f,
         .c_f = 0.9f
