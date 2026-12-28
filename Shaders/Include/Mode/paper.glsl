@@ -16,13 +16,16 @@ float velvetRootWidth() {
 }
 
 vec2 fibrePosition(vec2 p, vec2 fieldUV) {
-    // if (fragLens.y != 1.0) return p + 0.5 * panelSize;
-    if (SURFACE_COORDINATE_MODE != 1u) return p + 0.5 * panelSize;
+    if (SURFACE_COORDINATE_MODE != 1u && SURFACE_COORDINATE_MODE != 3u) {
+        return p + 0.5 * panelSize;
+    }
+
     vec2 exponents = shapeExponent + vec2(1.0);
 
     // Recover undeformed material position
     if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
         Function R;
+
         if (RIPPLE_CACHE_MODE == 0u) {
             R = ripple(p, fragRippleRange);
         }
@@ -30,20 +33,28 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
             vec3 cached = textureLod(rippleTexture, vec3(fieldUV, float(fragElementID)), 0.0).rgb;
             R = Function(cached.x, cached.yz);
         }
+
         vec2 power = vec2(1.0) / (exponents * shapeCurvature);
+
         p = materialRestPosition(p, R, power, c_f / f, c_d);
     }
 
-    // Project exterior positions onto the rest surface
-    for (int i = 0; i < 3; ++i) {
-        Function Q = shape(p);
-        if (Q.value >= 0.0) break;
-        p -= Q.gradient * Q.value / max(dot(Q.gradient, Q.gradient), 1e-12);
+    vec2 halfExtent = pow(vec2(f), vec2(1.0) / exponents) / geometryInverse.xy;
+
+    uint layer = fragElementID;
+
+    // Baked exterior projection
+    if (SURFACE_COORDINATE_MODE == 3u) {
+        halfExtent = projectedSurfaceExtent(halfExtent);
+        layer += uint(textureSize(surfaceCoordinateTexture, 0).z) / 2u;
+
+        p = clamp(p, -halfExtent, halfExtent);
+    }
+    else {
+        p = projectRestSurface(p);
     }
 
-    // Resolve surface coordinates
-    vec2 halfExtent = pow(vec2(f), vec2(1.0) / exponents) / geometryInverse.xy;
-    return cachedSurfacePosition(surfaceCoordinateTexture, p, halfExtent, fragElementID) + 0.5 * panelSize;
+    return cachedSurfacePosition(surfaceCoordinateTexture, p, halfExtent, layer) + 0.5 * panelSize;
 }
 
 vec3 shadePaper(SurfaceData S, MaterialGPU material) {

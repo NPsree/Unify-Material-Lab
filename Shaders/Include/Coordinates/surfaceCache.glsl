@@ -1,6 +1,12 @@
 #ifndef UNIFY_SURFACE_CACHE_GLSL
 #define UNIFY_SURFACE_CACHE_GLSL
 
+const float SURFACE_PROJECTION_PADDING = 50.0;
+
+vec2 projectedSurfaceExtent(vec2 halfExtent) {
+    return halfExtent + vec2(SURFACE_PROJECTION_PADDING);
+}
+
 vec2 surfaceCacheEncode(vec2 p) {
     return p;
 }

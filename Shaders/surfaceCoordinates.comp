@@ -36,7 +36,12 @@ void main() {
     ivec3 extent = imageSize(surfaceCoordinateOutput);
 
     if (any(greaterThanEqual(pixel, extent.xy))) return;
-    if (surfaceParams.layer >= uint(extent.z)) return;
+
+    uint bank = gl_WorkGroupID.z;
+    uint bankSize = uint(extent.z) / gl_NumWorkGroups.z;
+    uint layer = surfaceParams.layer + bank * bankSize;
+
+    if (layer >= uint(extent.z)) return;
 
     shapeExponent = surfaceParams.profile.xy;
     shapeCurvature = surfaceParams.profile.z;
@@ -44,8 +49,20 @@ void main() {
 
     geometryInverse = surfaceParams.inverseGeometry;
 
-    vec2 p = surfaceCachePosition(pixel, extent.xy, surfaceParams.halfExtent);
-    vec2 displacement = generateSurfaceDisplacement(p);
+    vec2 displacement;
 
-    imageStore(surfaceCoordinateOutput, ivec3(pixel, int(surfaceParams.layer)), vec4(displacement, 0.0, 0.0));
+    if (bank == 0u) {
+        vec2 p = surfaceCachePosition(pixel, extent.xy, surfaceParams.halfExtent);
+
+        displacement = generateSurfaceDisplacement(p);
+    }
+    else {
+        vec2 halfExtent = projectedSurfaceExtent(surfaceParams.halfExtent);
+        vec2 p = surfaceCachePosition(pixel, extent.xy, halfExtent);
+        vec2 q = projectRestSurface(p);
+
+        displacement = metricSurfacePosition(q) - p;
+    }
+
+    imageStore(surfaceCoordinateOutput, ivec3(pixel, int(layer)), vec4(displacement, 0.0, 0.0));
 }

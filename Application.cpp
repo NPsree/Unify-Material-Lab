@@ -200,7 +200,8 @@ void Application::initVulkan() {
     const char* coordinateEnv = std::getenv("UNIFY_SURFACE_COORDINATE_CACHE");
     surfaceCoordinateCacheEnabled = !coordinateEnv || std::strcmp(coordinateEnv, "0") != 0;
     surfaceCoordinateCompare = coordinateEnv && std::strcmp(coordinateEnv, "2") == 0;
-
+    surfaceCoordinateBanks = coordinateEnv && std::strcmp(coordinateEnv, "3") == 0 ? 2u : 1u;
+    if (surfaceCoordinateCacheEnabled) createSurfaceCoordinateCache();
     if (surfaceCacheEnabled) {
         const char* test = std::getenv("UNIFY_FEATURE_TEST");
         bool hardDisturbance = test && (std::strtoul(test, nullptr, 10) & 128ul);
@@ -217,7 +218,10 @@ void Application::initVulkan() {
     std::cout << "Cumulative surface cache: " << (surfaceCacheEnabled ? "ON" : "OFF") << '\n';
     
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    uint32_t coordinateMode = surfaceCoordinateCacheEnabled ? (surfaceCoordinateCompare ? 2u : 1u) : 0u;
+    uint32_t coordinateMode = 0u;
+    if (surfaceCoordinateCacheEnabled) {
+        coordinateMode = surfaceCoordinateBanks == 2u ? 3u : (surfaceCoordinateCompare ? 2u : 1u);
+    }
     std::array<uint32_t, 23> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 

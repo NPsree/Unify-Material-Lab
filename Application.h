@@ -455,6 +455,7 @@ private:
     bool surfaceCoordinateCompare = false;
     uint32_t surfaceCoordinateResolution = 64;
     uint32_t surfaceCoordinateLayerCount = 0;
+    uint32_t surfaceCoordinateBanks = 1;
     Texture surfaceCoordinateTexture{};
     VkDescriptorSetLayout surfaceCoordinateSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout surfaceCoordinateLayout = VK_NULL_HANDLE;

@@ -126,6 +126,15 @@ vec2 metricSurfacePosition(vec2 p) {
     return position;
 }
 
+vec2 projectRestSurface(vec2 p) {
+    for (int i = 0; i < 3; ++i) {
+        Function Q = shape(p);
+        if (Q.value >= 0.0) break;
+        p -= Q.gradient * Q.value / max(dot(Q.gradient, Q.gradient), 1e-12);
+    }
+    return p;
+}
+
 vec2 generateSurfaceDisplacement(vec2 p) {
     return metricSurfacePosition(p) - p;
 }

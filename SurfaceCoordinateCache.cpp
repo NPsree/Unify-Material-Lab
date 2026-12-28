@@ -26,11 +26,11 @@ void Application::createSurfaceCoordinateCache() {
 
     surfaceCoordinateResolution = std::min(surfaceCoordinateResolution, properties.limits.maxImageDimension2D);
 
-    if (EM.count() == 0 || EM.count() > properties.limits.maxImageArrayLayers) {
+    if (EM.count() == 0 || EM.count() > properties.limits.maxImageArrayLayers / surfaceCoordinateBanks) {
         throw std::runtime_error("Unsupported surface coordinate layer count!");
     }
 
-    surfaceCoordinateLayerCount = static_cast<uint32_t>(EM.count());
+    surfaceCoordinateLayerCount = static_cast<uint32_t>(EM.count()) * surfaceCoordinateBanks;
 
     VkExtent2D extent{surfaceCoordinateResolution, surfaceCoordinateResolution};
 
@@ -50,7 +50,7 @@ void Application::createSurfaceCoordinateCache() {
         throw std::runtime_error("Failed to create surface coordinate sampler!");
     }
 
-    surfaceCoordinateParameters.resize(surfaceCoordinateLayerCount);
+    surfaceCoordinateParameters.resize(EM.count());
     surfaceCoordinateHistory.clear();
     surfaceCoordinatePending = false;
 
@@ -203,7 +203,7 @@ void Application::recordSurfaceCoordinateGeneration(VkCommandBuffer commandBuffe
 
     if (!surfaceCoordinateCacheEnabled) return;
 
-    if (surfaceCoordinateParameters.size() != surfaceCoordinateLayerCount) {
+    if (surfaceCoordinateParameters.size() * surfaceCoordinateBanks != surfaceCoordinateLayerCount) {
         throw std::runtime_error("Surface coordinate layer count mismatch!");
     }
 
@@ -241,7 +241,7 @@ void Application::recordSurfaceCoordinateGeneration(VkCommandBuffer commandBuffe
             for (auto& history : fieldHistory) history.at(i).valid = false;
         }
         vkCmdPushConstants(commandBuffer, surfaceCoordinateLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SurfaceCoordinateParameters), &params);
-        vkCmdDispatch(commandBuffer, groups, groups, 1);
+        vkCmdDispatch(commandBuffer, groups, groups, surfaceCoordinateBanks);
     }
 
     barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
