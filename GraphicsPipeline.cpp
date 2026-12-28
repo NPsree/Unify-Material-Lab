@@ -263,7 +263,7 @@ GraphicsPipeline::GraphicsPipeline(Device* device, VkRenderPass renderPass, VkDe
     VkPushConstantRange filmRange{};
     filmRange.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     filmRange.offset = 0;
-    filmRange.size = 2u * sizeof(glm::vec4);
+    filmRange.size = 3u * sizeof(glm::vec4);
     pipelineLayoutInfo.pushConstantRangeCount = 1;
     pipelineLayoutInfo.pPushConstantRanges = &filmRange;
 

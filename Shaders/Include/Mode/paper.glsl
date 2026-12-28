@@ -16,12 +16,27 @@ float velvetRootWidth() {
 }
 
 vec2 fibrePosition(vec2 p, vec2 fieldUV) {
+    // Specialised dynamic coordinates
+    if (SURFACE_COORDINATE_MODE == 6u) {
+        float layer = playback.coordinateSampling.w;
+        vec2 displacement = textureLod(rippleTexture, vec3(fieldUV, layer), 0.0).rg;
+        return p + displacement + 0.5 * panelSize;
+    }
+
+    // Specialised static coordinates
+    if (SURFACE_COORDINATE_MODE == 5u) {
+        vec2 extent = playback.fieldExtent.zw;
+        p = clamp(p, -extent, extent);
+        vec2 uv = abs(p) * playback.coordinateSampling.xy + playback.coordinateSampling.z;
+        vec2 displacement = textureLod(surfaceCoordinateTexture, vec3(uv, playback.coordinateSampling.w), 0.0).rg;
+        return p + sign(p) * displacement + 0.5 * panelSize;
+    }
+
     if (SURFACE_COORDINATE_MODE == 0u || SURFACE_COORDINATE_MODE == 2u) {
         return p + 0.5 * panelSize;
     }
 
     vec2 exponents = shapeExponent + vec2(1.0);
-
     bool deformed = fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0;
 
     // Dynamically composed surface coordinates
@@ -88,7 +103,6 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
 
     vec3 N = S.normal;
     float pileLight = 1.0;
-    vec2 fibrePoint = fibrePosition(S.position.xy, fragFieldUV);
     // Microscopic surface
     if (fibres > 0.0 || grain > 0.0) {
         float pile = smoothstep(0.0, 0.85, sheen);
@@ -100,7 +114,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
         vec4 f = S.fringeSample;
 
         if (S.edgeDistance >= 0.0) {
-            vec2 p = fibrePoint;
+            vec2 p = fibrePosition(S.position.xy, fragFieldUV);
             vec2 texSize = vec2(textureSize(fibreMap, 0));
             f = textureLod(fibreMap, p / (texSize * fibreScale), 0.0);
 

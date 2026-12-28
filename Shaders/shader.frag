@@ -139,6 +139,7 @@ layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
 layout(push_constant) uniform AnimationPlayback {
     vec4 film;
     vec4 fieldExtent;
+    vec4 coordinateSampling;
 } playback;
 
 vec2 matMapFieldUV(vec2 uv) {

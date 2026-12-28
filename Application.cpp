@@ -201,10 +201,13 @@ void Application::initVulkan() {
     surfaceCoordinateCacheEnabled = !coordinateEnv || std::strcmp(coordinateEnv, "0") != 0;
     surfaceCoordinateCompare = coordinateEnv && std::strcmp(coordinateEnv, "2") == 0;
     bool projected = coordinateEnv && std::strcmp(coordinateEnv, "3") == 0;
-    bool dynamic = coordinateEnv && std::strcmp(coordinateEnv, "4") == 0;
+    bool splitCoordinates = coordinateEnv && std::strcmp(coordinateEnv, "5") == 0;
+    bool dynamic = splitCoordinates || (coordinateEnv && std::strcmp(coordinateEnv, "4") == 0);
     surfaceCoordinateBanks = projected || dynamic ? 2u : 1u;
     if (surfaceCoordinateCacheEnabled) createSurfaceCoordinateCache();
     dynamicSurfaceCoordinates = dynamic && surfaceCoordinateCacheEnabled && rippleCacheEnabled;
+    specializeCoordinates = splitCoordinates && dynamicSurfaceCoordinates;
+    std::cout << "Coordinate specialisation: " << (specializeCoordinates ? "ON" : "OFF") << '\n';
     std::cout << "Dynamic surface coordinates: " << (dynamicSurfaceCoordinates ? "ON" : "OFF") << '\n';
     if (surfaceCacheEnabled) {
         const char* test = std::getenv("UNIFY_FEATURE_TEST");
@@ -313,8 +316,20 @@ void Application::initVulkan() {
             bool combination = (mask & (mask - 1u)) != 0u;
             if (combination && !specializeCombinations) continue;
             if (materialVariants[key]) continue;
-            std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << " | Velvet: " << velvet << '\n';
-            materialVariants[key] = createVariant(key);
+            bool paper = (mask & (1u << static_cast<uint32_t>(MaterialType::Paper))) != 0u;
+            if (specializeCoordinates && paper) {
+                capacities[22] = 5u;
+                std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << " | Velvet: " << velvet << " | Static coordinates\n";
+                materialVariants[key] = createVariant(key);
+                capacities[22] = 6u;
+                std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << " | Velvet: " << velvet << " | Dynamic coordinates\n";
+                deformedMaterialVariants[key] = createVariant(key);
+                capacities[22] = coordinateMode;
+            }
+            else {
+                std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << " | Velvet: " << velvet << '\n';
+                materialVariants[key] = createVariant(key);
+            }
         }
     }
 
@@ -826,6 +841,9 @@ void Application::updateElementBuffer() {
             glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
             bool paper = (key & (1u << static_cast<uint32_t>(MaterialType::Paper))) != 0u;
             bool compose = dynamicSurfaceCoordinates && paper && c_f != 0.0f && render.geometryLens.x > 0.0f;
+            if (compose && deformedMaterialVariants[key]) {
+                drawPipelines[i] = deformedMaterialVariants[key];
+            }
             RippleParameters params{};
             params.domain = glm::vec4(origin, span);
             params.geometry = glm::vec4(G.panelSize, G.halfExtent);
@@ -1304,9 +1322,21 @@ void Application::recordScene(VkCommandBuffer commandBuffer, const std::function
 
     // REGIONAL DRAW
     auto drawRegional = [&](uint32_t instance) {
-        std::array<glm::vec4, 2> playback{};
+        std::array<glm::vec4, 3> playback{};
         playback[0] = filmPlayback[instance];
         playback[1] = glm::vec4(glm::vec2(fieldExtents[instance]), 0.0f, 0.0f);
+        if (specializeCoordinates && instance > 0u) {
+            const auto& params = surfaceCoordinateParameters[instance - 1u];
+            constexpr float projectionPadding = 50.0f;
+            glm::vec2 extent = params.halfExtent + glm::vec2(projectionPadding);
+            float invResolution = 1.0f / float(surfaceCoordinateResolution);
+            float bias = 0.5f * invResolution;
+            glm::vec2 scale = glm::vec2(1.0f - invResolution) / extent;
+            uint32_t layer = params.layer + surfaceCoordinateLayerCount / 2u;
+            playback[1].z = extent.x;
+            playback[1].w = extent.y;
+            playback[2] = glm::vec4(scale, bias, float(layer));
+        }
         vkCmdPushConstants(commandBuffer, pipeline->getPipelineLayout(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(playback), playback.data());
         if (!partial) {
             vkCmdDraw(commandBuffer, 4, 1, 0, instance);
@@ -3489,6 +3519,12 @@ void Application::cleanup() {
     vkDestroyCommandPool(device->getDevice(), commandPool, nullptr);
     if (surfaceCacheEnabled) destroySurfaceCache();
     for (auto*& variant : materialVariants) {
+        if (!variant) continue;
+        variant->DeletePipeline(device);
+        delete variant;
+        variant = nullptr;
+    }
+    for (auto*& variant : deformedMaterialVariants) {
         if (!variant) continue;
         variant->DeletePipeline(device);
         delete variant;

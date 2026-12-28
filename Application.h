@@ -224,6 +224,8 @@ private:
     static constexpr uint32_t pipelineVariantCount = materialMaskCount * coatingMaskCount * 2u;
     bool specializeVelvet = true;
     std::array<GraphicsPipeline*, pipelineVariantCount> materialVariants{};
+    std::array<GraphicsPipeline*, pipelineVariantCount> deformedMaterialVariants{};
+    bool specializeCoordinates = false;
     uint32_t getMaterialPipelineKey(const ElementGPU& element) const;
     GraphicsPipeline* textureVariant = nullptr;
     std::vector<GraphicsPipeline*> drawPipelines;
