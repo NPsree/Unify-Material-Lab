@@ -3,7 +3,7 @@
 void Application::createRippleCache() {
     rippleInitialized.fill(false);
     rippleParameters.clear();
-    rippleLayerCount = std::max(1u, static_cast<uint32_t>(EM.count()));
+    rippleLayerCount = dynamicSurfaceCoordinates ? surfaceCoordinateLayerCount : std::max(1u, static_cast<uint32_t>(EM.count()));
 
     const char* resolution = std::getenv("UNIFY_RIPPLE_RESOLUTION");
 
@@ -41,7 +41,7 @@ void Application::createRipplePipeline() {
         if (result != VK_SUCCESS) throw std::runtime_error("Vulkan field operation failed: " + std::to_string(result));
     };
 
-    std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
+    std::array<VkDescriptorSetLayoutBinding, 4> bindings{};
 
     bindings[0].binding = 1;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -58,9 +58,14 @@ void Application::createRipplePipeline() {
     bindings[2].descriptorCount = 1;
     bindings[2].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
 
+    bindings[3].binding = 37;
+    bindings[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[3].descriptorCount = 1;
+    bindings[3].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
+    layoutInfo.bindingCount = dynamicSurfaceCoordinates ? 4u : 3u;
     layoutInfo.pBindings = bindings.data();
 
     check(vkCreateDescriptorSetLayout(logicalDevice, &layoutInfo, nullptr, &rippleSetLayout));
@@ -79,7 +84,9 @@ void Application::createRipplePipeline() {
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &rippleLayout));
 
-    std::ifstream file(UNIFY_SHADER_DIR "/ripple.spv", std::ios::ate | std::ios::binary);
+    const char* shader = dynamicSurfaceCoordinates ? UNIFY_SHADER_DIR "/ripple_composed.spv" : UNIFY_SHADER_DIR "/ripple.spv";
+    std::ifstream file(shader, std::ios::ate | std::ios::binary);
+
     if (!file) throw std::runtime_error("Failed to open ripple.spv!");
 
     auto size = static_cast<std::streamsize>(file.tellg());
@@ -127,7 +134,7 @@ void Application::destroyRipplePipeline() {
 void Application::createRippleDescriptors() {
     VkDevice logicalDevice = device->getDevice();
 
-    std::array<VkDescriptorPoolSize, 3> poolSizes{};
+    std::array<VkDescriptorPoolSize, 4> poolSizes{};
 
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     poolSizes[0].descriptorCount = MAX_FRAMES_IN_FLIGHT;
@@ -138,9 +145,12 @@ void Application::createRippleDescriptors() {
     poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[2].descriptorCount = MAX_FRAMES_IN_FLIGHT;
 
+    poolSizes[3].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    poolSizes[3].descriptorCount = MAX_FRAMES_IN_FLIGHT;
+
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+    poolInfo.poolSizeCount = dynamicSurfaceCoordinates ? 4u : 3u;
     poolInfo.pPoolSizes = poolSizes.data();
     poolInfo.maxSets = MAX_FRAMES_IN_FLIGHT;
 
@@ -172,7 +182,7 @@ void Application::createRippleDescriptors() {
         overflowBufferInfo.offset = 0;
         overflowBufferInfo.range = rippleOverflowBufferSize;
 
-        std::array<VkWriteDescriptorSet, 3> writes{};
+        std::array<VkWriteDescriptorSet, 4> writes{};
 
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = rippleDescriptorSets[i];
@@ -195,7 +205,20 @@ void Application::createRippleDescriptors() {
         writes[2].descriptorCount = 1;
         writes[2].pBufferInfo = &overflowBufferInfo;
 
-        vkUpdateDescriptorSets(logicalDevice, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        VkDescriptorImageInfo coordinateInfo{};
+        if (dynamicSurfaceCoordinates) {
+            coordinateInfo.sampler = surfaceCoordinateTexture.sampler;
+            coordinateInfo.imageView = surfaceCoordinateTexture.view;
+            coordinateInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[3].dstSet = rippleDescriptorSets[i];
+            writes[3].dstBinding = 37;
+            writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[3].descriptorCount = 1;
+            writes[3].pImageInfo = &coordinateInfo;
+        }
+        
+        vkUpdateDescriptorSets(logicalDevice, dynamicSurfaceCoordinates ? 4u : 3u, writes.data(), 0, nullptr);
     }
 
     std::cout << "Ripple descriptor sets: " << MAX_FRAMES_IN_FLIGHT << '\n';

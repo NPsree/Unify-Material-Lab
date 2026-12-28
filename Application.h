@@ -73,8 +73,10 @@ private:
         glm::vec4 spatial;
         glm::vec4 derived;
         glm::uvec4 target;
+        glm::vec4 profile;
+        glm::vec4 inverseGeometry;
     };
-    static_assert(sizeof(RippleParameters) == 80);
+    static_assert(sizeof(RippleParameters) == 112);
 
     // Film Thickness Cache Structs
     struct alignas(16) FilmThicknessParameters {
@@ -456,6 +458,7 @@ private:
     uint32_t surfaceCoordinateResolution = 64;
     uint32_t surfaceCoordinateLayerCount = 0;
     uint32_t surfaceCoordinateBanks = 1;
+    bool dynamicSurfaceCoordinates = false;
     Texture surfaceCoordinateTexture{};
     VkDescriptorSetLayout surfaceCoordinateSetLayout = VK_NULL_HANDLE;
     VkPipelineLayout surfaceCoordinateLayout = VK_NULL_HANDLE;

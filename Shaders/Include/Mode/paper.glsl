@@ -16,14 +16,34 @@ float velvetRootWidth() {
 }
 
 vec2 fibrePosition(vec2 p, vec2 fieldUV) {
-    if (SURFACE_COORDINATE_MODE != 1u && SURFACE_COORDINATE_MODE != 3u) {
+    if (SURFACE_COORDINATE_MODE == 0u || SURFACE_COORDINATE_MODE == 2u) {
         return p + 0.5 * panelSize;
     }
 
     vec2 exponents = shapeExponent + vec2(1.0);
 
-    // Recover undeformed material position
-    if (fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0) {
+    bool deformed = fragRippleRange.y != 0u && c_f != 0.0 && shapeCurvature > 0.0;
+
+    // Dynamically composed surface coordinates
+    if (SURFACE_COORDINATE_MODE == 4u) {
+        uint layer = fragElementID + uint(textureSize(surfaceCoordinateTexture, 0).z) / 2u;
+
+        if (deformed) {
+            vec2 displacement = textureLod(rippleTexture, vec3(fieldUV, float(layer)), 0.0).rg;
+
+            return p + displacement + 0.5 * panelSize;
+        }
+
+        vec2 halfExtent = pow(vec2(f), vec2(1.0) / exponents) / geometryInverse.xy;
+
+        halfExtent = projectedSurfaceExtent(halfExtent);
+        p = clamp(p, -halfExtent, halfExtent);
+
+        return cachedSurfacePosition(surfaceCoordinateTexture, p, halfExtent, layer) + 0.5 * panelSize;
+    }
+
+    // Original deformation recovery
+    if (deformed) {
         Function R;
 
         if (RIPPLE_CACHE_MODE == 0u) {
@@ -43,7 +63,6 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
 
     uint layer = fragElementID;
 
-    // Baked exterior projection
     if (SURFACE_COORDINATE_MODE == 3u) {
         halfExtent = projectedSurfaceExtent(halfExtent);
         layer += uint(textureSize(surfaceCoordinateTexture, 0).z) / 2u;

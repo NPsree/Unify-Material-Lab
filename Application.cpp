@@ -200,8 +200,12 @@ void Application::initVulkan() {
     const char* coordinateEnv = std::getenv("UNIFY_SURFACE_COORDINATE_CACHE");
     surfaceCoordinateCacheEnabled = !coordinateEnv || std::strcmp(coordinateEnv, "0") != 0;
     surfaceCoordinateCompare = coordinateEnv && std::strcmp(coordinateEnv, "2") == 0;
-    surfaceCoordinateBanks = coordinateEnv && std::strcmp(coordinateEnv, "3") == 0 ? 2u : 1u;
+    bool projected = coordinateEnv && std::strcmp(coordinateEnv, "3") == 0;
+    bool dynamic = coordinateEnv && std::strcmp(coordinateEnv, "4") == 0;
+    surfaceCoordinateBanks = projected || dynamic ? 2u : 1u;
     if (surfaceCoordinateCacheEnabled) createSurfaceCoordinateCache();
+    dynamicSurfaceCoordinates = dynamic && surfaceCoordinateCacheEnabled && rippleCacheEnabled;
+    std::cout << "Dynamic surface coordinates: " << (dynamicSurfaceCoordinates ? "ON" : "OFF") << '\n';
     if (surfaceCacheEnabled) {
         const char* test = std::getenv("UNIFY_FEATURE_TEST");
         bool hardDisturbance = test && (std::strtoul(test, nullptr, 10) & 128ul);
@@ -216,11 +220,13 @@ void Application::initVulkan() {
         }
     }
     std::cout << "Cumulative surface cache: " << (surfaceCacheEnabled ? "ON" : "OFF") << '\n';
-    
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
     uint32_t coordinateMode = 0u;
     if (surfaceCoordinateCacheEnabled) {
-        coordinateMode = surfaceCoordinateBanks == 2u ? 3u : (surfaceCoordinateCompare ? 2u : 1u);
+        if (dynamicSurfaceCoordinates) coordinateMode = 4u;
+        else if (surfaceCoordinateBanks == 2u) coordinateMode = 3u;
+        else if (surfaceCoordinateCompare) coordinateMode = 2u;
+        else coordinateMode = 1u;
     }
     std::array<uint32_t, 23> capacities = {
         materialPoolCapacity, 
@@ -369,7 +375,6 @@ void Application::initVulkan() {
     }
 
     // Surface Coordinate Cache
-    if (surfaceCoordinateCacheEnabled) createSurfaceCoordinateCache();
     if (surfaceCoordinateCacheEnabled) {
         createSurfaceCoordinatePipeline();
         createSurfaceCoordinateDescriptors();
@@ -698,7 +703,6 @@ void Application::updateElementBuffer() {
             reportedOverflow = true;
         }
 
-
         const glm::vec2 resolution(frameUniforms.width, frameUniforms.height);
         const PreparedGeometry G = prepareGeometry(data, resolution);
         glm::vec2 axes = G.halfExtent / glm::pow(glm::vec2(GEOMETRY_F), glm::vec2(1.0f) / G.exponents);
@@ -820,14 +824,16 @@ void Application::updateElementBuffer() {
         if (rippleCacheEnabled && count > 0u) {
             glm::vec2 origin = (glm::vec2(render.drawRect) - glm::vec2(render.rect)) / G.size;
             glm::vec2 span = glm::vec2(render.drawRect.z, render.drawRect.w) / G.size;
-
+            bool paper = (key & (1u << static_cast<uint32_t>(MaterialType::Paper))) != 0u;
+            bool compose = dynamicSurfaceCoordinates && paper && c_f != 0.0f && render.geometryLens.x > 0.0f;
             RippleParameters params{};
             params.domain = glm::vec4(origin, span);
-            params.geometry = glm::vec4(G.panelSize, 0.0f, 0.0f);
+            params.geometry = glm::vec4(G.panelSize, G.halfExtent);
             params.spatial = render.rippleSpatial;
             params.derived = render.rippleDerived;
-            params.target = glm::uvec4(static_cast<uint32_t>(i), offset, count, 0u);
-
+            params.target = glm::uvec4(static_cast<uint32_t>(i), offset, count, compose ? 1u : 0u);
+            params.profile = glm::vec4(G.exponents - glm::vec2(1.0f), render.geometryLens.x, G.thickness);
+            params.inverseGeometry = render.geometryInverse;
             rippleParameters.push_back(params);
         }
         if (data.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {

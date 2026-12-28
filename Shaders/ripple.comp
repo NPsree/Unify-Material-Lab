@@ -17,7 +17,49 @@ layout(push_constant) uniform RippleParameters {
     vec4 spatial;
     vec4 derived;
     uvec4 target;
+    vec4 profile;
+    vec4 inverseGeometry;
 } rippleParams;
+
+#ifdef UNIFY_COMPOSE_COORDINATES
+
+#include "Include/Geometry/shapePower.glsl"
+#include "Include/Geometry/shapeProfile.glsl"
+
+layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
+
+Function shape(vec2 point) {
+    float u = point.x * geometryInverse.x;
+    float v = point.y * geometryInverse.y;
+
+    float u_nx1 = shapePower(u, shapeExponent.x);
+    float v_ny1 = shapePower(v, shapeExponent.y);
+
+    return evaluateShapeProfile(u, v, u_nx1, v_ny1, rippleParams.target.x);
+}
+
+#include "Include/Coordinates/material.glsl"
+#include "Include/Coordinates/surfaceCache.glsl"
+
+vec2 composeSurfaceCoordinates(vec2 p, Function R, uint layer) {
+    vec2 exponents = shapeExponent + vec2(1.0);
+    vec2 power = vec2(1.0) / (exponents * shapeCurvature);
+
+    // Recover undeformed position
+    vec2 rest = materialRestPosition(p, R, power, c_f / f, c_d);
+
+    // Resolve projected metric coordinates
+    vec2 halfExtent = projectedSurfaceExtent(rippleParams.geometry.zw);
+
+    rest = clamp(rest, -halfExtent, halfExtent);
+
+    vec2 position = cachedSurfacePosition(surfaceCoordinateTexture, rest, halfExtent, layer);
+
+    // Combined displacement
+    return position - p;
+}
+
+#endif
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -35,7 +77,27 @@ void main() {
 
     vec2 point = (uv - 0.5) * panelSize;
 
+    // Original ripple field
     Function R = ripple(point, rippleParams.target.yz);
 
-    imageStore(rippleTexture, ivec3(pixel, int(rippleParams.target.x)), vec4(R.value, R.gradient, 0.0));
+    uint layer = rippleParams.target.x;
+
+    imageStore(rippleTexture, ivec3(pixel, int(layer)), vec4(R.value, R.gradient, 0.0));
+
+#ifdef UNIFY_COMPOSE_COORDINATES
+
+    if (rippleParams.target.w != 0u) {
+        shapeExponent = rippleParams.profile.xy;
+        shapeCurvature = rippleParams.profile.z;
+        b = rippleParams.profile.w;
+        geometryInverse = rippleParams.inverseGeometry;
+
+        uint coordinateLayer = layer + uint(extent.z) / 2u;
+
+        vec2 displacement = composeSurfaceCoordinates(point, R, coordinateLayer);
+
+        imageStore(rippleTexture, ivec3(pixel, int(coordinateLayer)), vec4(displacement, 0.0, 0.0));
+    }
+
+#endif
 }
