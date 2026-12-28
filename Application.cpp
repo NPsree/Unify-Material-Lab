@@ -217,7 +217,8 @@ void Application::initVulkan() {
     std::cout << "Cumulative surface cache: " << (surfaceCacheEnabled ? "ON" : "OFF") << '\n';
     
     std::cout << "Emboss cache: " << (embossMode == 2u ? "Spatial" : embossMode == 1u ? "Functional" : "OFF") << '\n';
-    std::array<uint32_t, 22> capacities = {
+    uint32_t coordinateMode = surfaceCoordinateCacheEnabled ? (surfaceCoordinateCompare ? 2u : 1u) : 0u;
+    std::array<uint32_t, 23> capacities = {
         materialPoolCapacity, 
         matMapPoolCapacity, 
         elementPoolCapacity, 
@@ -239,9 +240,10 @@ void Application::initVulkan() {
         spectralMaximum,
         static_cast<uint32_t>(spectralBlur),
         static_cast<uint32_t>(surfaceCacheEnabled),
-        0xffffffffu
+        0xffffffffu,
+        coordinateMode
     };
-    std::array<VkSpecializationMapEntry, 22> capacityEntries = {{
+    std::array<VkSpecializationMapEntry, 23> capacityEntries = {{
         {  0,  0, sizeof(uint32_t)},
         {  1,  sizeof(uint32_t), sizeof(uint32_t)},
         {  2,  2 * sizeof(uint32_t), sizeof(uint32_t)},
@@ -263,7 +265,8 @@ void Application::initVulkan() {
         {18, 18 * sizeof(uint32_t), sizeof(uint32_t)},
         {19, 19 * sizeof(uint32_t), sizeof(uint32_t)},
         {20, 20 * sizeof(uint32_t), sizeof(uint32_t)},
-        {21, 21 * sizeof(uint32_t), sizeof(uint32_t)}
+        {21, 21 * sizeof(uint32_t), sizeof(uint32_t)},
+        {22, 22 * sizeof(uint32_t), sizeof(uint32_t)}
     }};
 
     VkSpecializationInfo poolSpecialization{};

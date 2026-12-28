@@ -16,7 +16,8 @@ float velvetRootWidth() {
 }
 
 vec2 fibrePosition(vec2 p, vec2 fieldUV) {
-    if (fragLens.y != 1.0) return p + 0.5 * panelSize;
+    // if (fragLens.y != 1.0) return p + 0.5 * panelSize;
+    if (SURFACE_COORDINATE_MODE != 1u) return p + 0.5 * panelSize;
     vec2 exponents = shapeExponent + vec2(1.0);
 
     // Recover undeformed material position

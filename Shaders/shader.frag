@@ -162,6 +162,7 @@ layout(constant_id = 14) const uint EMBOSS_CACHE_MODE = 0u;
 layout(constant_id = 15) const uint SPECTRAL_HEATMAP_PX = 0u;
 layout(constant_id = 20) const uint SURFACE_CACHE_ENABLED = 0u;
 layout(constant_id = 21) const uint PIPELINE_KEY = 0xffffffffu;
+layout(constant_id = 22) const uint SURFACE_COORDINATE_MODE = 1u;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
