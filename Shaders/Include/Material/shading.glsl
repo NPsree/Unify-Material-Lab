@@ -1,8 +1,3 @@
-layout(constant_id = 21) const uint PIPELINE_KEY = 0xffffffffu;
-
-const uint MATERIAL_MASK = PIPELINE_KEY & 31u;
-const uint COATING_MASK = (PIPELINE_KEY >> 5u) & 3u;
-
 vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint materialSlot) {
     if (material.info.x == MATERIAL_IRIDESCENT) return baseColour;
     vec4 coat = material.coatingOptics;

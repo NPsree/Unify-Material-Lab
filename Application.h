@@ -218,7 +218,9 @@ private:
     static constexpr uint32_t materialTypeCount = 5u;
     static constexpr uint32_t materialMaskCount = 1u << materialTypeCount;
     static constexpr uint32_t coatingMaskCount = 4u;
-    static constexpr uint32_t pipelineVariantCount = materialMaskCount * coatingMaskCount;
+    static constexpr uint32_t velvetBit = 1u << 7u;
+    static constexpr uint32_t pipelineVariantCount = materialMaskCount * coatingMaskCount * 2u;
+    bool specializeVelvet = true;
     std::array<GraphicsPipeline*, pipelineVariantCount> materialVariants{};
     uint32_t getMaterialPipelineKey(const ElementGPU& element) const;
     GraphicsPipeline* textureVariant = nullptr;

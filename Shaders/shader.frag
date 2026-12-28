@@ -161,6 +161,7 @@ layout(constant_id = 13) const uint BLENDED_DISTURBANCE_CACHE_ENABLED = 1u;
 layout(constant_id = 14) const uint EMBOSS_CACHE_MODE = 0u;
 layout(constant_id = 15) const uint SPECTRAL_HEATMAP_PX = 0u;
 layout(constant_id = 20) const uint SURFACE_CACHE_ENABLED = 0u;
+layout(constant_id = 21) const uint PIPELINE_KEY = 0xffffffffu;
 
 #include "Include/Helpers/maths.glsl"
 #include "Include/Material/materials.glsl"
@@ -223,6 +224,10 @@ DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
 #include "Include/Coordinates/surface.glsl"
 #include "Include/Coordinates/surfaceCache.glsl"
 
+const uint MATERIAL_MASK = PIPELINE_KEY & 31u;
+const uint COATING_MASK = (PIPELINE_KEY >> 5u) & 3u;
+const bool VELVET_ENABLED = (PIPELINE_KEY & 128u) != 0u;
+
 #include "Include/Mode/refract.glsl"
 #include "Include/Mode/normal.glsl"
 #include "Include/Mode/dispersion.glsl"
@@ -246,7 +251,7 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     const float fuzzBend = 12.5;
     
     // Skip pipelines without paper
-    if ((MATERIAL_MASK & 8u) == 0u) return;
+    if (!VELVET_ENABLED || (MATERIAL_MASK & 8u) == 0u) return;
 
     // Restrict evaluation to the silhouette
     float dist = S.edgeDistance;
@@ -524,7 +529,7 @@ void main() {
     }
 #endif
 
-    if (SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
+    if (VELVET_ENABLED && SPECTRAL_HEATMAP_PX == 0u && SPECTRAL_BUDGET == 0u) {
         vec2 fieldStep = vec2(dFdx(fragFieldUV.x), dFdy(fragFieldUV.y)) / vec2(S.positionDx.x, S.positionDy.y);
         addVelvetFuzz(S, M, coverage, fieldStep);
     }

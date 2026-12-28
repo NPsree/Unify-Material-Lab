@@ -52,7 +52,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
 
     float roughness = clamp(material.surface.x, 0.0, 1.0);
     float fibres = material.surface.z;
-    float sheen = material.surface.w;
+    float sheen = VELVET_ENABLED ? material.surface.w : 0.0;
     float grain = material.opticalA.w;
 
     vec3 N = S.normal;
@@ -73,14 +73,14 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
             vec2 texSize = vec2(textureSize(fibreMap, 0));
             f = textureLod(fibreMap, p / (texSize * fibreScale), 0.0);
 
-            if (pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
+            if (VELVET_ENABLED && pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
                 float blend = smoothstep(0.0, velvetRootWidth(), S.edgeDistance);
                 f = mix(S.fringeSample, f, blend);
             }
         }
 
         // Continuous fibre lighting normals
-        if (pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
+        if (VELVET_ENABLED && pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
             float weight = pile * fibres * (1.0 - smoothstep(0.0, velvetRootWidth(), S.edgeDistance));
             float tip = smoothstep(0.0, fuzzLength, -S.edgeDistance);
             float lift = mix(0.24, 0.08, tip) + 0.05 * f.w;
@@ -111,7 +111,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
     vec3 colour = dye * diffuse;
 
     // Velvet sheen
-    if (sheen > 0.0) {
+    if (VELVET_ENABLED && sheen > 0.0) {
         vec2 p = S.position.xy + 0.5 * panelSize;
 
         // Fibre orientation field

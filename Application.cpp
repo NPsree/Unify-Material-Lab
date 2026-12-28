@@ -23,7 +23,9 @@ uint32_t Application::getMaterialPipelineKey(const ElementGPU& element) const {
             throw std::runtime_error("Invalid material type!");
         uint32_t mask = 1u << type;
         uint32_t coat = coating.coverage > 0.0f ? static_cast<uint32_t>(coating.type) : 0u;
-        return mask | (coat << materialTypeCount);
+        bool paper = material.type == MaterialType::Paper;
+        bool velvet = paper && (!specializeVelvet || material.paper.sheen > 0.0f);
+        return mask | (coat << materialTypeCount) | (velvet ? velvetBit : 0u);
     };
 
     if (element.surfaceType == static_cast<uint32_t>(SurfaceType::MatMap)) {
@@ -281,7 +283,9 @@ void Application::initVulkan() {
     };
     bool specializeMaterials = enabled("UNIFY_MATERIAL_SPECIALIZE");
     bool specializeTexture = enabled("UNIFY_TEXTURE_SPECIALIZE");
-
+    const char* velvetEnv = std::getenv("UNIFY_VELVET_SPECIALIZE");
+    specializeVelvet = !velvetEnv || std::strcmp(velvetEnv, "0") != 0;
+    
     // Universal pipeline
     pipeline = createVariant(0xffffffffu);
 
@@ -291,11 +295,12 @@ void Application::initVulkan() {
         for (size_t i = 0; i < EM.count(); ++i) {
             uint32_t key = getMaterialPipelineKey(EM.gpuData(i));
             uint32_t mask = key & (materialMaskCount - 1u);
-            uint32_t coating = key >> materialTypeCount;
+            uint32_t coating = (key >> materialTypeCount) & (coatingMaskCount - 1u);
+            bool velvet = (key & velvetBit) != 0u;
             bool combination = (mask & (mask - 1u)) != 0u;
             if (combination && !specializeCombinations) continue;
             if (materialVariants[key]) continue;
-            std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << '\n';
+            std::cout << "Creating material pipeline: " << mask << " | Coating: " << coating << " | Velvet: " << velvet << '\n';
             materialVariants[key] = createVariant(key);
         }
     }
