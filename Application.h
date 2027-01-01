@@ -5,6 +5,12 @@ public:
 #ifdef UNIFY_IOS
     void startIOS(const void* layer, VkExtent2D extent);
     void frameIOS(VkExtent2D extent);
+    double consumeGPUTimeIOS() {
+        double average = gpuTimeSamples > 0 ? gpuTimeSum / gpuTimeSamples : -1.0;
+        gpuTimeSum = 0.0;
+        gpuTimeSamples = 0;
+        return average;
+    }
 
     void pauseIOS() {
         vkDeviceWaitIdle(device->getDevice());

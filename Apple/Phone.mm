@@ -19,8 +19,12 @@
     CGSize size = self.bounds.size;
 
     if (size.width <= 0 || size.height <= 0) return;
+    if (!self.window) return;
 
-    CGFloat scale = 960.0 / std::max(size.width, size.height);
+    UIScreen* screen = self.window.windowScene.screen;
+    CGFloat scale = screen.nativeScale;
+
+    self.contentScaleFactor = scale;
 
     CAMetalLayer* metal = (CAMetalLayer*)self.layer;
 
@@ -194,7 +198,16 @@
                     double fps = _frames / elapsed;
                     double frameTime = 1000.0 * elapsed / _frames;
 
-                    NSLog(@"Unify | FPS: %.2f | Frame time: %.3f ms", fps, frameTime);
+                    double gpuTime = _app->consumeGPUTimeIOS();
+
+                    if (gpuTime > 0.0) {
+                        double theoreticalFPS = 1000.0 / gpuTime;
+                        double budgetUsage = 100.0 * gpuTime / frameTime;
+                        NSLog(@"Unify | FPS: %.2f | Frame: %.3f ms | GPU: %.3f ms | GPU budget: %.1f%% | GPU equivalent: %.1f FPS", fps, frameTime, gpuTime, budgetUsage, theoreticalFPS);
+                    }
+                    else {
+                        NSLog(@"Unify | FPS: %.2f | Frame: %.3f ms | GPU timing unavailable", fps, frameTime);
+                    }
 
                     _frames = 0;
                     _lastReport = now;

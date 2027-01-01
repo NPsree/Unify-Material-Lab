@@ -372,3 +372,9 @@ build/
 *.txt
 *.log
 *.sh
+# Local CMake and Apple development configuration
+/CMakeUserPresets.json
+*.xcuserdata/
+xcuserdata/
+*.xcuserstate
+.DS_Store

@@ -232,7 +232,7 @@ compile_shader(surface.comp surface.spv ${SHARED_SAMPLER_FLAGS})
 compile_shader(irradiance.comp irradiance.spv)
 compile_shader(fibres.comp fibres.spv)
 
-add_custom_target(unify-shaders DEPENDS
+set(UNIFY_SHADER_FILES
     "${SHADER_BINARY_DIR}/vert.spv"
     "${SHADER_BINARY_DIR}/frag.spv"
     "${SHADER_BINARY_DIR}/blur.spv"
@@ -260,33 +260,37 @@ add_custom_target(unify-shaders DEPENDS
     "${SHADER_BINARY_DIR}/fibres.spv"
 )
 
-add_dependencies(unify-material-lab unify-shaders)
-
 if(IOS)
     target_compile_definitions(unify-material-lab PRIVATE
         UNIFY_SHADER_DIR="Shaders"
     )
 
-    set(UNIFY_BUNDLE "$<TARGET_BUNDLE_DIR:unify-material-lab>")
+    set(UNIFY_ASSETS
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets/test.jpg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets/back.jpg"
+    )
 
-    add_custom_command(TARGET unify-material-lab POST_BUILD
+    set_source_files_properties(${UNIFY_SHADER_FILES} PROPERTIES
+        GENERATED TRUE
+        MACOSX_PACKAGE_LOCATION "Resources/Shaders"
+    )
 
-        COMMAND "${CMAKE_COMMAND}" -E make_directory
-            "${UNIFY_BUNDLE}/Assets"
+    set_source_files_properties(${UNIFY_ASSETS} PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources/Assets"
+    )
 
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/Assets/test.jpg"
-            "${CMAKE_CURRENT_SOURCE_DIR}/Assets/back.jpg"
-            "${UNIFY_BUNDLE}/Assets"
-
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${SHADER_BINARY_DIR}"
-            "${UNIFY_BUNDLE}/Shaders"
-
-        VERBATIM
+    target_sources(unify-material-lab PRIVATE
+        ${UNIFY_SHADER_FILES}
+        ${UNIFY_ASSETS}
     )
 
 else()
+    add_custom_target(unify-shaders DEPENDS
+        ${UNIFY_SHADER_FILES}
+    )
+
+    add_dependencies(unify-material-lab unify-shaders)
+
     target_compile_definitions(unify-material-lab PRIVATE
         UNIFY_SHADER_DIR="${SHADER_BINARY_DIR}"
     )
