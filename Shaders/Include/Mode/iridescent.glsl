@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 #include "../Material/thinFilm.glsl"
 
 vec3 thinFilmFresnelReference(float cosI, float filmMu, float substrateMu, float thicknessNm, int samples) {
@@ -51,12 +52,12 @@ float filmThickness(vec2 point, MaterialGPU material, uint materialSlot) {
         uint planes = FILM_THICKNESS_CACHE_ENABLED;
         if (planes > 1u && material.iridescentFilm.w != 0.0) {
             vec2 animation = materialSlot == 0u ? playback.film.xy : playback.film.zw;
-            vec2 samples = textureLod(filmThicknessTexture, vec3(fieldUV, animation.x), 0.0).rg;
+            vec2 samples = textureLod(U_CACHE(filmThicknessTexture), vec3(fieldUV, animation.x), 0.0).rg;
             N = mix(samples.x, samples.y, animation.y);
         }
         else {
             uint layer = (fragElementID * 2u + materialSlot) * planes;
-            N = textureLod(filmThicknessTexture, vec3(fieldUV, float(layer)), 0.0).r;
+            N = textureLod(U_CACHE(filmThicknessTexture), vec3(fieldUV, float(layer)), 0.0).r;
         }
     }
     else {
@@ -74,9 +75,9 @@ vec3 resolveThinFilmFresnel(float cosI, float thicknessNm, MaterialGPU material)
         float u = (clamp(cosI, 0.001, 1.0) - 0.001) / 0.999;
         float range = maxThickness - minThickness;
         float v = range > 0.0 ? clamp((thicknessNm - minThickness) / range, 0.0, 1.0) : 0.0;
-        vec2 extent = vec2(textureSize(thinFilmTexture, 0).xy);
+        vec2 extent = vec2(textureSize(U_CACHE(thinFilmTexture), 0).xy);
         vec2 uv = (vec2(u, v) * (extent - 1.0) + 0.5) / extent;
-        return textureLod(thinFilmTexture, vec3(uv, material.opticalB.x), 0.0).rgb;
+        return textureLod(U_CACHE(thinFilmTexture), vec3(uv, material.opticalB.x), 0.0).rgb;
     }
     return thinFilmFresnel(cosI, material.coatingOptics.x, material.coatingOptics.y, thicknessNm, int(material.info.y), material.info.w, material.opticalA);
 }

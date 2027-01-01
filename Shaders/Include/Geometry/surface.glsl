@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 SurfaceData finishSurface(vec2 p, Function H, float fieldValue, float edgeDistance) {
     PROFILE_BEGIN(6);
     SurfaceData S;
@@ -34,7 +35,7 @@ SurfaceData calculateSurface(vec2 uv, Function E, float e_f, float e_o, uint ele
     vec2 p = (uv - 0.5) * panelSize;
 
     if (SURFACE_CACHE_ENABLED != 0u) {
-        vec4 packedSurface = textureLod(surfaceTexture, vec3(fragFieldUV, float(elementID)), 0.0);
+        vec4 packedSurface = textureLod(U_CACHE(surfaceTexture), vec3(fragFieldUV, float(elementID)), 0.0);
         // Only the sign is used for discard. Opacity uses the distance itself.
         return finishSurface(p, Function(packedSurface.x, packedSurface.yz), packedSurface.w, packedSurface.w);
     }

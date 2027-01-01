@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 #ifndef UNIFY_SHAPE_SAMPLING_GLSL
 #define UNIFY_SHAPE_SAMPLING_GLSL
 
@@ -11,7 +12,7 @@ float resolveShapePower(float s, float exponent, vec2 extent) {
     float u = (a / SHAPE_COORD_MAX * (extent.x - 1.0) + 0.5) / extent.x;
     float v = (exponent + 0.5) / extent.y;
 
-    return sign(s) * textureLod(shapeTexture, vec3(u, v, 0.0), 0.0).r;
+    return sign(s) * textureLod(U_CACHE(shapeTexture), vec3(u, v, 0.0), 0.0).r;
 }
 
 #endif

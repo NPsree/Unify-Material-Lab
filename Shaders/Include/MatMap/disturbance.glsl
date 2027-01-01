@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 // DisturbanceContribution resolveMaterialDisturbance(vec2 point, MatMapSample M) {
 //     DisturbanceGPU A = loadMaterialDisturbance(M.baseMaterial);
 
@@ -125,7 +126,7 @@ DisturbanceContribution evaluateMaterialDisturbance(vec2 point, DisturbanceGPU p
 
     uint layer = fragElementID * 2u + slot;
 
-    vec3 cached = textureLod(materialDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+    vec3 cached = textureLod(U_CACHE(materialDisturbanceTexture), vec3(fragFieldUV, float(layer)), 0.0).rgb;
 
     return evaluateDisturbance(Function(cached.x, cached.yz), properties);
 }
@@ -192,22 +193,22 @@ DisturbanceContribution resolveBlendedDisturbance(vec2 point, MatMapSample M) {
     float side = -1.0;
 
     if ((fragSurfaceInfo.w & 4u) != 0u) {
-        vec4 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer)), 0.0);
+        vec4 cached = textureLod(U_CACHE(blendedDisturbanceTexture), vec3(fragFieldUV, float(layer)), 0.0);
 
         D.field = Function(cached.x, cached.yz);
         side = cached.w;
     }
 
     if ((fragSurfaceInfo.w & 8u) != 0u) {
-        vec4 cached = textureLod(blendedDisturbanceTexture, vec3(fragFieldUV, float(layer + 1u)), 0.0);
+        vec4 cached = textureLod(U_CACHE(blendedDisturbanceTexture), vec3(fragFieldUV, float(layer + 1u)), 0.0);
 
         D.offset = Function(cached.x, cached.yz);
         side = cached.w;
     }
 
     if (BLENDED_DISTURBANCE_CACHE_ENABLED == 2u && M.baseMaterial != M.patchMaterial) {
-        ivec2 grid = textureSize(blendedDisturbanceTexture, 0).xy;
-        bool aligned = all(equal(grid, ivec2(playback.fieldExtent.xy))) && all(equal(grid, textureSize(materialDisturbanceTexture, 0).xy));
+        ivec2 grid = textureSize(U_CACHE(blendedDisturbanceTexture), 0).xy;
+        bool aligned = all(equal(grid, ivec2(playback.fieldExtent.xy))) && all(equal(grid, textureSize(U_CACHE(materialDisturbanceTexture), 0).xy));
         if (!aligned || abs(side) < 1.0) return resolveMaterialDisturbance(point, M);
     }
 

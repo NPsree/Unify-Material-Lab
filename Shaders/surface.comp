@@ -1,6 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
+#include "Include/sceneSampling.glsl"
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "Include/uniforms.glsl"
@@ -15,13 +17,13 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "Include/Geometry/rippleCoefficients.glsl"
 #include "Include/MatMap/matmaps.glsl"
 
-layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
-layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
-layout(set = 0, binding = 26) uniform sampler2DArray shapeTexture;
-layout(set = 0, binding = 27) uniform sampler2DArray spatialShapeTexture;
-layout(set = 0, binding = 29) uniform sampler2DArray elementDisturbanceTexture;
-layout(set = 0, binding = 31) uniform sampler2DArray blendedDisturbanceTexture;
-layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
+layout(set = 0, binding = 21) uniform U_ARRAY fieldTexture;
+layout(set = 0, binding = 22) uniform U_ARRAY rippleTexture;
+layout(set = 0, binding = 26) uniform U_ARRAY shapeTexture;
+layout(set = 0, binding = 27) uniform U_ARRAY spatialShapeTexture;
+layout(set = 0, binding = 29) uniform U_ARRAY elementDisturbanceTexture;
+layout(set = 0, binding = 31) uniform U_ARRAY blendedDisturbanceTexture;
+layout(set = 0, binding = 32) uniform U_ARRAY embossTexture;
 layout(rgba16f, set = 0, binding = 34) uniform writeonly image2DArray surfaceOutput;
 
 const uint SHAPE_CACHE_ENABLED = 0u;
@@ -38,8 +40,8 @@ vec2 matMapFieldUV(vec2 uv) {
 #include "Include/MatMap/emboss.glsl"
 #include "Include/Geometry/geometry.glsl"
 
-Function readField(sampler2DArray src, uint layer) {
-    vec3 v = textureLod(src, vec3(fragFieldUV, float(layer)), 0.0).rgb;
+Function readField(U_ARRAY src, uint layer) {
+    vec3 v = textureLod(U_CACHE(src), vec3(fragFieldUV, float(layer)), 0.0).rgb;
     return Function(v.x, v.yz);
 }
 

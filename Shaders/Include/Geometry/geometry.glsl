@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 #include "shapeSampling.glsl"
 #include "shapeProfile.glsl"
 
@@ -12,10 +13,10 @@ Function shape(vec2 point) {
             float invResolution = fragSpatialShape.w;
             vec2 uv = p * (1.0 - invResolution) + 0.5 * invResolution;
 
-            // vec3 Q = textureLod(spatialShapeTexture, vec3(uv, fragSpatialShape.z), 0.0).rgb;
+            // vec3 Q = textureLod(U_CACHE(spatialShapeTexture), vec3(uv, fragSpatialShape.z), 0.0).rgb;
             int resolution = int(round(1.0 / invResolution));
             ivec2 pixel = ivec2(round(p * float(resolution - 1)));
-            vec3 Q = texelFetch(spatialShapeTexture, ivec3(pixel, int(fragSpatialShape.z)), 0).rgb;
+            vec3 Q = texelFetch(U_CACHE(spatialShapeTexture), ivec3(pixel, int(fragSpatialShape.z)), 0).rgb;
 
             vec2 gradient = Q.yz * sign(vec2(u, v)) * geometryInverse.xy;
 
@@ -23,7 +24,7 @@ Function shape(vec2 point) {
         }
     }
 
-    vec2 extent = vec2(textureSize(shapeTexture, 0).xy);
+    vec2 extent = vec2(textureSize(U_CACHE(shapeTexture), 0).xy);
 
     float u_nx1 = resolveShapePower(u, shapeExponent.x, extent);
     float v_ny1 = resolveShapePower(v, shapeExponent.y, extent);

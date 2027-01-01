@@ -1,12 +1,13 @@
-layout(set = 0, binding = 35) uniform sampler2D irradianceMap;
-layout(set = 0, binding = 36) uniform sampler2D fibreMap;
+#include "../sceneSampling.glsl"
+layout(set = 0, binding = 35) uniform U_IMAGE irradianceMap;
+layout(set = 0, binding = 36) uniform U_IMAGE fibreMap;
 
 float napNoise(vec2 p) {
     vec2 cell = floor(p);
     vec2 fraction = fract(p);
     fraction = fraction * fraction * (3.0 - 2.0 * fraction);
-    vec2 uv = (cell + fraction + 0.5) / vec2(textureSize(fibreMap, 0));
-    return textureLod(fibreMap, uv, 0.0).w;
+    vec2 uv = (cell + fraction + 0.5) / vec2(textureSize(U_TILE(fibreMap), 0));
+    return textureLod(U_TILE(fibreMap), uv, 0.0).w;
 }
 
 const float fuzzLength = 50.0;
@@ -19,7 +20,7 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
     // Specialised dynamic coordinates
     if (SURFACE_COORDINATE_MODE == 6u) {
         float layer = playback.coordinateSampling.w;
-        vec2 displacement = textureLod(rippleTexture, vec3(fieldUV, layer), 0.0).rg;
+        vec2 displacement = textureLod(U_CACHE(rippleTexture), vec3(fieldUV, layer), 0.0).rg;
         return p + displacement + 0.5 * panelSize;
     }
 
@@ -28,7 +29,7 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
         vec2 extent = playback.fieldExtent.zw;
         p = clamp(p, -extent, extent);
         vec2 uv = abs(p) * playback.coordinateSampling.xy + playback.coordinateSampling.z;
-        vec2 displacement = textureLod(surfaceCoordinateTexture, vec3(uv, playback.coordinateSampling.w), 0.0).rg;
+        vec2 displacement = textureLod(U_CACHE(surfaceCoordinateTexture), vec3(uv, playback.coordinateSampling.w), 0.0).rg;
         return p + sign(p) * displacement + 0.5 * panelSize;
     }
 
@@ -41,10 +42,10 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
 
     // Dynamically composed surface coordinates
     if (SURFACE_COORDINATE_MODE == 4u) {
-        uint layer = fragElementID + uint(textureSize(surfaceCoordinateTexture, 0).z) / 2u;
+        uint layer = fragElementID + uint(textureSize(U_CACHE(surfaceCoordinateTexture), 0).z) / 2u;
 
         if (deformed) {
-            vec2 displacement = textureLod(rippleTexture, vec3(fieldUV, float(layer)), 0.0).rg;
+            vec2 displacement = textureLod(U_CACHE(rippleTexture), vec3(fieldUV, float(layer)), 0.0).rg;
 
             return p + displacement + 0.5 * panelSize;
         }
@@ -65,7 +66,7 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
             R = ripple(p, fragRippleRange);
         }
         else {
-            vec3 cached = textureLod(rippleTexture, vec3(fieldUV, float(fragElementID)), 0.0).rgb;
+            vec3 cached = textureLod(U_CACHE(rippleTexture), vec3(fieldUV, float(fragElementID)), 0.0).rgb;
             R = Function(cached.x, cached.yz);
         }
 
@@ -80,7 +81,7 @@ vec2 fibrePosition(vec2 p, vec2 fieldUV) {
 
     if (SURFACE_COORDINATE_MODE == 3u) {
         halfExtent = projectedSurfaceExtent(halfExtent);
-        layer += uint(textureSize(surfaceCoordinateTexture, 0).z) / 2u;
+        layer += uint(textureSize(U_CACHE(surfaceCoordinateTexture), 0).z) / 2u;
 
         p = clamp(p, -halfExtent, halfExtent);
     }
@@ -115,8 +116,8 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
 
         if (S.edgeDistance >= 0.0) {
             vec2 p = fibrePosition(S.position.xy, fragFieldUV);
-            vec2 texSize = vec2(textureSize(fibreMap, 0));
-            f = textureLod(fibreMap, p / (texSize * fibreScale), 0.0);
+            vec2 texSize = vec2(textureSize(U_TILE(fibreMap), 0));
+            f = textureLod(U_TILE(fibreMap), p / (texSize * fibreScale), 0.0);
 
             if (VELVET_ENABLED && pile * fibres > 0.0 && S.edgeDistance < velvetRootWidth()) {
                 float blend = smoothstep(0.0, velvetRootWidth(), S.edgeDistance);
@@ -148,11 +149,11 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
 
     // Environmental lighting coordinates
     vec2 lightUV = environmentUVUnit(N);
-    float margin = 1.0 / float(textureSize(irradianceMap, 0).y);
+    float margin = 1.0 / float(textureSize(U_ENV(irradianceMap), 0).y);
     lightUV.y = 0.5 * clamp(lightUV.y, margin, 1.0 - margin);
 
     // Diffuse lighting
-    vec3 diffuse = textureLod(irradianceMap, lightUV, 0.0).rgb;
+    vec3 diffuse = textureLod(U_ENV(irradianceMap), lightUV, 0.0).rgb;
     vec3 colour = dye * diffuse;
 
     // Velvet sheen
@@ -172,7 +173,7 @@ vec3 shadePaper(SurfaceData S, MaterialGPU material) {
         vec3 pileNormal = normalize(N + vec3(nap * N.z * N.z, 0.0));
         vec2 sheenUV = environmentUVUnit(pileNormal);
         sheenUV.y = 0.5 + 0.5 * clamp(sheenUV.y, margin, 1.0 - margin);
-        vec4 velvet = textureLod(irradianceMap, sheenUV, 0.0);
+        vec4 velvet = textureLod(U_ENV(irradianceMap), sheenUV, 0.0);
         vec3 tint = pileLight * sheen * sqrt(clamp(dye, 0.0, 1.0));
         colour *= 1.0 - clamp(tint * velvet.a, 0.0, 1.0);
         colour += tint * velvet.rgb;

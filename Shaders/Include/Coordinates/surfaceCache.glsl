@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 #ifndef UNIFY_SURFACE_CACHE_GLSL
 #define UNIFY_SURFACE_CACHE_GLSL
 
@@ -29,10 +30,10 @@ vec2 surfaceCacheUV(vec2 p, ivec2 resolution, vec2 halfExtent) {
     return (uv * vec2(resolution - ivec2(1)) + 0.5) / vec2(resolution);
 }
 
-vec2 cachedSurfacePosition(sampler2DArray cache, vec2 p, vec2 halfExtent, uint layer) {
-    ivec2 resolution = textureSize(cache, 0).xy;
+vec2 cachedSurfacePosition(U_ARRAY cache, vec2 p, vec2 halfExtent, uint layer) {
+    ivec2 resolution = textureSize(U_CACHE(cache), 0).xy;
     vec2 uv = surfaceCacheUV(p, resolution, halfExtent);
-    vec2 displacement = textureLod(cache, vec3(uv, float(layer)), 0.0).rg;
+    vec2 displacement = textureLod(U_CACHE(cache), vec3(uv, float(layer)), 0.0).rg;
 
     return p + sign(p) * displacement;
 }

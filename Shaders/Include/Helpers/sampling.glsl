@@ -1,5 +1,6 @@
+#include "../sceneSampling.glsl"
 vec2 coverScale() {
-    vec2 imageSize = vec2(textureSize(source, 0));
+    vec2 imageSize = vec2(textureSize(U_CLAMP(source), 0));
 
     float screenAspect = frame.resolution.x / frame.resolution.y;
     float imageAspect = imageSize.x / imageSize.y;
@@ -15,7 +16,7 @@ vec4 sampleBackground(vec2 screenUV) {
     vec2 scale = coverScale();
     vec2 dx = vec2(scale.x / frame.resolution.x, 0.0);
     vec2 dy = vec2(0.0, scale.y / frame.resolution.y);
-    return textureGrad(source, coverUV(screenUV), dx, dy);
+    return textureGrad(U_CLAMP(source), coverUV(screenUV), dx, dy);
 }
 
 vec4 p2c(vec2 point) {
@@ -76,7 +77,7 @@ vec4 p2cBlur(vec2 point, float pathLength) {
 
             vec2 sampleUV = backgroundUV + offset * texel;
 
-            colour += texture(source, sampleUV) * weight;
+            colour += texture(U_CLAMP(source), sampleUV) * weight;
 
             weightSum += weight;
         }
@@ -94,24 +95,24 @@ vec4 p2cKawase(vec2 point, float blurRadius) {
 
     vec4 sum = vec4(0.0);
 
-    sum += texture(source, bgUV + vec2(-o.x, -o.y));
-    sum += texture(source, bgUV + vec2( o.x, -o.y));
-    sum += texture(source, bgUV + vec2(-o.x,  o.y));
-    sum += texture(source, bgUV + vec2( o.x,  o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2(-o.x, -o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2( o.x, -o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2(-o.x,  o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2( o.x,  o.y));
 
-    sum += texture(source, bgUV + vec2(-2.0 * o.x, 0.0));
-    sum += texture(source, bgUV + vec2( 2.0 * o.x, 0.0));
-    sum += texture(source, bgUV + vec2(0.0, -2.0 * o.y));
-    sum += texture(source, bgUV + vec2(0.0,  2.0 * o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2(-2.0 * o.x, 0.0));
+    sum += texture(U_CLAMP(source), bgUV + vec2( 2.0 * o.x, 0.0));
+    sum += texture(U_CLAMP(source), bgUV + vec2(0.0, -2.0 * o.y));
+    sum += texture(U_CLAMP(source), bgUV + vec2(0.0,  2.0 * o.y));
 
     return sum / 8.0;
 }
 
-vec4 sampleTex(sampler2D tex, vec2 point) {
+vec4 sampleTex(U_IMAGE tex, vec2 point) {
     vec2 uv = point / panelSize;
     vec2 backgroundUV = sourceRect.xy + uv * sourceRect.zw;
 
-    return texture(tex, backgroundUV);
+    return texture(U_CLAMP(tex), backgroundUV);
 }
 
 vec4 sampleBlurLevel(int level, vec2 uv) {
@@ -136,17 +137,17 @@ vec4 sampleBlurLevel(int level, vec2 uv) {
     }
 #endif
     switch (level) {
-        case  0: return textureLod(backdrop, uv, 0.0);
-        case  1: return textureLod(blur1,    uv, 0.0);
-        case  2: return textureLod(blur2,    uv, 0.0);
-        case  3: return textureLod(blur3,    uv, 0.0);
-        default: return textureLod(blur4,    uv, 0.0);
+        case  0: return textureLod(U_CLAMP(backdrop), uv, 0.0);
+        case  1: return textureLod(U_CLAMP(blur1),    uv, 0.0);
+        case  2: return textureLod(U_CLAMP(blur2),    uv, 0.0);
+        case  3: return textureLod(U_CLAMP(blur3),    uv, 0.0);
+        default: return textureLod(U_CLAMP(blur4),    uv, 0.0);
     }
 }
 
 vec4 sampleBackdrop(vec2 point) {
     vec2 backgroundUV = sourceRect.xy + (point / panelSize) * sourceRect.zw;
-    return textureLod(backdrop, backgroundUV, 0.0);
+    return textureLod(U_CLAMP(backdrop), backgroundUV, 0.0);
 }
 
 vec4 sampleBlurred(vec2 point, int lower, float fraction) {
@@ -186,6 +187,6 @@ vec2 environmentUV(vec3 direction) {
 }
 
 vec3 sampleEnvironment(vec2 uv, vec2 dx, vec2 dy) {
-    return textureGrad(environmentMap, uv, dx * environmentSpread, dy * environmentSpread).rgb;
+    return textureGrad(U_ENV(environmentMap), uv, dx * environmentSpread, dy * environmentSpread).rgb;
 }
 

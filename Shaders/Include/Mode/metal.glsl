@@ -1,12 +1,13 @@
+#include "../sceneSampling.glsl"
 vec3 resolveMetalFresnel(float cosI, MaterialGPU material) {
     if (METAL_CACHE_ENABLED == 0u) return metal_fresnel(cosI, material.opticalA.rgb, material.opticalB.rgb);
 
-    vec2 extent = vec2(textureSize(metalTexture, 0).xy);
+    vec2 extent = vec2(textureSize(U_CACHE(metalTexture), 0).xy);
 
     float u = (cosI * (extent.x - 1.0) + 0.5) / extent.x;
     float v = (fragFieldUV.y * (extent.y - 1.0) + 0.5) / extent.y;
 
-    return textureLod(metalTexture, vec3(u, v, float(material.info.z)), 0.0).rgb;
+    return textureLod(U_CACHE(metalTexture), vec3(u, v, float(material.info.z)), 0.0).rgb;
 }
 
 vec3 shadeMetal(SurfaceData S, MaterialGPU material) {

@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint materialSlot) {
     if (material.info.x == MATERIAL_IRIDESCENT) return baseColour;
     vec4 coat = material.coatingOptics;
@@ -16,7 +17,7 @@ vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint mat
         if ((COATING_MASK & 1u) == 0u || coat.y <= 0.0) return baseColour;
         F = vec3(dielectricFresnel(cosI, coat.y));
     }
-    vec3 reflection = textureGrad(environmentMap, S.envUV, S.envDx * coat.z, S.envDy * coat.z).rgb;
+    vec3 reflection = textureGrad(U_ENV(environmentMap), S.envUV, S.envDx * coat.z, S.envDy * coat.z).rgb;
 
     if (material.info.x == MATERIAL_METAL && thinFilm) {
         const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);

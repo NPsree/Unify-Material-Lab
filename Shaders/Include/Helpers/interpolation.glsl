@@ -1,3 +1,4 @@
+#include "../sceneSampling.glsl"
 float cubicSmooth(float u) {
     return u * u * (3.0 - 2.0 * u);
 }
@@ -171,8 +172,8 @@ Function filteredEmbossTransition(Function P, float width) {
     return Function(value, slope * invWidth * P.gradient);
 }
 
-vec4 sampleBicubic(sampler2DArray src, vec2 uv, uint layer) {
-    vec2 size = vec2(textureSize(src, 0).xy);
+vec4 sampleBicubic(U_ARRAY src, vec2 uv, uint layer) {
+    vec2 size = vec2(textureSize(U_CACHE(src), 0).xy);
     vec2 p = uv * size - 0.5;
 
     vec2 cell = floor(p);
@@ -195,25 +196,25 @@ vec4 sampleBicubic(sampler2DArray src, vec2 uv, uint layer) {
 
     float z = float(layer);
 
-    vec4 A = textureLod(src, vec3(lo.x, lo.y, z), 0.0);
-    vec4 B = textureLod(src, vec3(hi.x, lo.y, z), 0.0);
-    vec4 C = textureLod(src, vec3(lo.x, hi.y, z), 0.0);
-    vec4 D = textureLod(src, vec3(hi.x, hi.y, z), 0.0);
+    vec4 A = textureLod(U_CACHE(src), vec3(lo.x, lo.y, z), 0.0);
+    vec4 B = textureLod(U_CACHE(src), vec3(hi.x, lo.y, z), 0.0);
+    vec4 C = textureLod(U_CACHE(src), vec3(lo.x, hi.y, z), 0.0);
+    vec4 D = textureLod(U_CACHE(src), vec3(hi.x, hi.y, z), 0.0);
 
     return mix(mix(A, B, g1.x), mix(C, D, g1.x), g1.y);
 }
 
-vec3 sampleBiquadratic(sampler2DArray tex, vec2 uv, uint layer) {
-    vec2 size = vec2(textureSize(tex, 0).xy);
+vec3 sampleBiquadratic(U_ARRAY tex, vec2 uv, uint layer) {
+    vec2 size = vec2(textureSize(U_CACHE(tex), 0).xy);
     vec2 f = fract(uv * size) - 0.5;
     vec2 offset = (f * f + 0.25) / size;
 
     vec3 p = vec3(uv, float(layer));
 
-    vec3 a = textureLod(tex, p + vec3(-offset.x, -offset.y, 0.0), 0.0).rgb;
-    vec3 b = textureLod(tex, p + vec3( offset.x, -offset.y, 0.0), 0.0).rgb;
-    vec3 c = textureLod(tex, p + vec3(-offset.x,  offset.y, 0.0), 0.0).rgb;
-    vec3 d = textureLod(tex, p + vec3( offset.x,  offset.y, 0.0), 0.0).rgb;
+    vec3 a = textureLod(U_CACHE(tex), p + vec3(-offset.x, -offset.y, 0.0), 0.0).rgb;
+    vec3 b = textureLod(U_CACHE(tex), p + vec3( offset.x, -offset.y, 0.0), 0.0).rgb;
+    vec3 c = textureLod(U_CACHE(tex), p + vec3(-offset.x,  offset.y, 0.0), 0.0).rgb;
+    vec3 d = textureLod(U_CACHE(tex), p + vec3( offset.x,  offset.y, 0.0), 0.0).rgb;
 
     return (a + b + c + d) * 0.25;
 }

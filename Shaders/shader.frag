@@ -5,6 +5,9 @@
 #extension GL_ARB_shader_clock : require
 #endif
 
+#define UNIFY_MATERIAL_PASS
+#include "Include/sceneSampling.glsl"
+
 layout(location =  0) out vec4 fragColor;
 
 layout(location =  0) flat in vec4 fragLens;
@@ -114,27 +117,27 @@ void visRecord(float alpha) {
 #include "Include/Disturbance/properties.glsl"
 #include "Include/element.glsl"
 
-layout(set = 0, binding =  2) uniform sampler2D source;
-layout(set = 0, binding =  3) uniform sampler2D environmentMap;
-layout(set = 0, binding =  4) uniform sampler2D blur1;
-layout(set = 0, binding =  5) uniform sampler2D blur2;
-layout(set = 0, binding =  6) uniform sampler2D blur3;
-layout(set = 0, binding =  7) uniform sampler2D blur4;
-layout(set = 0, binding = 12) uniform sampler2D backdrop;
-layout(set = 0, binding = 21) uniform sampler2DArray fieldTexture;
-layout(set = 0, binding = 22) uniform sampler2DArray rippleTexture;
-layout(set = 0, binding = 23) uniform sampler2DArray thinFilmTexture;
-layout(set = 0, binding = 24) uniform sampler2DArray metalTexture;
-layout(set = 0, binding = 25) uniform sampler2DArray refractionTexture;
-layout(set = 0, binding = 26) uniform sampler2DArray shapeTexture;
-layout(set = 0, binding = 27) uniform sampler2DArray spatialShapeTexture;
-layout(set = 0, binding = 28) uniform sampler2DArray filmThicknessTexture;
-layout(set = 0, binding = 29) uniform sampler2DArray elementDisturbanceTexture;
-layout(set = 0, binding = 30) uniform sampler2DArray materialDisturbanceTexture;
-layout(set = 0, binding = 31) uniform sampler2DArray blendedDisturbanceTexture;
-layout(set = 0, binding = 32) uniform sampler2DArray embossTexture;
-layout(set = 0, binding = 33) uniform sampler2DArray surfaceTexture;
-layout(set = 0, binding = 37) uniform sampler2DArray surfaceCoordinateTexture;
+layout(set = 0, binding =  2) uniform U_IMAGE source;
+layout(set = 0, binding =  3) uniform U_IMAGE environmentMap;
+layout(set = 0, binding =  4) uniform U_IMAGE blur1;
+layout(set = 0, binding =  5) uniform U_IMAGE blur2;
+layout(set = 0, binding =  6) uniform U_IMAGE blur3;
+layout(set = 0, binding =  7) uniform U_IMAGE blur4;
+layout(set = 0, binding = 12) uniform U_IMAGE backdrop;
+layout(set = 0, binding = 21) uniform U_ARRAY fieldTexture;
+layout(set = 0, binding = 22) uniform U_ARRAY rippleTexture;
+layout(set = 0, binding = 23) uniform U_ARRAY thinFilmTexture;
+layout(set = 0, binding = 24) uniform U_ARRAY metalTexture;
+layout(set = 0, binding = 25) uniform U_ARRAY refractionTexture;
+layout(set = 0, binding = 26) uniform U_ARRAY shapeTexture;
+layout(set = 0, binding = 27) uniform U_ARRAY spatialShapeTexture;
+layout(set = 0, binding = 28) uniform U_ARRAY filmThicknessTexture;
+layout(set = 0, binding = 29) uniform U_ARRAY elementDisturbanceTexture;
+layout(set = 0, binding = 30) uniform U_ARRAY materialDisturbanceTexture;
+layout(set = 0, binding = 31) uniform U_ARRAY blendedDisturbanceTexture;
+layout(set = 0, binding = 32) uniform U_ARRAY embossTexture;
+layout(set = 0, binding = 33) uniform U_ARRAY surfaceTexture;
+layout(set = 0, binding = 37) uniform U_ARRAY surfaceCoordinateTexture;
 
 layout(push_constant) uniform AnimationPlayback {
     vec4 film;
@@ -144,7 +147,7 @@ layout(push_constant) uniform AnimationPlayback {
 
 vec2 matMapFieldUV(vec2 uv) {
     vec2 extent = playback.fieldExtent.xy;
-    vec2 capacity = vec2(textureSize(fieldTexture, 0).xy);
+    vec2 capacity = vec2(textureSize(U_CACHE(fieldTexture), 0).xy);
     vec2 pixel = clamp(uv * extent, vec2(0.5), extent - 0.5);
     return pixel / capacity;
 }
@@ -201,7 +204,7 @@ Function ripple(vec2 point) {
         cached = sampleBicubic(rippleTexture, fragFieldUV, fragElementID).rgb;
     }
     else if (RIPPLE_CACHE_MODE == 2u) {
-        cached = textureLod(rippleTexture, vec3(fragFieldUV, float(fragElementID)), 0.0).rgb;
+        cached = textureLod(U_CACHE(rippleTexture), vec3(fragFieldUV, float(fragElementID)), 0.0).rgb;
     }
     else {
         cached = sampleBiquadratic(rippleTexture, fragFieldUV, fragElementID);
@@ -214,7 +217,7 @@ Function ripple(vec2 point) {
 DisturbanceContribution resolveElementDisturbance(vec2 point, uint elementID) {
     DisturbanceGPU properties = loadElementDisturbance(elementID);
     if (ELEMENT_DISTURBANCE_CACHE_ENABLED == 0u) return evaluateDisturbance(point, properties);
-    vec3 cached = textureLod(elementDisturbanceTexture, vec3(fragFieldUV, float(elementID)), 0.0).rgb;
+    vec3 cached = textureLod(U_CACHE(elementDisturbanceTexture), vec3(fragFieldUV, float(elementID)), 0.0).rgb;
     return evaluateDisturbance(Function(cached.x, cached.yz), properties);
 }
 
@@ -275,12 +278,12 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     vec2 surfaceRoot = fibrePosition(rootPosition, rootFieldUV);
 
     // Fibre coordinates
-    vec2 texSize = vec2(textureSize(fibreMap, 0));
+    vec2 texSize = vec2(textureSize(U_TILE(fibreMap), 0));
     vec2 tangent = vec2(-outward.y, outward.x);
     float t = -dist / fuzzLength;
 
     // Local fibre orientation
-    float lean = textureLod(fibreMap, (surfaceRoot / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
+    float lean = textureLod(U_TILE(fibreMap), (surfaceRoot / 5.0 + vec2(73.0, 151.0)) / texSize, 0.0).w;
 
     // Progressive fibre bending
     // Wind properties
@@ -318,7 +321,7 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
         vec2 sampleRoot = bentRoot - outward * (edgeBlendWidth + 1.0);
         vec2 delta = sampleRoot - (S.position.xy + 0.5 * panelSize);
         vec2 rootUV = fragFieldUV + delta * fieldStep;
-        vec3 fieldAtRoot = textureLod(fieldTexture, vec3(matMapFieldUV(rootUV), float(fragElementID)), 0.0).rgb;
+        vec3 fieldAtRoot = textureLod(U_CACHE(fieldTexture), vec3(matMapFieldUV(rootUV), float(fragElementID)), 0.0).rgb;
         MatMapSample R = M;
         R.field = Function(fieldAtRoot.x, fieldAtRoot.yz);
         rootCoverage = materialCoverage(R, abs(fieldAtRoot.y) + abs(fieldAtRoot.z));
@@ -332,9 +335,9 @@ void addVelvetFuzz(inout SurfaceData S, MatMapSample M, inout float coverage, ve
     vec2 fibreUV = bentSurfaceRoot / texSize;
     vec2 fibreStep = tangent * 0.85 / texSize;
 
-    vec4 centre = textureLod(fibreMap, fibreUV, 0.0);
-    vec4 left = textureLod(fibreMap, fibreUV - fibreStep, 0.0);
-    vec4 right = textureLod(fibreMap, fibreUV + fibreStep, 0.0);
+    vec4 centre = textureLod(U_TILE(fibreMap), fibreUV, 0.0);
+    vec4 left = textureLod(U_TILE(fibreMap), fibreUV - fibreStep, 0.0);
+    vec4 right = textureLod(U_TILE(fibreMap), fibreUV + fibreStep, 0.0);
 
     S.fringeSample = 0.5 * centre + 0.25 * (left + right);
     if (dist >= edgeBlendWidth) return;
