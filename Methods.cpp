@@ -17,6 +17,7 @@ void DestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT
     }
 }
 
+#ifndef UNIFY_IOS
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
     if (button != GLFW_MOUSE_BUTTON_LEFT) return;
 
@@ -74,6 +75,7 @@ void cursor_position_callback(GLFWwindow* window, double xpos, double ypos) {
         EM.setHover(EM.checkLocation(x, y));
     }
 }
+#endif
 
 float animationTime() {
     static const auto start = std::chrono::steady_clock::now();

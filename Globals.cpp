@@ -49,7 +49,7 @@ const bool enableValidationLayers = []() {
             return false;
     }
 
-#ifdef NDEBUG
+#if defined(NDEBUG) || defined(UNIFY_IOS)
     return false;
 #else
     return true;

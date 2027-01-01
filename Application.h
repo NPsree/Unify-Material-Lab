@@ -2,7 +2,21 @@
 
 class Application {
 public:
-	void run();
+#ifdef UNIFY_IOS
+    void startIOS(const void* layer, VkExtent2D extent);
+    void frameIOS(VkExtent2D extent);
+
+    void pauseIOS() {
+        vkDeviceWaitIdle(device->getDevice());
+    }
+
+    void stopIOS() {
+        pauseIOS();
+        cleanup();
+    }
+#else
+    void run();
+#endif
     MaterialID createMaterial(const MaterialProperties& properties = {});
     MatMapID createMatMap(const MatMapProperties& properties);
 

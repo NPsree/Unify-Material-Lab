@@ -1,12 +1,33 @@
 # include "Common.h"
 
 Window::Window(const char* title) {
-    glfwInit();
+#ifdef __APPLE__
+    glfwInitVulkanLoader(vkGetInstanceProcAddr);
+#endif
+
+    if (!glfwInit()) {
+        throw std::runtime_error("Failed to initialise GLFW!");
+    }
+
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
+
+#ifdef __APPLE__
+    glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
+    glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_FALSE);
+
+    window = glfwCreateWindow(960, 540, title, nullptr, nullptr);
+#else
+    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     window = glfwCreateWindow(1920, 1080, title, nullptr, nullptr);
+#endif
+
+    if (!window) {
+        glfwTerminate();
+        throw std::runtime_error("Failed to create window!");
+    }
+
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
     glfwSetMouseButtonCallback(window, mouse_button_callback);

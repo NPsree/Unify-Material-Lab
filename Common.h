@@ -1,6 +1,12 @@
 #pragma once
-#define GLFW_INCLUDE_VULKAN
-#include <GLFW/glfw3.h>
+#ifdef UNIFY_IOS
+    #define VK_USE_PLATFORM_METAL_EXT
+    #include <vulkan/vulkan.h>
+#else
+    #define GLFW_INCLUDE_NONE
+    #define GLFW_INCLUDE_VULKAN
+    #include <GLFW/glfw3.h>
+#endif
 #include <glm/glm.hpp>
 
 #include <iostream>

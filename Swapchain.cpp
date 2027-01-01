@@ -29,27 +29,7 @@ VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& avai
     return VK_PRESENT_MODE_FIFO_KHR;
 }
 
-// VkExtent2D SwapChain::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, Window* window) {
-//     if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
-//         return capabilities.currentExtent;
-//     }
-//     else {
-//         int width, height;
-//         glfwGetFramebufferSize(window->getWindow(), &width, &height);
-//         VkExtent2D actualExtent = {
-//             static_cast<uint32_t>(width),
-//             static_cast<uint32_t>(height)
-//         };
-//         actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
-//         actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
-//         return actualExtent;
-//     }
-// }
-
-VkExtent2D SwapChain::chooseSwapExtent(
-    const VkSurfaceCapabilitiesKHR& capabilities,
-    Window* window
-) {
+VkExtent2D SwapChain::chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities, Window* window) {
     if (capabilities.currentExtent.width !=
         std::numeric_limits<uint32_t>::max()) {
         return capabilities.currentExtent;
@@ -65,9 +45,12 @@ VkExtent2D SwapChain::chooseSwapExtent(
         height = 1080;
     }
     else {
-        glfwGetFramebufferSize(
-            window->getWindow(), &width, &height
-        );
+        #ifdef UNIFY_IOS
+            width = static_cast<int>(window->extent.width);
+            height = static_cast<int>(window->extent.height);
+        #else
+            glfwGetFramebufferSize(window->getWindow(), &width, &height);
+        #endif
     }
 
     VkExtent2D actualExtent = {
@@ -197,7 +180,11 @@ void SwapChain::createSwapchain(Device* device, VkSurfaceKHR surface, Window* wi
     }
 
     createInfo.preTransform = swapChainSupport.capabilities.currentTransform;
-    createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    const auto supportedAlpha = swapChainSupport.capabilities.supportedCompositeAlpha;
+    if (!supportedAlpha) {
+        throw std::runtime_error("No supported composite alpha mode!");
+    }
+    createInfo.compositeAlpha = static_cast<VkCompositeAlphaFlagBitsKHR>(supportedAlpha & (0u - supportedAlpha));
     createInfo.presentMode = presentMode;
     createInfo.clipped = VK_TRUE;
     createInfo.oldSwapchain = VK_NULL_HANDLE;
@@ -318,13 +305,20 @@ void SwapChain::cleanupSwapChain(Device* device) {
 }
 
 void SwapChain::recreateSwapChain(Window* window, VkSurfaceKHR surface, Device* device) {
-    int width = 0, height = 0;
+#ifndef UNIFY_IOS
+    int width = 0;
+    int height = 0;
+
     glfwGetFramebufferSize(window->getWindow(), &width, &height);
+
     while (width == 0 || height == 0) {
-        glfwGetFramebufferSize(window->getWindow(), &width, &height);
         glfwWaitEvents();
+        glfwGetFramebufferSize(window->getWindow(), &width, &height);
     }
+#endif
+
     vkDeviceWaitIdle(device->getDevice());
+
     cleanupSwapChain(device);
     createSwapchain(device, surface, window);
     createImageViews(device);

@@ -1,8 +1,7 @@
 #include "Common.h"
 #include "DisturbanceProperties.h"
 
-int main() {
-    Application app;
+void configureScene(Application& app) {
 
     const char* elementDisturbanceEnv = std::getenv("UNIFY_ELEMENT_DISTURBANCE");
     const char* materialDisturbanceEnv = std::getenv("UNIFY_MATERIAL_DISTURBANCE");
@@ -1063,9 +1062,15 @@ int main() {
     EM.addElement(titlebar);
     EM.addElement(navigation);
     EM.addElement(viewport);
+}
 
+#ifndef UNIFY_IOS
 
+int main() {
     try {
+        Application app;
+
+        configureScene(app);
         app.run();
     }
     catch (const std::exception& e) {
@@ -1076,58 +1081,4 @@ int main() {
     return EXIT_SUCCESS;
 }
 
-// int main() {
-//     Application app;
-
-//     MaterialID glass = app.createMaterial({
-//         .type = MaterialType::Glass,
-//         .glass = {
-//             .refractiveIndex = 2.5f,
-//             .dispersion = 0.07f,
-//             .backgroundGap = 8.0f,
-//             .spectralSamples = 6,
-//             .tint = {1.0f, 1.0f, 1.0f},
-//             .absorptionStrength = 0.0000000005f,
-//             .reflectionStrength = 0.0f
-//         }
-//     });
-
-//     MaterialID metal = app.createMaterial({
-//         .type = MaterialType::Metal,
-//         .metal = {
-//             .reflectance = {0.95f, 0.85f, 0.65f}
-//         }
-//     });
-
-//     auto addElement = [&](const char* name, float x1, float y1, float x2, float y2, MaterialID material) {
-//         Element element(name, x1, y1, x2, y2, 1.0f, 1.0f, 1.0f, {1.2f, 1.2f});
-
-//         element.setGeometry({
-//             .thickness = 40.0f,
-//             .heightExponent = 2.0f,
-//             .edgeSharpness = 3
-//         });
-
-//         element.setRipple({
-//             .enabled = true
-//         });
-
-//         element.setMaterial(material);
-//         EM.addElement(element);
-//     };
-
-//     addElement("A", -0.80f, -0.40f, -0.50f, 0.00f, metal);
-//     addElement("B", -0.48f, -0.40f, -0.18f, 0.00f, glass);
-//     addElement("C",  0.35f, -0.40f,  0.65f, 0.00f, glass);
-//     addElement("D", -0.30f, -0.25f, -0.10f, 0.15f, metal);
-
-//     try {
-//         app.run();
-//     }
-//     catch (const std::exception& e) {
-//         std::cerr << e.what() << std::endl;
-//         return EXIT_FAILURE;
-//     }
-
-//     return EXIT_SUCCESS;
-// }
+#endif

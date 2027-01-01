@@ -448,9 +448,24 @@ void Application::initVulkan() {
 }
 
 void Application::createSurface() {
-    if (glfwCreateWindowSurface(instance->getInstance(), window->getWindow(), nullptr, &surface) != VK_SUCCESS) {
-        throw std::runtime_error("failed to create window surface!");
+#ifdef UNIFY_IOS
+    VkMetalSurfaceCreateInfoEXT createInfo{};
+    createInfo.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+    createInfo.pLayer = window->layer;
+    auto createMetalSurface = reinterpret_cast<PFN_vkCreateMetalSurfaceEXT>(vkGetInstanceProcAddr(instance->getInstance(), "vkCreateMetalSurfaceEXT"));
+
+    if (!createMetalSurface) {
+        throw std::runtime_error("VK_EXT_metal_surface unavailable!");
     }
+
+    if (createMetalSurface(instance->getInstance(), &createInfo, nullptr, &surface) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create Metal surface!");
+    }
+#else
+    if (glfwCreateWindowSurface(instance->getInstance(), window->getWindow(), nullptr, &surface) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to create window surface!");
+    }
+#endif
 }
 
 void Application::createCommandPool() {
@@ -1757,6 +1772,30 @@ void Application::drawFrame() {
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 }
 
+#ifdef UNIFY_IOS
+
+void configureScene(Application& app);
+
+void Application::startIOS(const void* layer, VkExtent2D extent) {
+    headless = false;
+    configureScene(*this);
+    window = new Window{layer, extent};
+    initVulkan();
+}
+
+void Application::frameIOS(VkExtent2D extent) {
+    if (extent.width == 0 || extent.height == 0) return;
+
+    if (extent.width != window->extent.width || extent.height != window->extent.height) {
+        window->extent = extent;
+        recreateSwapChain();
+    }
+
+    drawFrame();
+}
+
+#else
+
 void Application::mainLoop() {
     using Clock = std::chrono::steady_clock;
     uint64_t frames = 0;
@@ -2019,6 +2058,8 @@ void Application::run() {
     mainLoop();
     cleanup();
 }
+
+#endif
 
 // ================================================
 // PROFILING QUERIES
@@ -2858,9 +2899,11 @@ void Application::updateUniformBuffer() {
     frameUniforms.brightness = 1.0f;
     frameUniforms.testFlags = test ? static_cast<uint32_t>(std::strtoul(test, nullptr, 10)) : 0u;
     frameUniforms.testFlags &= 0x0fffffffu;
+#ifndef UNIFY_IOS
     if (!headless && !test && surfaceCoordinateCacheEnabled && glfwGetKey(window->getWindow(), GLFW_KEY_F) == GLFW_PRESS) {
         frameUniforms.testFlags |= 2048u;
     }
+#endif
     if (visLayer >= 0) {
         if (extent.width > 4096 || extent.height > 2304) {
             throw std::runtime_error("Visibility resolution exceeded");

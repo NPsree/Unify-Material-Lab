@@ -27,9 +27,9 @@ VulkanInstance::VulkanInstance(bool headless) {
 
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "Hello Triangle";
+    appInfo.pApplicationName = "Unify Material Lab";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = "No Engine";
+    appInfo.pEngineName = "Unify";
     appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
     // #ifdef UNIFY_SHADER_PROFILE
     //     appInfo.apiVersion = VK_API_VERSION_1_1;
@@ -101,8 +101,7 @@ void VulkanInstance::setupDebugMessenger() {
     }
 }
 
-bool VulkanInstance::checkValidationLayerSupport()
-{
+bool VulkanInstance::checkValidationLayerSupport() {
     uint32_t layerCount;
     vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
 
@@ -131,27 +130,23 @@ std::vector<const char*> VulkanInstance::getRequiredExtensions(bool headless) co
     std::vector<const char*> extensions;
 
     if (!headless) {
+#ifdef UNIFY_IOS
+        extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
+        extensions.push_back(VK_EXT_METAL_SURFACE_EXTENSION_NAME);
+#else
         uint32_t glfwExtensionCount = 0;
-
-        const char** glfwExtensions =
-            glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+        const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
 
         if (!glfwExtensions) {
-            throw std::runtime_error(
-                "Failed to obtain GLFW Vulkan extensions!"
-            );
+            throw std::runtime_error("Failed to obtain GLFW Vulkan extensions!");
         }
 
-        extensions.assign(
-            glfwExtensions,
-            glfwExtensions + glfwExtensionCount
-        );
+        extensions.assign(glfwExtensions, glfwExtensions + glfwExtensionCount);
+#endif
     }
 
     if (enableValidationLayers) {
-        extensions.push_back(
-            VK_EXT_DEBUG_UTILS_EXTENSION_NAME
-        );
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
 
     return extensions;
