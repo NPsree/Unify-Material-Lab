@@ -289,16 +289,16 @@ void Application::initVulkan() {
     poolSpecialization.pData = capacities.data();
 
     // Pipeline Initialisation
-    auto enabled = [](const char* name) {
+    auto enabled = [](const char* name, bool defaultValue = false) {
         const char* value = std::getenv(name);
-        return value && std::strcmp(value, "1") == 0;
+        return value ? std::strcmp(value, "1") == 0 : defaultValue;
     };
     auto createVariant = [&](uint32_t mask) {
         capacities[21] = mask;
         return new GraphicsPipeline(device, sceneRenderPass, descriptorSetLayout, UNIFY_SHADER_DIR "/vert.spv", UNIFY_SHADER_DIR "/frag.spv", true, &poolSpecialization);
     };
-    bool specializeMaterials = enabled("UNIFY_MATERIAL_SPECIALIZE");
-    bool specializeTexture = enabled("UNIFY_TEXTURE_SPECIALIZE");
+    bool specializeMaterials = enabled("UNIFY_MATERIAL_SPECIALIZE", true);
+bool specializeTexture = enabled("UNIFY_TEXTURE_SPECIALIZE", true);
     const char* velvetEnv = std::getenv("UNIFY_VELVET_SPECIALIZE");
     specializeVelvet = !velvetEnv || std::strcmp(velvetEnv, "0") != 0;
     
