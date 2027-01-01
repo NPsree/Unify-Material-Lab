@@ -6,21 +6,46 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Vulkan REQUIRED)
-find_package(glfw3 REQUIRED)
-find_package(glm QUIET)
+if(IOS)
+    enable_language(OBJCXX)
 
-if(NOT TARGET glm::glm)
-    find_path(GLM_INCLUDE_DIR
-        NAMES glm/glm.hpp
-        HINTS ${Vulkan_INCLUDE_DIRS}
-        REQUIRED
-    )
+    set(MVK_ROOT "" CACHE PATH "MoltenVK distribution root")
+    set(GLM_INCLUDE "" CACHE PATH "GLM include directory")
+    set(UNIFY_BUNDLE_ID "com.npsree.UnifyMaterialLab" CACHE STRING "iOS bundle identifier")
 
-    add_library(glm::glm INTERFACE IMPORTED)
-    set_target_properties(glm::glm PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GLM_INCLUDE_DIR}")
+    set(MVK_LIB "${MVK_ROOT}/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a")
 
-    message(STATUS "Using GLM headers: ${GLM_INCLUDE_DIR}")
+    if(NOT EXISTS "${MVK_LIB}")
+        message(FATAL_ERROR "iOS MoltenVK static library not found: ${MVK_LIB}")
+    endif()
+
+    if(NOT EXISTS "${MVK_ROOT}/include/vulkan/vulkan.h")
+        message(FATAL_ERROR "MoltenVK Vulkan headers not found!")
+    endif()
+
+    if(NOT EXISTS "${GLM_INCLUDE}/glm/glm.hpp")
+        message(FATAL_ERROR "GLM headers not found!")
+    endif()
+
+    find_program(Vulkan_GLSLC_EXECUTABLE glslc REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+
+else()
+    find_package(Vulkan REQUIRED)
+    find_package(glfw3 REQUIRED)
+    find_package(glm QUIET)
+
+    if(NOT TARGET glm::glm)
+        find_path(GLM_INCLUDE_DIR
+            NAMES glm/glm.hpp
+            HINTS ${Vulkan_INCLUDE_DIRS}
+            REQUIRED
+        )
+
+        add_library(glm::glm INTERFACE IMPORTED)
+        set_target_properties(glm::glm PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GLM_INCLUDE_DIR}")
+
+        message(STATUS "Using GLM headers: ${GLM_INCLUDE_DIR}")
+    endif()
 endif()
 
 add_executable(unify-material-lab
@@ -37,7 +62,6 @@ add_executable(unify-material-lab
     QueueFamilyIndices.cpp
     Swapchain.cpp
     VulkanInstance.cpp
-    Window.cpp
     ShaderProfile.cpp
     NoiseCache.cpp
     FieldCache.cpp
@@ -56,11 +80,56 @@ add_executable(unify-material-lab
     SurfaceCache.cpp
 )
 
-target_link_libraries(unify-material-lab PRIVATE
-    Vulkan::Vulkan
-    glfw
-    glm::glm
-)
+if(IOS)
+    target_sources(unify-material-lab PRIVATE
+        Apple/Phone.mm
+    )
+
+    target_include_directories(unify-material-lab PRIVATE
+        "${MVK_ROOT}/include"
+        "${GLM_INCLUDE}"
+    )
+
+    target_compile_definitions(unify-material-lab PRIVATE
+        UNIFY_IOS=1
+    )
+
+    target_link_libraries(unify-material-lab PRIVATE
+        "${MVK_LIB}"
+        "-framework UIKit"
+        "-framework Metal"
+        "-framework Foundation"
+        "-framework CoreFoundation"
+        "-framework QuartzCore"
+        "-framework CoreGraphics"
+        "-framework IOSurface"
+    )
+
+    set_target_properties(unify-material-lab PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Apple/Info.plist"
+        OBJCXX_STANDARD 20
+        OBJCXX_STANDARD_REQUIRED YES
+        XCODE_GENERATE_SCHEME TRUE
+        XCODE_SCHEME_LAUNCH_CONFIGURATION Release
+        XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
+        XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${UNIFY_BUNDLE_ID}"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1"
+        XCODE_ATTRIBUTE_SUPPORTS_MACCATALYST NO
+    )
+
+else()
+    target_sources(unify-material-lab PRIVATE
+        Window.cpp
+    )
+
+    target_link_libraries(unify-material-lab PRIVATE
+        Vulkan::Vulkan
+        glfw
+        glm::glm
+    )
+endif()
 
 # ================================
 # Shader compilation
@@ -115,6 +184,7 @@ endif()
 function(compile_shader SOURCE OUTPUT)
     set(SRC "${SHADER_SOURCE_DIR}/${SOURCE}")
     set(DST "${SHADER_BINARY_DIR}/${OUTPUT}")
+    set(DEP "${CMAKE_CURRENT_BINARY_DIR}/${OUTPUT}.d")
 
     add_custom_command(
         OUTPUT "${DST}"
@@ -124,12 +194,12 @@ function(compile_shader SOURCE OUTPUT)
             ${SHADER_OPTIMIZATION}
             ${ARGN}
             -I "${SHADER_SOURCE_DIR}"
-            -MD -MF "${DST}.d"
+            -MD -MF "${DEP}"
             -c "${SRC}"
             -o "${DST}"
 
         DEPENDS "${SRC}"
-        DEPFILE "${DST}.d"
+        DEPFILE "${DEP}"
 
         COMMENT "Compiling shader: ${SOURCE}"
         VERBATIM
@@ -192,6 +262,32 @@ add_custom_target(unify-shaders DEPENDS
 
 add_dependencies(unify-material-lab unify-shaders)
 
-target_compile_definitions(unify-material-lab PRIVATE
-    UNIFY_SHADER_DIR="${SHADER_BINARY_DIR}"
-)
+if(IOS)
+    target_compile_definitions(unify-material-lab PRIVATE
+        UNIFY_SHADER_DIR="Shaders"
+    )
+
+    set(UNIFY_BUNDLE "$<TARGET_BUNDLE_DIR:unify-material-lab>")
+
+    add_custom_command(TARGET unify-material-lab POST_BUILD
+
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "${UNIFY_BUNDLE}/Assets"
+
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/Assets/test.jpg"
+            "${CMAKE_CURRENT_SOURCE_DIR}/Assets/back.jpg"
+            "${UNIFY_BUNDLE}/Assets"
+
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${SHADER_BINARY_DIR}"
+            "${UNIFY_BUNDLE}/Shaders"
+
+        VERBATIM
+    )
+
+else()
+    target_compile_definitions(unify-material-lab PRIVATE
+        UNIFY_SHADER_DIR="${SHADER_BINARY_DIR}"
+    )
+endif()
