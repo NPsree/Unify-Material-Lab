@@ -18,14 +18,14 @@ void configureScene(Application& app) {
     MaterialID glass = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .refractiveIndex = 2.3f,
+            .refractiveIndex = 1.3f,
             .dispersion = 0.009f,
             .spectralSamples = 18,
             .blurStrength = .5f,
             .blurPower = 6.0f,
             .tint = {0.2f, 0.7f, 1.0f},
             .absorptionStrength = 0.000005f,
-            .reflectionStrength = 2.0f
+            .reflectionStrength = 6.0f
         }
     });
 
