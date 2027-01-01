@@ -275,6 +275,11 @@ private:
     VkDescriptorSetLayout descriptorSetLayout = VK_NULL_HANDLE;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> descriptorSets;
+#ifdef UNIFY_SHARED_SAMPLERS
+    static constexpr VkDescriptorType sceneImageType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+#else
+    static constexpr VkDescriptorType sceneImageType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+#endif
 
     // Uniform Buffer Resources
     std::vector<VkBuffer> uniformBuffers;

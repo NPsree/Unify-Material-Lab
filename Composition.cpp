@@ -138,7 +138,7 @@ void Application::updateSceneDescriptors() {
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         write.dstSet = descriptorSets[i];
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.descriptorType = sceneImageType;
         write.descriptorCount = 1;
         write.pImageInfo = &imageInfo;
 

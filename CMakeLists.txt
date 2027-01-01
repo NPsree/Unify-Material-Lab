@@ -8,7 +8,20 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Vulkan REQUIRED)
 find_package(glfw3 REQUIRED)
-find_package(glm REQUIRED)
+find_package(glm QUIET)
+
+if(NOT TARGET glm::glm)
+    find_path(GLM_INCLUDE_DIR
+        NAMES glm/glm.hpp
+        HINTS ${Vulkan_INCLUDE_DIRS}
+        REQUIRED
+    )
+
+    add_library(glm::glm INTERFACE IMPORTED)
+    set_target_properties(glm::glm PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GLM_INCLUDE_DIR}")
+
+    message(STATUS "Using GLM headers: ${GLM_INCLUDE_DIR}")
+endif()
 
 add_executable(unify-material-lab
     Application.cpp
@@ -73,6 +86,8 @@ file(MAKE_DIRECTORY "${SHADER_BINARY_DIR}")
 option(UNIFY_SHADER_PROFILE "Enable shader clock profiling" OFF)
 option(UNIFY_PROFILE_NOISE "Profile procedural noise functions" OFF)
 option(UNIFY_NOISE_CACHE "Enable experimental noise lattice cache" OFF)
+option(UNIFY_VULKAN_PORTABILITY "Enable Vulkan portability extensions" ${APPLE})
+option(UNIFY_SHARED_SAMPLERS "Enable shared texture samplers" ${APPLE})
 
 if(UNIFY_SHADER_PROFILE)
     target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHADER_PROFILE=1)
@@ -86,6 +101,15 @@ endif()
 if(UNIFY_NOISE_CACHE)
     target_compile_definitions(unify-material-lab PRIVATE UNIFY_NOISE_CACHE=1)
     list(APPEND SHADER_PROFILE_FLAGS -DUNIFY_NOISE_CACHE=1)
+endif()
+
+if(UNIFY_VULKAN_PORTABILITY)
+    target_compile_definitions(unify-material-lab PRIVATE UNIFY_VULKAN_PORTABILITY=1)
+endif()
+
+if(UNIFY_SHARED_SAMPLERS)
+    target_compile_definitions(unify-material-lab PRIVATE UNIFY_SHARED_SAMPLERS=1)
+    set(SHARED_SAMPLER_FLAGS -DUNIFY_SHARED_SAMPLERS=1)
 endif()
 
 function(compile_shader SOURCE OUTPUT)
@@ -113,10 +137,10 @@ function(compile_shader SOURCE OUTPUT)
 endfunction()
 
 compile_shader(shader.vert vert.spv)
-compile_shader(shader.frag frag.spv ${SHADER_PROFILE_FLAGS})
+compile_shader(shader.frag frag.spv ${SHADER_PROFILE_FLAGS} ${SHARED_SAMPLER_FLAGS})
 compile_shader(blur.comp blur.spv)
 compile_shader(present.vert present_vert.spv)
-compile_shader(present.frag present_frag.spv)
+compile_shader(present.frag present_frag.spv ${SHARED_SAMPLER_FLAGS})
 compile_shader(matmap.comp matmap.spv)
 compile_shader(matmap.comp matmap_lattice.spv -DUNIFY_ANIMATION_LATTICE=1)
 compile_shader(ripple.comp ripple.spv)
@@ -134,7 +158,7 @@ compile_shader(disturbance.comp disturbance_temporal.spv -DUNIFY_TEMPORAL_MARBLE
 compile_shader(disturbance.comp disturbance_lattice.spv -DUNIFY_TEMPORAL_MARBLE=2)
 compile_shader(blendedDisturbance.comp blendedDisturbance.spv)
 compile_shader(emboss.comp emboss.spv)
-compile_shader(surface.comp surface.spv)
+compile_shader(surface.comp surface.spv ${SHARED_SAMPLER_FLAGS})
 compile_shader(irradiance.comp irradiance.spv)
 compile_shader(fibres.comp fibres.spv)
 

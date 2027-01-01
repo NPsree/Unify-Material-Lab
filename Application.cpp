@@ -2182,7 +2182,7 @@ void Application::createDescriptorSetLayout() {
     // Background Descriptor Binding
     VkDescriptorSetLayoutBinding backgroundBinding{};
     backgroundBinding.binding = 2;
-    backgroundBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    backgroundBinding.descriptorType = sceneImageType;
     backgroundBinding.descriptorCount = 1;
     backgroundBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
@@ -2325,10 +2325,14 @@ void Application::createDescriptorSetLayout() {
     surfaceBinding.binding = 33;
     bindings.push_back(surfaceBinding);
     bindings.push_back({34, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
-    bindings.push_back({35, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
-    bindings.push_back({36, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
-    bindings.push_back({37, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
-    
+    bindings.push_back({35, sceneImageType, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    bindings.push_back({36, sceneImageType, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    bindings.push_back({37, sceneImageType, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+#ifdef UNIFY_SHARED_SAMPLERS
+    bindings.push_back({39, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+    bindings.push_back({40, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+    bindings.push_back({41, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
+#endif    
     for (auto& binding : bindings) {
         switch (binding.binding) {
             case 0: case 1: case 8: case 9: case 17: case 18: case 19:
@@ -2342,17 +2346,45 @@ void Application::createDescriptorSetLayout() {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &properties);
     
-    // Sampler Descriptor Capacity Check
-    uint32_t fragmentSamplerCount = 0;
-    uint32_t totalSamplerCount = 0;
-    for (const auto& binding : bindings) {
-        if (binding.descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) continue;
-        totalSamplerCount += binding.descriptorCount;
-        if (binding.stageFlags & VK_SHADER_STAGE_FRAGMENT_BIT) fragmentSamplerCount += binding.descriptorCount;
-    }
+    // Sampler and Sampled Image Descriptor Capacity Check
     const auto& limits = properties.limits;
-    if (fragmentSamplerCount > limits.maxPerStageDescriptorSamplers || fragmentSamplerCount > limits.maxPerStageDescriptorSampledImages || totalSamplerCount > limits.maxDescriptorSetSamplers || totalSamplerCount > limits.maxDescriptorSetSampledImages) throw std::runtime_error("Insufficient sampler descriptor capacity!");
-    
+
+    uint32_t fragmentSamplerCount = 0;
+    uint32_t fragmentImageCount = 0;
+    uint32_t totalSamplerCount = 0;
+    uint32_t totalImageCount = 0;
+
+    for (const auto& binding : bindings) {
+        bool fragment = (binding.stageFlags & VK_SHADER_STAGE_FRAGMENT_BIT) != 0;
+        bool combined = binding.descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+
+        if (combined || binding.descriptorType == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) {
+            totalImageCount += binding.descriptorCount;
+            if (fragment) fragmentImageCount += binding.descriptorCount;
+        }
+
+        if (combined || binding.descriptorType == VK_DESCRIPTOR_TYPE_SAMPLER) {
+            totalSamplerCount += binding.descriptorCount;
+            if (fragment) fragmentSamplerCount += binding.descriptorCount;
+        }
+    }
+
+#ifdef UNIFY_SHARED_SAMPLERS
+    std::cout << "Shared samplers: ON\n";
+#else
+    std::cout << "Shared samplers: OFF\n";
+#endif
+    std::cout << "Fragment samplers: " << fragmentSamplerCount << " / " << limits.maxPerStageDescriptorSamplers << '\n';
+    std::cout << "Fragment sampled images: " << fragmentImageCount << " / " << limits.maxPerStageDescriptorSampledImages << '\n';
+
+    if (fragmentSamplerCount > limits.maxPerStageDescriptorSamplers || totalSamplerCount > limits.maxDescriptorSetSamplers) {
+        throw std::runtime_error("Insufficient sampler descriptor capacity!");
+    }
+
+    if (fragmentImageCount > limits.maxPerStageDescriptorSampledImages || totalImageCount > limits.maxDescriptorSetSampledImages) {
+        throw std::runtime_error("Insufficient sampled image descriptor capacity!");
+    }
+
     // Buffer Storage Capacity Check
     uint32_t fragmentStorageCount = 0;
     uint32_t totalStorageCount = 0;
@@ -2376,24 +2408,47 @@ void Application::createDescriptorSetLayout() {
 
 void Application::createDescriptorPool() {
     uint32_t setCount = MAX_FRAMES_IN_FLIGHT * backdropSlotsPerFrame;
+
+#ifdef UNIFY_SHARED_SAMPLERS
+    std::array<VkDescriptorPoolSize, 5> poolSizes{};
+#else
     std::array<VkDescriptorPoolSize, 4> poolSizes{};
+#endif
+
+    // Uniform Buffers
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     poolSizes[0].descriptorCount = setCount * 6;
+
+    // Storage Buffers
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     poolSizes[1].descriptorCount = setCount * 5;
-    #ifdef UNIFY_SHADER_PROFILE
-        poolSizes[1].descriptorCount += setCount;
-    #endif
-    #ifdef UNIFY_NOISE_CACHE
-        poolSizes[1].descriptorCount += setCount;
-    #endif
-    poolSizes[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+
+#ifdef UNIFY_SHADER_PROFILE
+    poolSizes[1].descriptorCount += setCount;
+#endif
+
+#ifdef UNIFY_NOISE_CACHE
+    poolSizes[1].descriptorCount += setCount;
+#endif
+
+    // Sampled Images
+    poolSizes[2].type = sceneImageType;
     poolSizes[2].descriptorCount = setCount * 24;
+
+    // Storage Images
     poolSizes[3] = {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, setCount};
+
+#ifdef UNIFY_SHARED_SAMPLERS
+    // Shared Samplers
+    poolSizes[4] = {VK_DESCRIPTOR_TYPE_SAMPLER, setCount * 3};
+#endif
+
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
-    poolInfo.pPoolSizes = poolSizes.data();    poolInfo.maxSets = setCount;
+    poolInfo.pPoolSizes = poolSizes.data();
+    poolInfo.maxSets = setCount;
+
     if (vkCreateDescriptorPool(device->getDevice(), &poolInfo, nullptr, &descriptorPool) != VK_SUCCESS) {
         throw std::runtime_error("Failed to create descriptor pool!");
     }
@@ -2543,6 +2598,30 @@ void Application::createDescriptorSets() {
         matMapPoolWrite.pBufferInfo = &matMapPoolInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &matMapPoolWrite, 0, nullptr);
 
+    #ifdef UNIFY_SHARED_SAMPLERS
+        // Shared Texture Samplers
+        const std::array<VkSampler, 3> sharedSamplers = {
+            backgroundTexture.sampler,
+            environmentTexture.sampler,
+            fibreTexture.sampler
+        };
+        std::array<VkDescriptorImageInfo, 3> samplerInfos{};
+        std::array<VkWriteDescriptorSet, 3> samplerWrites{};
+        for (uint32_t j = 0; j < sharedSamplers.size(); j++) {
+            if (sharedSamplers[j] == VK_NULL_HANDLE) {
+                throw std::runtime_error("Missing shared texture sampler!");
+            }
+            samplerInfos[j].sampler = sharedSamplers[j];
+            samplerWrites[j].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            samplerWrites[j].dstSet = descriptorSets[i];
+            samplerWrites[j].dstBinding = 39u + j;
+            samplerWrites[j].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+            samplerWrites[j].descriptorCount = 1;
+            samplerWrites[j].pImageInfo = &samplerInfos[j];
+        }
+        vkUpdateDescriptorSets(device->getDevice(), static_cast<uint32_t>(samplerWrites.size()), samplerWrites.data(), 0, nullptr);
+    #endif
+
         // Procedural Field Descriptor
         VkDescriptorImageInfo fieldInfo{};
         fieldInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -2552,7 +2631,7 @@ void Application::createDescriptorSets() {
         fieldWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         fieldWrite.dstSet = descriptorSets[i];
         fieldWrite.dstBinding = 21;
-        fieldWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        fieldWrite.descriptorType = sceneImageType;
         fieldWrite.descriptorCount = 1;
         fieldWrite.pImageInfo = &fieldInfo;
         vkUpdateDescriptorSets(device->getDevice(), 1, &fieldWrite, 0, nullptr);
@@ -2677,7 +2756,7 @@ void Application::createDescriptorSets() {
             imageWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             imageWrite.dstSet = descriptorSets[i];
             imageWrite.dstBinding = 2 + j;
-            imageWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            imageWrite.descriptorType = sceneImageType;
             imageWrite.descriptorCount = 1;
             imageWrite.pImageInfo = &imageInfo;
             vkUpdateDescriptorSets(device->getDevice(), 1, &imageWrite, 0, nullptr);

@@ -19,14 +19,14 @@ int main() {
     MaterialID glass = app.createMaterial({
         .type = MaterialType::Glass,
         .glass = {
-            .refractiveIndex = 1.3f,
+            .refractiveIndex = 2.3f,
             .dispersion = 0.009f,
             .spectralSamples = 18,
             .blurStrength = .5f,
             .blurPower = 6.0f,
             .tint = {0.2f, 0.7f, 1.0f},
             .absorptionStrength = 0.000005f,
-            .reflectionStrength = 6.0f
+            .reflectionStrength = 2.0f
         }
     });
 
@@ -422,6 +422,253 @@ int main() {
    
 
     // ===================================================
+    // ALL-MATERIAL SHOWCASE
+    // ===================================================
+
+    const char* showcaseEnv = std::getenv("UNIFY_SHOWCASE");
+
+    if (showcaseEnv && std::strcmp(showcaseEnv, "1") == 0) {
+
+        // PAPER VARIANTS
+
+        auto createPaper = [&](std::array<float, 3> start, std::array<float, 3> end, float fibres, float sheen, float roughness) {
+            return app.createMaterial({
+                .type = MaterialType::Paper,
+                .paper = {
+                    .startColour = start,
+                    .endColour = end,
+                    .grain = 0.035f,
+                    .environmentStrength = 4.0f,
+                    .fibres = fibres,
+                    .sheen = sheen
+                },
+                .roughness = roughness
+            });
+        };
+
+        MaterialID paper_plain = createPaper({0.34f, 0.018f, 0.038f}, {0.055f, 0.003f, 0.009f}, 1.0f, 0.0f, 0.9f);
+        MaterialID grass = createPaper({0.018f, 0.14f, 0.038f}, {0.003f, 0.055f, 0.009f}, 1.0f, 2.85f, 0.9f);
+        MaterialID dirt = createPaper({0.102f, 0.051f, 0.027f}, {0.033f, 0.017f, 0.009f}, 0.0f, 0.0f, 1.9f);
+
+        // PLASTIC VARIANTS
+
+        auto createPlastic = [&](std::array<float, 3> colour, float roughness, float strength, float falloff, float translucency, float blur, float power = 3.0f) {
+            return app.createMaterial({
+                .type = MaterialType::Plastic,
+                .plastic = {
+                    .colour = colour,
+                    .refractiveIndex = 1.49f,
+                    .reflectionStrength = 2.0f,
+                    .environmentStrength = 4.0f,
+                    .scatteringStrength = strength,
+                    .scatteringFalloff = falloff,
+                    .translucency = translucency,
+                    .blurLevel = blur,
+                    .blurPower = power
+                },
+                .roughness = roughness
+            });
+        };
+
+        MaterialID cherry = createPlastic({0.65f, 0.012f, 0.035f}, 0.55f, 7.5f, 4.8f, 0.95f, 3.3f, 3.2f);
+        MaterialID ivory = createPlastic({0.85f, 0.77f, 0.62f}, 0.25f, 1.5f, 3.0f, 0.65f, 4.0f);
+        MaterialID cobalt = createPlastic({0.012f, 0.065f, 0.65f}, 0.50f, 3.0f, 2.8f, 0.90f, 1.0f);
+        MaterialID graphite = createPlastic({0.018f, 0.021f, 0.028f}, 0.85f, 0.0f, 3.4f, 0.0f, 0.0f);
+
+        // COATING VARIANTS
+
+        MaterialProperties goldBase{};
+        goldBase.type = MaterialType::Metal;
+        goldBase.metal.reflectance = {1.0f, 0.71f, 0.29f};
+        goldBase.metal.reflectionStrength = 1.0f;
+        goldBase.roughness = 0.32f;
+
+        MaterialID bareGold = app.createMaterial(goldBase);
+
+        goldBase.coating = {
+            .type = CoatingType::Clear,
+            .coverage = 1.0f,
+            .refractiveIndex = 1.52f,
+            .roughness = 0.02f,
+            .reflectionStrength = 5.0f
+        };
+
+        MaterialID clearGold = app.createMaterial(goldBase);
+
+        goldBase.coating = {
+            .type = CoatingType::ThinFilm,
+            .coverage = 1.0f,
+            .refractiveIndex = 2.0f,
+            .roughness = 0.02f,
+            .reflectionStrength = 0.7f,
+            .substrateMu = 1.3f,
+            .spectralSamples = 64,
+            .film = {
+                .baseThickness = 350.0f,
+                .amplitude = 180.0f,
+                .frequency = 4.0f,
+                .speed = 0.0f,
+                .phase = 7.43f,
+                .seed = 314159265
+            }
+        };
+
+        MaterialID filmGold = app.createMaterial(goldBase);
+
+        goldBase.roughness = 0.0f;
+
+        MaterialID lacqueredGold = app.createMaterial(goldBase);
+
+        MaterialID coatedGlass = app.createMaterial({
+            .type = MaterialType::Glass,
+            .glass = {
+                .refractiveIndex = 1.3f,
+                .dispersion = 0.0f,
+                .backgroundGap = 50.0f,
+                .spectralSamples = 6,
+                .blurStrength = 4.0f,
+                .blurPower = 3.0f,
+                .tint = {1.0f, 1.0f, 1.0f},
+                .absorptionStrength = 0.0f,
+                .reflectionStrength = 0.0f
+            },
+            .roughness = 0.0f,
+            .coating = {
+                .type = CoatingType::ThinFilm,
+                .coverage = 1.0f,
+                .refractiveIndex = 1.8f,
+                .roughness = 0.4f,
+                .reflectionStrength = 5.8f,
+                .substrateMu = 1.3f,
+                .spectralSamples = 64,
+                .film = {
+                    .baseThickness = 262.5f,
+                    .amplitude = 50.0f,
+                    .frequency = 4.0f,
+                    .speed = 0.55f,
+                    .seed = 42
+                }
+            }
+        });
+
+        // ADDITIONAL MATMAPS
+
+        MatMapID obsidian = app.createMatMap({
+            .type = MatMapType::Ladybug,
+            .baseMaterial = glass_black,
+            .patchMaterial = silver,
+            .boundaryBlendWidth = 2.0f,
+            .emboss = {.enabled = true, .e_f = 0.05f, .e_o = 0.0f, .bevelWidth = 0.12f},
+            .ladybug = {.frequency = 5.0f, .radius = 0.27f, .jitter = 0.06f, .speed = 0.0f, .seed = 31}
+        });
+
+        MatMapID candy = app.createMatMap({
+            .type = MatMapType::Ladybug,
+            .baseMaterial = cherry,
+            .patchMaterial = ivory,
+            .boundaryBlendWidth = 2.0f,
+            .ladybug = {.frequency = 5.0f, .radius = 0.30f, .jitter = 0.08f, .speed = 0.0f, .seed = 54}
+        });
+
+        MatMapID cobalt_carbon = app.createMatMap({
+            .type = MatMapType::Cow,
+            .baseMaterial = cobalt,
+            .patchMaterial = graphite,
+            .boundaryBlendWidth = 2.0f,
+            .cow = {.frequency = 4.0f, .threshold = 0.5f, .irregularity = 0.15f, .speed = 0.0f, .seed = 71}
+        });
+
+        MatMapID foil = app.createMatMap({
+            .type = MatMapType::Marble,
+            .baseMaterial = paper_plain,
+            .patchMaterial = lacqueredGold,
+            .boundaryBlendWidth = 1.0f,
+            .emboss = {.enabled = true, .e_f = 0.08f, .e_o = 0.0f, .bevelWidth = 0.32f},
+            .marble = {.frequency = 6.0f, .veinWidth = 0.16f, .turbulence = 3.4f, .speed = 0.0f, .seed = 42}
+        });
+
+        MatMapID lawn = app.createMatMap({
+            .type = MatMapType::Marble,
+            .baseMaterial = grass,
+            .patchMaterial = dirt,
+            .boundaryBlendWidth = 1.0f,
+            .emboss = {.enabled = true, .e_f = 0.08f, .e_o = 0.0f, .bevelWidth = 0.32f},
+            .marble = {.frequency = 6.0f, .veinWidth = 0.26f, .turbulence = 3.4f, .speed = 0.0f, .seed = 42}
+        });
+
+        // ELEMENT GENERATION
+
+        auto makeTile = [&](const char* name, int column, int row) {
+            float x = -0.72f + 0.48f * column;
+            float y = -0.72f + 0.48f * row;
+
+            Element e(name, x - 0.175f, y - 0.16f, x + 0.175f, y + 0.16f, 1.0f, 1.0f, 1.0f, {1.0f, 1.0f});
+
+            e.setGeometry({
+                .thickness = 55.0f,
+                .heightExponent = 2.0f,
+                .edgeSharpness = 2.0f,
+                .curvature = 1.0f
+            });
+
+            e.setRipple({
+                .amplitude = 0.47f,
+                .c_f = 0.74f
+            });
+
+            return e;
+        };
+
+        auto addMaterial = [&](const char* name, int column, int row, MaterialID id) {
+            Element e = makeTile(name, column, row);
+            e.setMaterial(id);
+            EM.addElement(e);
+        };
+
+        auto addMap = [&](const char* name, int column, int row, MatMapID id) {
+            Element e = makeTile(name, column, row);
+            e.setMatMap(id);
+            EM.addElement(e);
+        };
+
+        // BACKDROP-DEPENDENT ELEMENTS
+
+        addMaterial("Crystal",         0, 0, glass);
+        addMap("Emerald Cow",          1, 0, cow_green);
+        addMap("Rose Marble",          2, 0, marble_pink);
+        addMap("Amber Cow",            3, 0, cow_gold);
+
+        addMap("Obsidian Silver",      0, 1, obsidian);
+        addMaterial("Pearl",           1, 1, pearl);
+        addMaterial("Coated Crystal",  2, 1, coatedGlass);
+        addMap("Cherry Ivory",         3, 1, candy);
+
+        addMap("Cobalt Carbon",        0, 2, cobalt_carbon);
+
+        // OPAQUE ELEMENTS
+
+        addMaterial("Crimson Velvet",  1, 2, paper);
+        addMap("Gold Foil",            2, 2, foil);
+        addMap("Forest",               3, 2, lawn);
+
+        addMap("Black Marble",         0, 3, marble_black);
+        addMaterial("Bare Gold",       1, 3, bareGold);
+        addMaterial("Clear Gold",      2, 3, clearGold);
+        addMaterial("Thin Film Gold",  3, 3, filmGold);
+
+        try {
+            app.run();
+        }
+        catch (const std::exception& e) {
+            std::cerr << e.what() << std::endl;
+            return EXIT_FAILURE;
+        }
+
+        return EXIT_SUCCESS;
+    }
+
+
+    // ===================================================
     // ELEMENTS
     // ===================================================
 
@@ -478,7 +725,7 @@ int main() {
     // MatMap Benchmark
     const char* matMapBenchEnv = std::getenv("UNIFY_MATMAP_BENCHMARK");
     if (matMapBenchEnv && std::strcmp(matMapBenchEnv, "1") == 0) {
-    viewport.setMatMap(pmap);
+    viewport.setMatMap(miraculous);
     navigation.setMatMap(marble_pink);
     titlebar.setMatMap(cow_green);
     bar.setMatMap(cow_gold);

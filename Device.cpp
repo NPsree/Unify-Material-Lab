@@ -59,6 +59,21 @@ void Device::createLogicalDevice(VkSurfaceKHR surface) {
 
     std::vector<const char*> extensions;
     if (surface != VK_NULL_HANDLE) extensions.assign(deviceExtensions.begin(), deviceExtensions.end());
+    
+    #ifdef UNIFY_VULKAN_PORTABILITY
+        uint32_t portabilityExtensionCount = 0;
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &portabilityExtensionCount, nullptr);
+        std::vector<VkExtensionProperties> portabilityExtensions(portabilityExtensionCount);
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &portabilityExtensionCount, portabilityExtensions.data());
+        bool portabilitySubset = std::any_of(portabilityExtensions.begin(), portabilityExtensions.end(), [](const VkExtensionProperties& extension) {
+            return std::strcmp(extension.extensionName, "VK_KHR_portability_subset") == 0;
+        });
+        if (portabilitySubset) {
+            extensions.push_back("VK_KHR_portability_subset");
+            std::cout << "Vulkan portability subset: ON\n";
+        }
+    #endif
+
     #ifdef UNIFY_SHADER_PROFILE
         VkPhysicalDeviceShaderClockFeaturesKHR supportedClock{};
         supportedClock.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR;
