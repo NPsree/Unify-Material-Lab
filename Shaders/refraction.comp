@@ -7,12 +7,45 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(rgba16f, set = 0, binding = 1) uniform writeonly image2DArray refractionTexture;
 
+layout(push_constant) uniform RefractionSetup {
+    vec4 anchors;
+    vec4 params;
+} setup;
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec3 extent = imageSize(refractionTexture);
 
     if (any(greaterThanEqual(pixel, extent.xy))) return;
 
+    // Material-specific optical response
+    if (setup.params.z > 0.5) {
+        float c = float(pixel.x) / float(extent.x - 1);
+        float s2 = max(1.0 - c * c, 0.0);
+
+        vec4 a = setup.anchors;
+
+        float path = glassRayFactors(c, s2, a.z).y;
+
+        float Q380 = glassRayFactors(c, s2, a.y).x;
+        float Q750 = glassRayFactors(c, s2, a.w).x;
+
+        float spread = Q380 - Q750;
+
+        float q = 1.0 - c;
+        float q2 = q * q;
+        float fresnel = a.x + (1.0 - a.x) * q2 * q2 * q;
+
+        float ray = glassRayFactors(c, s2, setup.params.x).x;
+
+        vec4 response = vec4(path - 1.0, spread, fresnel, ray);
+
+        imageStore(refractionTexture, ivec3(pixel, int(setup.params.y)), response);
+
+        return;
+    }
+
+    // Existing universal refraction cache
     vec2 uv = vec2(pixel) / vec2(extent.xy - 1);
 
     float cosI = uv.x;

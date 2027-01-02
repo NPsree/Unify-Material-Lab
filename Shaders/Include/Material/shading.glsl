@@ -34,7 +34,7 @@ vec3 applyCoating(vec3 baseColour, SurfaceData S, MaterialGPU material, uint mat
     return mix(baseColour, reflection * coat.w, F * coat.x);
 }
 
-vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
+vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot, uint materialID) {
     loadSurfaceProperties(material);
 
     uint type = material.info.x;
@@ -42,7 +42,7 @@ vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
     if ((MATERIAL_MASK & 1u) != 0u) {
         if (MATERIAL_MASK == 1u || type == MATERIAL_GLASS) {
             loadGlassProperties(material);
-            return shadeGlass(S, material);
+            return shadeGlass(S, material, materialID);
         }
     }
 
@@ -75,7 +75,7 @@ vec3 shadeBaseMaterial(MaterialGPU material, SurfaceData S, uint materialSlot) {
 
 vec3 shadeMaterial(uint materialID, SurfaceData S, uint materialSlot) {
     MaterialGPU material = loadMaterial(materialID);
-    vec3 baseColour = shadeBaseMaterial(material, S, materialSlot);
+    vec3 baseColour = shadeBaseMaterial(material, S, materialSlot, materialID);
     if (COATING_MASK == 0u) return baseColour;
     return applyCoating(baseColour, S, material, materialSlot);
 }

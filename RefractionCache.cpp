@@ -4,9 +4,15 @@ void Application::createRefractionCache() {
     const char* resolutionEnv = std::getenv("UNIFY_REFRACTION_RESOLUTION");
     if (resolutionEnv) refractionResolution = std::clamp(static_cast<uint32_t>(std::strtoul(resolutionEnv, nullptr, 10)), 64u, 2048u);
 
-    VkExtent2D extent = {refractionResolution, refractionResolution};
-
-    refractionTexture = createStorageTexture(extent, 1, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
+    uint32_t layers = 1;
+    if (opticalCacheEnabled) {
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &props);
+        if (materials.size() > props.limits.maxImageArrayLayers) throw std::runtime_error("Optical cache exceeds array layer limit");
+        layers = std::max(1u, static_cast<uint32_t>(materials.size()));
+    }
+    VkExtent2D extent = {refractionResolution, opticalCacheEnabled ? 1u : refractionResolution};
+    refractionTexture = createStorageTexture(extent, layers, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
 
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -19,8 +25,7 @@ void Application::createRefractionCache() {
     samplerInfo.maxLod = 0.0f;
 
     if (vkCreateSampler(device->getDevice(), &samplerInfo, nullptr, &refractionTexture.sampler) != VK_SUCCESS) throw std::runtime_error("Failed to create refraction sampler!");
-
-    std::cout << "Universal refraction cache: " << refractionResolution << " x " << refractionResolution << '\n';
+    std::cout << (opticalCacheEnabled ? "Optical LUT: " : "Refraction LUT: ") << extent.width << " x " << extent.height << " x " << layers << '\n';
 }
 
 void Application::destroyRefractionCache() {
@@ -51,6 +56,9 @@ void Application::createRefractionPipeline() {
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     pipelineLayoutInfo.setLayoutCount = 1;
     pipelineLayoutInfo.pSetLayouts = &refractionSetLayout;
+    VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, 32};
+    pipelineLayoutInfo.pushConstantRangeCount = 1;
+    pipelineLayoutInfo.pPushConstantRanges = &range;
 
     check(vkCreatePipelineLayout(logicalDevice, &pipelineLayoutInfo, nullptr, &refractionLayout));
 
@@ -164,7 +172,7 @@ void Application::generateRefractionCache() {
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = refractionTexture.image;
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, VK_REMAINING_ARRAY_LAYERS};
 
     barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -178,7 +186,17 @@ void Application::generateRefractionCache() {
 
     uint32_t groups = (refractionResolution + 7u) / 8u;
 
-    vkCmdDispatch(cmd, groups, groups, 1);
+    if (opticalCacheEnabled) {
+        for (const auto& row : opticalRows) {
+            vkCmdPushConstants(cmd, refractionLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, row.data());
+            vkCmdDispatch(cmd, groups, 1, 1);
+        }
+    }
+    else {
+        const std::array<float, 8> legacy{};
+        vkCmdPushConstants(cmd, refractionLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, legacy.data());
+        vkCmdDispatch(cmd, groups, groups, 1);
+    }
 
     barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -200,5 +218,5 @@ void Application::generateRefractionCache() {
     vkFreeCommandBuffers(logicalDevice, commandPool, 1, &cmd);
     vkDestroyDescriptorPool(logicalDevice, descriptorPool, nullptr);
 
-    std::cout << "Universal refraction LUT generated\n";
+    std::cout << (opticalCacheEnabled ? "Optical LUT generated\n" : "Universal refraction LUT generated\n");
 }

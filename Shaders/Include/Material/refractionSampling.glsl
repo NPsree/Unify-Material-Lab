@@ -5,7 +5,7 @@
 #include "refraction.glsl"
 
 bool canSampleRefraction(float eta) {
-    return REFRACTION_CACHE_ENABLED != 0u && eta >= REFRACTION_ETA_MIN && eta <= REFRACTION_ETA_MAX;
+    return REFRACTION_CACHE_ENABLED == 1u && eta >= REFRACTION_ETA_MIN && eta <= REFRACTION_ETA_MAX;
 }
 
 vec3 prepareRefractionLookup(float cosI) {

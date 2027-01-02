@@ -3,7 +3,18 @@
 
 layout(constant_id = 19) const uint SPECTRAL_BLUR_ENABLED = 0u;
 
-float spectralSpread(SurfaceData S, MaterialGPU material) {
+vec4 opticalResponse(vec3 lookup, uint materialID) {
+    if (REFRACTION_CACHE_ENABLED != 2u) return vec4(0.0);
+    return textureLod(U_CACHE(refractionTexture), vec3(lookup.x, 0.5, float(materialID)), 0.0);
+}
+
+float spectralSpread(SurfaceData S, MaterialGPU material, vec4 response) {
+    float backgroundDelta = -b - S.position.z - material.glassRefraction.z;
+
+    if (REFRACTION_CACHE_ENABLED == 2u) {
+        return length(backgroundDelta * S.normal.xy * response.y);
+    }
+
     float cosTheta = clamp(S.normal.z, 0.0, 1.0);
     float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
 
@@ -13,10 +24,7 @@ float spectralSpread(SurfaceData S, MaterialGPU material) {
     float Q380 = glassRayFactors(cosTheta, sin2, eta380).x;
     float Q750 = glassRayFactors(cosTheta, sin2, eta750).x;
 
-    float backgroundDelta = -b - S.position.z - material.glassRefraction.z;
-
     vec2 separation = backgroundDelta * S.normal.xy * (Q380 - Q750);
-
     return length(separation);
 }
 
@@ -26,7 +34,11 @@ float effectiveSpectralSpread(float spread, float blurLevel) {
     return spread - max(spread - 5.0, 0.0) * reduction;
 }
 
-float spectralReferencePath(vec3 N, float exitDelta, vec3 lookup) {
+float spectralReferencePath(vec3 N, float exitDelta, vec3 lookup, vec4 response) {
+    if (REFRACTION_CACHE_ENABLED == 2u) {
+        return max(-exitDelta * (1.0 + response.x), 0.0);
+    }
+
     float eta = 1.0 / mu_lambda(565.0);
 
     if (canSampleRefraction(eta)) {
@@ -35,7 +47,6 @@ float spectralReferencePath(vec3 N, float exitDelta, vec3 lookup) {
     }
 
     vec3 T = refract(vec3(0.0, 0.0, -1.0), N, eta);
-
     return max(exitDelta / T.z, 0.0);
 }
 
@@ -148,7 +159,7 @@ uint spectralReferenceCount(uint samples, vec4 counts) {
     return samples;
 }
 
-vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
+vec3 shadeGlass(SurfaceData S, MaterialGPU material, uint materialID) {
     vec3 P0 = S.position;
     vec3 I = vec3(0.0, 0.0, -1.0);
     vec3 N = S.normal;
@@ -173,6 +184,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     float cosTheta = clamp(N.z, 0.0, 1.0);
     float sin2 = max(1.0 - cosTheta * cosTheta, 0.0);
     vec3 refractionLookup = prepareRefractionLookup(cosTheta);
+    vec4 response = opticalResponse(refractionLookup, materialID);
 
     vec2 commonDirection = backgroundDelta * N.xy;
 
@@ -201,7 +213,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             referencePath = max(-exitDelta * Rr.y, 0.0);
         }
         else {
-            referencePath = spectralReferencePath(N, exitDelta, refractionLookup);
+            referencePath = spectralReferencePath(N, exitDelta, refractionLookup, response);
         }
         PROFILE_END(8);
 
@@ -222,7 +234,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     }
     else {
         uint maximum = SPECTRAL_MODE == 1u ? SPECTRAL_MAXIMUM : material.info.z;
-        float spread = spectralSpread(S, material);
+        float spread = spectralSpread(S, material, response);
         spread = effectiveSpectralSpread(spread, blurLevel);
         uint tierOffset;
         samples = adaptiveSpectralSamples(spread, maximum, tierOffset);
@@ -271,26 +283,23 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
             float pathLength = 0.0;
 
             PROFILE_BEGIN(9);
-            if (useInterpolation) {
+            if (REFRACTION_CACHE_ENABLED == 2u && samples == 1u && offset == material.info.w) {
+                samplePoint = panelPoint + commonDirection * response.w;
+            }
+            else if (useInterpolation) {
                 float Q = fma(sampleData.optics.w, deltaQ2, fma(sampleData.optics.z, deltaQ0, referenceQ));
-
                 samplePoint = panelPoint + commonDirection * Q;
             }
             else if (canSampleRefraction(sampleData.optics.x)) {
                 vec2 R = sampleRefractionFactors(sampleData.optics.x, refractionLookup);
-
                 samplePoint = panelPoint + commonDirection * R.x;
-
                 if (!sharedOpticalPath) pathLength = max(-exitDelta * R.y, 0.0);
             }
             else {
                 vec3 T = refract(I, N, sampleData.optics.x);
-
                 float invTz = 1.0 / T.z;
                 float sBg = backgroundDelta * invTz;
-
                 samplePoint = panelPoint + sBg * T.xy;
-
                 if (!sharedOpticalPath) pathLength = max(exitDelta * invTz, 0.0);
             }
             PROFILE_END(9);
@@ -347,7 +356,7 @@ vec3 shadeGlass(SurfaceData S, MaterialGPU material) {
     float q2 = q * q;
     float q5 = q2 * q2 * q;
 
-    float F_C = F0 + (1.0 - F0) * q5;
+    float F_C = REFRACTION_CACHE_ENABLED == 2u ? response.z : F0 + (1.0 - F0) * q5;
 
     return mix(rgbSum, reflection, F_C);
 }

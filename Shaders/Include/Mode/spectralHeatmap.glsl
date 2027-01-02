@@ -45,16 +45,13 @@ float materialSpectralSpread(uint materialID, SurfaceData S) {
 
     if (material.info.x != MATERIAL_GLASS) return -1.0;
 
-    float spread = spectralSpread(S, material);
-
-    if (SPECTRAL_BUDGET == 0u) return spread;
-
-    loadGlassProperties(material);
-
     float cosTheta = clamp(S.normal.z, 0.0, 1.0);
     vec3 lookup = prepareRefractionLookup(cosTheta);
-
-    float path = spectralReferencePath(S.normal, -b - S.position.z, lookup);
+    vec4 response = opticalResponse(lookup, materialID);
+    float spread = spectralSpread(S, material, response);
+    if (SPECTRAL_BUDGET == 0u) return spread;
+    loadGlassProperties(material);
+    float path = spectralReferencePath(S.normal, -b - S.position.z, lookup, response);
     float blur = blurFromPath(path, invBlurLength);
 
     if (SPECTRAL_MODE != 0u) {

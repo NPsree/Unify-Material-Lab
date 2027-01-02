@@ -151,6 +151,11 @@ void Application::initVulkan() {
     const char* refractionCacheEnv = std::getenv("UNIFY_REFRACTION_CACHE");
     bool refractionCacheEnabled = refractionCacheEnv && std::strcmp(refractionCacheEnv, "1") == 0;
     std::cout << "Refraction cache: " << (refractionCacheEnabled ? "ON" : "OFF") << '\n';
+    const char* opticalEnv = std::getenv("UNIFY_OPTICAL_CACHE");
+    opticalCacheEnabled = opticalEnv && std::strcmp(opticalEnv, "1") == 0;
+    if (opticalCacheEnabled && refractionCacheEnabled) throw std::runtime_error("Choose only one refraction cache");
+    if (opticalCacheEnabled && spectralMode == 0u) throw std::runtime_error("Optical cache requires adaptive spectral sampling");
+    std::cout << "Optical cache: " << (opticalCacheEnabled ? "ON" : "OFF") << '\n';
     const char* shapeCacheEnv = std::getenv("UNIFY_SHAPE_CACHE");
     bool shapeCacheEnabled = shapeCacheEnv && std::strcmp(shapeCacheEnv, "1") == 0;
     std::cout << "Shape cache: " << (shapeCacheEnabled ? "ON" : "OFF") << '\n';
@@ -239,7 +244,7 @@ void Application::initVulkan() {
         rippleCacheMode, 
         static_cast<uint32_t>(thinFilmCacheEnabled), 
         static_cast<uint32_t>(metalCacheEnabled), 
-        static_cast<uint32_t>(refractionCacheEnabled), 
+        opticalCacheEnabled ? 2u : static_cast<uint32_t>(refractionCacheEnabled), 
         static_cast<uint32_t>(shapeCacheEnabled), 
         static_cast<uint32_t>(spatialShapeCacheEnabled),
         filmThicknessCacheEnabled ? filmAnimationPlanes : 0u,
@@ -362,7 +367,7 @@ bool specializeTexture = enabled("UNIFY_TEXTURE_SPECIALIZE", true);
     generateMetalCache();
 
     // Refraction Cache
-    if (refractionCacheEnabled) {
+    if (refractionCacheEnabled || opticalCacheEnabled) {
         createRefractionCache();
         createRefractionPipeline();
         generateRefractionCache();
@@ -3254,6 +3259,7 @@ MaterialID Application::createMaterial(const MaterialProperties& properties) {
 void Application::createMaterialBuffer() {
     thinFilmParameters.clear();
     metalParameters.clear();
+    opticalRows.clear();
     std::vector<MaterialGPU> gpuMaterials;
     std::vector<SpectralSampleGPU> spectralWeights;
     std::vector<SpectralSampleGPU> spectralPool;
@@ -3380,6 +3386,15 @@ void Application::createMaterialBuffer() {
                 auto samples = computeAdaptiveGlassSamples(static_cast<int>(maximum), glass.refractiveIndex, glass.dispersion, data.glassTint);
                 if (preintegrate) {
                     data.opticalB = preintegrateGlassSamples(samples);
+                }
+                if (opticalCacheEnabled) {
+                    const auto& a = data.opticalA;
+                    float eta = samples.at(0).optics.x;
+                    for (float v : {a.y, a.z, a.w, eta}) {
+                        if (!(v > 0.0f && v <= 1.0f)) throw std::runtime_error("Unsupported glass eta for optical cache");
+                    }
+                    float layer = static_cast<float>(gpuMaterials.size());
+                    opticalRows.push_back({a.x, a.y, a.z, a.w, eta, layer, 1.0f, 0.0f});
                 }
                 data.info.y = static_cast<uint32_t>(std::max(glass.spectralSamples, 2));
                 data.info.z = maximum;

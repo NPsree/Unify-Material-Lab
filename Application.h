@@ -456,6 +456,8 @@ private:
     VkPipeline metalPipeline = VK_NULL_HANDLE;
 
     // Universal Refraction Cache
+    bool opticalCacheEnabled = false;
+    std::vector<std::array<float, 8>> opticalRows;
     uint32_t refractionResolution = 256;
     Texture refractionTexture{};
     VkDescriptorSetLayout refractionSetLayout = VK_NULL_HANDLE;
